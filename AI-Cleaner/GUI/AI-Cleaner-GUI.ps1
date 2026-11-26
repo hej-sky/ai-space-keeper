@@ -1,0 +1,1972 @@
+﻿# AI-Cleaner GUI v1.0 — WinForms 图形界面
+# 关键设计：扫描/清理全部在后台 Runspace 执行，UI 线程永不阻塞
+# 兼容 x86 / x64 / AnyCPU（PowerShell 5.1）
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+try { [System.Windows.Forms.Application]::EnableVisualStyles() } catch {}
+
+# 脚本所在根目录（事件处理器里 $PSScriptRoot 为空，必须在脚本作用域先存下来）
+$script:AppRoot = Split-Path $PSScriptRoot -Parent
+
+# 深色标题栏支持（Win10 2004+，失败则忽略）
+try {
+    Add-Type -Namespace Win32 -Name DarkTitle -MemberDefinition @'
+[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+'@
+} catch {}
+
+# 通过 bat 启动时隐藏黑色控制台窗口（不影响 WinForms 窗口显示）
+if ($env:AI_CLEANER_HIDE_CONSOLE -eq '1') {
+    try {
+        Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class ConsoleHider {
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}
+"@
+        $ch = [ConsoleHider]::GetConsoleWindow()
+        if ($ch -ne [IntPtr]::Zero) { [void][ConsoleHider]::ShowWindow($ch, 0) }
+    } catch {}
+}
+
+# ============ 0. 日志 ============
+$logFile = Join-Path $PSScriptRoot "gui-debug.log"
+"=== GUI Start $(Get-Date) ===" | Out-File $logFile -Encoding UTF8 -Force
+function Log($msg) { "$(Get-Date -Format 'HH:mm:ss') $msg" | Out-File $logFile -Append -Encoding UTF8 }
+
+try {
+
+# ============ 全局异常捕获 ============
+# UI 线程未处理异常 → 写入日志 + 友好提示，避免弹出 .NET 原始错误框
+$script:crashLog = Join-Path $PSScriptRoot "gui-debug.log"
+try {
+    [System.Windows.Forms.Application]::SetUnhandledExceptionMode(
+        [System.Windows.Forms.UnhandledExceptionMode]::CatchException)
+    [System.Windows.Forms.Application]::add_ThreadException({
+        param($sender, $evt)
+        $ex = $evt.Exception
+        $txt = "=== $(Get-Date -Format 'HH:mm:ss') [UI ThreadException] ===`r`n" + $ex.ToString()
+        if ($ex.InnerException) { $txt += "`r`n--- Inner ---`r`n" + $ex.InnerException.ToString() }
+        try { $txt | Out-File -LiteralPath $script:crashLog -Append -Encoding UTF8 } catch {}
+        [void][System.Windows.Forms.MessageBox]::Show(
+            "操作失败，详细信息已写入 GUI\gui-debug.log：`r`n`r`n$($ex.Message)",
+            "AI SpaceKeeper", [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Warning)
+    })
+    [AppDomain]::CurrentDomain.add_UnhandledException({
+        param($sender, $evt)
+        try {
+            "=== $(Get-Date -Format 'HH:mm:ss') [AppDomain Unhandled] ===`r`n$($evt.ExceptionObject)" |
+                Out-File -LiteralPath $script:crashLog -Append -Encoding UTF8
+        } catch {}
+    })
+} catch { }
+
+# ============ 1. 加载后端模块 ============
+Log "PSScriptRoot = $PSScriptRoot"
+$modulePath = Join-Path (Split-Path $PSScriptRoot -Parent) "AI-Cleaner.psd1"
+Log "模块路径：$modulePath"
+
+if (-not (Test-Path -LiteralPath $modulePath)) {
+    [System.Windows.Forms.MessageBox]::Show("找不到模块：$modulePath", "启动失败",
+        [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+    return
+}
+
+Import-Module $modulePath -Force -DisableNameChecking -ErrorAction Stop
+Log "模块加载成功"
+
+foreach ($fn in @('Get-AIToolDatabase', 'Scan-AIToolStorage', 'Clear-AIToolCache')) {
+    if (-not (Get-Command -Name $fn -ErrorAction SilentlyContinue)) {
+        [System.Windows.Forms.MessageBox]::Show("缺函数：$fn", "启动失败",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+        return
+    }
+}
+
+# ============ 2. 主题 / 字体 / 工具函数 ============
+$T = @{
+    Bg       = [System.Drawing.Color]::FromArgb(24, 24, 30)
+    Surface  = [System.Drawing.Color]::FromArgb(32, 32, 39)
+    Surface2 = [System.Drawing.Color]::FromArgb(43, 43, 52)
+    Border   = [System.Drawing.Color]::FromArgb(54, 54, 66)
+    Text     = [System.Drawing.Color]::FromArgb(232, 232, 238)
+    TextDim  = [System.Drawing.Color]::FromArgb(138, 138, 152)
+    Accent   = [System.Drawing.Color]::FromArgb(92, 166, 255)
+    AccentBg = [System.Drawing.Color]::FromArgb(56, 104, 178)
+    Safe     = [System.Drawing.Color]::FromArgb(84, 200, 124)
+    Check    = [System.Drawing.Color]::FromArgb(226, 192, 92)
+    Warn     = [System.Drawing.Color]::FromArgb(234, 142, 92)
+    Danger   = [System.Drawing.Color]::FromArgb(236, 88, 88)
+    DangerBg = [System.Drawing.Color]::FromArgb(148, 56, 60)
+}
+
+$fontBase  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9)
+$fontSmall = New-Object System.Drawing.Font("Microsoft YaHei UI", 8.5)
+$fontBold  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9, [System.Drawing.FontStyle]::Bold)
+$fontTitle = New-Object System.Drawing.Font("Microsoft YaHei UI", 15, [System.Drawing.FontStyle]::Bold)
+$fontH2    = New-Object System.Drawing.Font("Microsoft YaHei UI", 10.5, [System.Drawing.FontStyle]::Bold)
+$fontMono  = New-Object System.Drawing.Font("Consolas", 8.5)
+
+function New-Btn([string]$text, [string]$kind, [int]$width) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = $text
+    $b.Size = New-Object System.Drawing.Size($width, 34)
+    $b.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $b.FlatAppearance.BorderSize = 0
+    $b.Font = $fontBase
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.UseVisualStyleBackColor = $false
+    switch ($kind) {
+        'primary' {
+            $b.BackColor = $T.AccentBg
+            $b.ForeColor = [System.Drawing.Color]::White
+            $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(72, 128, 210)
+            $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(46, 88, 152)
+        }
+        'danger' {
+            $b.BackColor = $T.DangerBg
+            $b.ForeColor = [System.Drawing.Color]::White
+            $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(176, 68, 72)
+            $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(122, 44, 48)
+        }
+        default {
+            $b.BackColor = $T.Surface2
+            $b.ForeColor = $T.Text
+            $b.FlatAppearance.BorderSize = 1
+            $b.FlatAppearance.BorderColor = $T.Border
+            $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(54, 54, 66)
+            $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(38, 38, 46)
+        }
+    }
+    return $b
+}
+
+function Get-RiskColor($a) {
+    switch ($a) {
+        'safe'           { return $T.Safe }
+        'safe-but-check' { return $T.Check }
+        'warning'        { return $T.Warn }
+        'danger'         { return $T.Danger }
+        default          { return $T.TextDim }
+    }
+}
+function Get-RiskLabel($a) {
+    switch ($a) {
+        'safe'           { return "可安全清理" }
+        'safe-but-check' { return "建议确认" }
+        'warning'        { return "需要留意" }
+        'danger'         { return "请勿删除" }
+        default          { return "未知" }
+    }
+}
+function Format-Sz([long]$bytes) {
+    if ($bytes -le 0) { return "0 B" }
+    $units = @('B', 'KB', 'MB', 'GB', 'TB')
+    $idx = 0; $v = [double]$bytes
+    while ($v -ge 1024 -and $idx -lt 4) { $v /= 1024; $idx++ }
+    if ($idx -eq 0) { return "$([int]$v) B" }
+    return "{0:N2} {1}" -f $v, $units[$idx]
+}
+function WalkNodes($nodes, [scriptblock]$action) {
+    foreach ($n in $nodes) { & $action $n; if ($n.Nodes.Count -gt 0) { WalkNodes $n.Nodes $action } }
+}
+
+# ============ 3. 主窗口 ============
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "AI SpaceKeeper · AI 空间管家"
+$form.BackColor = $T.Bg
+$form.ForeColor = $T.Text
+$form.Font = $fontBase
+$form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+$form.KeyPreview = $true
+
+$wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$fw = [Math]::Min(1360, $wa.Width - 40)
+$fh = [Math]::Min(840, $wa.Height - 40)
+$form.Size = New-Object System.Drawing.Size($fw, $fh)
+$form.MinimumSize = New-Object System.Drawing.Size([Math]::Min(1000, $fw), [Math]::Min(640, $fh))
+
+$clientW = $form.ClientSize.Width
+$leftW   = 272
+$rightW  = $clientW - $leftW - 5
+
+# --- ① 主体（Fill，必须先于 Top/Bottom 添加） ---
+$body = New-Object System.Windows.Forms.Panel
+$body.Dock = 'Fill'
+$body.BackColor = $T.Bg
+$form.Controls.Add($body)
+
+# --- 右侧（Fill） ---
+$rightPanel = New-Object System.Windows.Forms.Panel
+$rightPanel.Dock = 'Fill'
+$rightPanel.BackColor = $T.Bg
+$body.Controls.Add($rightPanel)
+
+# 结果树（Fill，最先加到 rightPanel）
+$treeItems = New-Object System.Windows.Forms.TreeView
+$treeItems.Dock = 'Fill'
+$treeItems.BackColor = $T.Bg
+$treeItems.ForeColor = $T.Text
+$treeItems.BorderStyle = 'None'
+$treeItems.Font = $fontBase
+$treeItems.CheckBoxes = $false
+$treeItems.ItemHeight = 24
+$treeItems.Indent = 18
+$treeItems.ShowLines = $false
+$treeItems.ShowRootLines = $false
+$treeItems.ShowPlusMinus = $false
+$treeItems.FullRowSelect = $true
+$treeItems.HideSelection = $false
+$treeItems.Scrollable = $true
+$rightPanel.Controls.Add($treeItems)
+
+# --- 自定义复选框外观（自绘 18px 圆角框，不再受系统方框限制） ---
+function New-CheckStateBitmap([int]$state) {
+    # 0=未选 1=已选 2=不可选（危险项）
+    $bmp = New-Object System.Drawing.Bitmap(18, 18)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.Clear([System.Drawing.Color]::Transparent)
+
+    # 圆角方框
+    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $path.AddArc(2, 2, 8, 8, 180, 90)
+    $path.AddArc(9, 2, 8, 8, 270, 90)
+    $path.AddArc(9, 9, 8, 8, 0, 90)
+    $path.AddArc(2, 9, 8, 8, 90, 90)
+    $path.CloseFigure()
+
+    switch ($state) {
+        1 {
+            $fill = New-Object System.Drawing.SolidBrush($T.Accent)
+            $g.FillPath($fill, $path)
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(250, 250, 255), 2.2)
+            $pts = @(
+                (New-Object System.Drawing.Point(5, 9)),
+                (New-Object System.Drawing.Point(8, 12)),
+                (New-Object System.Drawing.Point(13, 5))
+            )
+            $g.DrawLines($pen, $pts)
+            $pen.Dispose(); $fill.Dispose()
+        }
+        2 {
+            $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(46, 46, 56))
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(80, 80, 94), 1.3)
+            $g.FillPath($fill, $path)
+            $g.DrawPath($pen, $path)
+            $dash = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(120, 120, 138), 1.8)
+            $g.DrawLine($dash, 6, 9, 12, 9)
+            $dash.Dispose(); $pen.Dispose(); $fill.Dispose()
+        }
+        default {
+            $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(52, 52, 64))
+            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(124, 124, 144), 1.4)
+            $g.FillPath($fill, $path)
+            $g.DrawPath($pen, $path)
+            $pen.Dispose(); $fill.Dispose()
+        }
+    }
+    $path.Dispose()
+    $g.Dispose()
+    return $bmp
+}
+
+# 复选框位图按数组保存，直接以 18px 原尺寸绘制（交给系统 ImageList 会被裁成 16px）
+$script:checkBitmaps = @(
+    (New-CheckStateBitmap 0),
+    (New-CheckStateBitmap 1),
+    (New-CheckStateBitmap 2)
+)
+$treeItems.ItemHeight = 26
+
+# 整行自绘：彻底摆脱系统选中色（某些系统会把选中行画成白色）
+$treeItems.DrawMode = [System.Windows.Forms.TreeViewDrawMode]::OwnerDrawAll
+$treeItems.Add_DrawNode({
+    param($s, $e)
+    $n = $e.Node
+    if (-not $n) { return }
+    $g = $e.Graphics
+    # 顶部被滚动截断的行，e.Bounds / Node.Bounds 可能为空，用相邻行推算行位置
+    $rb = $e.Bounds
+    if ($rb.Height -le 0) { $rb = $n.Bounds }
+    $rowTop = $rb.Top
+    $rowH = $rb.Height
+    if ($rowH -le 0) {
+        $h = $treeItems.ItemHeight
+        $nn = $n.NextVisibleNode
+        if ($nn -and $nn.Bounds.Height -gt 0) {
+            $rowTop = $nn.Bounds.Top - $h
+            $rowH = $h
+        } else {
+            $pv = $n.PrevVisibleNode
+            if ($pv -and $pv.Bounds.Height -gt 0) {
+                $rowTop = $pv.Bounds.Top + $pv.Bounds.Height
+                $rowH = $h
+            } else { return }
+        }
+    }
+    $clientW = $treeItems.ClientSize.Width
+
+    # 行背景：选中为深蓝，其余为树背景色
+    $isSel = (($e.State -band [System.Windows.Forms.TreeNodeStates]::Selected) -ne 0)
+    $bgColor = if ($isSel) { [System.Drawing.Color]::FromArgb(44, 72, 116) } else { $treeItems.BackColor }
+    $bgBrush = New-Object System.Drawing.SolidBrush($bgColor)
+    $g.FillRectangle($bgBrush, 0, $rowTop, $clientW, $rowH)
+    $bgBrush.Dispose()
+
+    $baseLeft = 8 + ($n.Level * 19)
+
+    # 展开 / 折叠三角（实心）
+    if ($n.Nodes.Count -gt 0) {
+        $gy = $rowTop + [int](($rowH - 9) / 2)
+        if ($n.IsExpanded) {
+            $pts = @(
+                [System.Drawing.Point]::new($baseLeft, ($gy + 1)),
+                [System.Drawing.Point]::new(($baseLeft + 9), ($gy + 1)),
+                [System.Drawing.Point]::new(($baseLeft + 4), ($gy + 7))
+            )
+        } else {
+            $pts = @(
+                [System.Drawing.Point]::new(($baseLeft + 1), $gy),
+                [System.Drawing.Point]::new(($baseLeft + 1), ($gy + 9)),
+                [System.Drawing.Point]::new(($baseLeft + 7), ($gy + 4))
+            )
+        }
+        $triBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 156, 172))
+        $g.FillPolygon($triBrush, $pts)
+        $triBrush.Dispose()
+    }
+
+    # 自绘复选框（18px 原尺寸）
+    $boxX = $baseLeft + 13
+    # 直接从节点数据推导复选框状态（不依赖 StateImageIndex）
+    $idx = -1
+    if ($n.Tag -is [PSCustomObject] -and $n.Tag.PSObject.Properties['assessment'] -and $n.Tag.assessment) {
+        if ($n.Tag.assessment -eq 'danger') { $idx = 2 }
+        elseif ($n.Checked) { $idx = 1 }
+        else { $idx = 0 }
+    }
+    if ($idx -ge 0 -and $idx -lt $script:checkBitmaps.Count) {
+        $g.DrawImage($script:checkBitmaps[$idx], $boxX, ($rowTop + [int](($rowH - 18) / 2)), 18, 18)
+    }
+
+    # 文字
+    $textX = $boxX + 25
+    $font = $treeItems.Font
+    if ($n.NodeFont) { $font = $n.NodeFont }
+    if ($isSel) {
+        $color = [System.Drawing.Color]::White
+    } elseif ($n.ForeColor.IsEmpty) {
+        $color = $treeItems.ForeColor
+    } else {
+        $color = $n.ForeColor
+    }
+    $textWidth = [Math]::Max(40, $clientW - $textX - 12)
+    $textRect = New-Object System.Drawing.Rectangle($textX, $rowTop, $textWidth, $rowH)
+    $flags = [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor `
+             [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor `
+             [System.Windows.Forms.TextFormatFlags]::NoPrefix
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $n.Text, $font, $textRect, $color, $flags)
+})
+
+# 详情卡片（Bottom）
+$detailCard = New-Object System.Windows.Forms.Panel
+$detailCard.Dock = 'Bottom'
+$detailCard.Height = 152
+$detailCard.BackColor = $T.Surface
+$rightPanel.Controls.Add($detailCard)
+
+$detailBorder = New-Object System.Windows.Forms.Panel
+$detailBorder.Dock = 'Top'
+$detailBorder.Height = 1
+$detailBorder.BackColor = $T.Border
+$detailCard.Controls.Add($detailBorder)
+
+$lblRisk = New-Object System.Windows.Forms.Label
+$lblRisk.Text = "● 提示"
+$lblRisk.AutoSize = $true
+$lblRisk.Font = $fontBold
+$lblRisk.ForeColor = $T.TextDim
+$lblRisk.Location = New-Object System.Drawing.Point(18, 16)
+$detailCard.Controls.Add($lblRisk)
+
+$lblDetailName = New-Object System.Windows.Forms.Label
+$lblDetailName.Text = "选中列表中的项目，查看评估详情"
+$lblDetailName.AutoSize = $false
+$lblDetailName.Height = 20
+$lblDetailName.Width = [Math]::Max(160, $rightW - 380)
+$lblDetailName.Location = New-Object System.Drawing.Point(120, 15)
+$lblDetailName.Font = $fontH2
+$lblDetailName.ForeColor = $T.Text
+$lblDetailName.AutoEllipsis = $true
+$lblDetailName.Anchor = 'Top,Left,Right'
+$detailCard.Controls.Add($lblDetailName)
+
+# 深度分析 / 预览（针对当前选中项）
+$btnInspect = New-Btn "深度分析" 'ghost' 96
+$btnInspect.Size = New-Object System.Drawing.Size(96, 26)
+$btnInspect.Location = New-Object System.Drawing.Point([Math]::Max(200, $rightW - 116), 11)
+$btnInspect.Anchor = 'Top,Right'
+$btnInspect.Enabled = $false
+$btnInspect.Add_Click({ Invoke-Inspect })
+$detailCard.Controls.Add($btnInspect)
+
+# 转移目录（把目录搬到其他盘，原路径建立目录联接）
+$btnMove = New-Btn "转移目录" 'ghost' 96
+$btnMove.Size = New-Object System.Drawing.Size(96, 26)
+$btnMove.Location = New-Object System.Drawing.Point([Math]::Max(96, $rightW - 220), 11)
+$btnMove.Anchor = 'Top,Right'
+$btnMove.Enabled = $false
+$btnMove.Add_Click({ Invoke-MoveDirectory })
+$detailCard.Controls.Add($btnMove)
+
+$lblDetailDesc = New-Object System.Windows.Forms.Label
+$lblDetailDesc.Text = ""
+$lblDetailDesc.AutoSize = $false
+$lblDetailDesc.Height = 20
+$lblDetailDesc.Width = [Math]::Max(200, $rightW - 40)
+$lblDetailDesc.Location = New-Object System.Drawing.Point(18, 44)
+$lblDetailDesc.Font = $fontBase
+$lblDetailDesc.ForeColor = $T.Safe
+$lblDetailDesc.AutoEllipsis = $true
+$lblDetailDesc.Anchor = 'Top,Left,Right'
+$detailCard.Controls.Add($lblDetailDesc)
+
+$lblDetailReason = New-Object System.Windows.Forms.Label
+$lblDetailReason.Text = ""
+$lblDetailReason.AutoSize = $false
+$lblDetailReason.Height = 20
+$lblDetailReason.Width = [Math]::Max(200, $rightW - 40)
+$lblDetailReason.Location = New-Object System.Drawing.Point(18, 68)
+$lblDetailReason.Font = $fontBase
+$lblDetailReason.ForeColor = $T.TextDim
+$lblDetailReason.AutoEllipsis = $true
+$lblDetailReason.Anchor = 'Top,Left,Right'
+$detailCard.Controls.Add($lblDetailReason)
+
+$lblDetailSuggest = New-Object System.Windows.Forms.Label
+$lblDetailSuggest.Text = ""
+$lblDetailSuggest.AutoSize = $false
+$lblDetailSuggest.Height = 20
+$lblDetailSuggest.Width = [Math]::Max(200, $rightW - 40)
+$lblDetailSuggest.Location = New-Object System.Drawing.Point(18, 92)
+$lblDetailSuggest.Font = $fontBase
+$lblDetailSuggest.ForeColor = $T.Accent
+$lblDetailSuggest.AutoEllipsis = $true
+$lblDetailSuggest.Anchor = 'Top,Left,Right'
+$detailCard.Controls.Add($lblDetailSuggest)
+
+$lblDetailPath = New-Object System.Windows.Forms.Label
+$lblDetailPath.Text = ""
+$lblDetailPath.AutoSize = $false
+$lblDetailPath.Height = 18
+$lblDetailPath.Width = [Math]::Max(200, $rightW - 40)
+$lblDetailPath.Location = New-Object System.Drawing.Point(18, 116)
+$lblDetailPath.Font = $fontMono
+$lblDetailPath.ForeColor = $T.TextDim
+$lblDetailPath.AutoEllipsis = $true
+$lblDetailPath.Anchor = 'Top,Left,Right'
+$detailCard.Controls.Add($lblDetailPath)
+
+# 顶部区域（Top，最后加 → 优先占位，不会被 Fill 吞掉）
+$topArea = New-Object System.Windows.Forms.Panel
+$topArea.Dock = 'Top'
+$topArea.Height = 105
+$topArea.BackColor = $T.Surface
+$rightPanel.Controls.Add($topArea)
+
+# 统计条（绝对定位，避免 Dock 顺序问题）
+$statBar = New-Object System.Windows.Forms.Panel
+$statBar.Location = New-Object System.Drawing.Point(0, 0)
+$statBar.Size = New-Object System.Drawing.Size($rightW, 44)
+$statBar.BackColor = $T.Surface
+$statBar.Anchor = 'Top,Left,Right'
+$topArea.Controls.Add($statBar)
+
+$flowStats = New-Object System.Windows.Forms.FlowLayoutPanel
+$flowStats.Dock = 'Fill'
+$flowStats.BackColor = $T.Surface
+$flowStats.WrapContents = $false
+$flowStats.Padding = New-Object System.Windows.Forms.Padding(14, 0, 14, 0)
+$statBar.Controls.Add($flowStats)
+
+# 按钮条
+$btnBar = New-Object System.Windows.Forms.Panel
+$btnBar.Location = New-Object System.Drawing.Point(0, 44)
+$btnBar.Size = New-Object System.Drawing.Size($rightW, 57)
+$btnBar.BackColor = $T.Surface
+$btnBar.Anchor = 'Top,Left,Right'
+$topArea.Controls.Add($btnBar)
+
+$btnBorder = New-Object System.Windows.Forms.Panel
+$btnBorder.Dock = 'Top'
+$btnBorder.Height = 1
+$btnBorder.BackColor = $T.Border
+$btnBar.Controls.Add($btnBorder)
+
+$flowLeftBtns = New-Object System.Windows.Forms.FlowLayoutPanel
+$flowLeftBtns.Dock = 'Fill'
+$flowLeftBtns.BackColor = $T.Surface
+$flowLeftBtns.WrapContents = $false
+$flowLeftBtns.Padding = New-Object System.Windows.Forms.Padding(16, 12, 0, 0)
+$btnBar.Controls.Add($flowLeftBtns)
+
+$btnScanAll = New-Btn "扫描全部" 'primary' 100
+$btnScanAll.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+$btnScanAll.Add_Click({ Start-Scan @() })
+$flowLeftBtns.Controls.Add($btnScanAll)
+
+$btnSafe = New-Btn "仅选可清理" 'ghost' 96
+$btnSafe.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+$btnSafe.Add_Click({
+    $script:suppressCheck = $true
+    WalkNodes $treeItems.Nodes { param($n)
+        if ($n.Tag -and $n.Tag -is [PSCustomObject] -and $n.Tag.assessment) {
+            $n.Checked = ($n.Tag.assessment -eq 'safe')
+        }
+    }
+    $script:suppressCheck = $false
+    Sync-CheckState
+    Update-CheckedInfo
+})
+$flowLeftBtns.Controls.Add($btnSafe)
+
+$btnInvert = New-Btn "全选 / 反选" 'ghost' 88
+$btnInvert.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+$btnInvert.Add_Click({
+    $script:suppressCheck = $true
+    WalkNodes $treeItems.Nodes { param($n)
+        if ($n.Tag -and $n.Tag -is [PSCustomObject] -and $n.Tag.assessment -and $n.Tag.assessment -ne 'danger') {
+            $n.Checked = -not $n.Checked
+        }
+    }
+    $script:suppressCheck = $false
+    Sync-CheckState
+    Update-CheckedInfo
+})
+$flowLeftBtns.Controls.Add($btnInvert)
+
+$script:allExpanded = $false
+$btnExpand = New-Btn "展开全部" 'ghost' 84
+$btnExpand.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+$btnExpand.Add_Click({
+    if ($treeItems.Nodes.Count -eq 0) { return }
+    $script:allExpanded = -not $script:allExpanded
+    $treeItems.BeginUpdate()
+    if ($script:allExpanded) {
+        WalkNodes $treeItems.Nodes { param($n) if ($n.Nodes.Count -gt 0) { $n.Expand() } }
+        $btnExpand.Text = "折叠全部"
+    } else {
+        WalkNodes $treeItems.Nodes { param($n) if ($n.Nodes.Count -gt 0) { $n.Collapse() } }
+        $btnExpand.Text = "展开全部"
+    }
+    $treeItems.EndUpdate()
+})
+$flowLeftBtns.Controls.Add($btnExpand)
+
+# 只看关联（开关式按钮，视觉上比系统复选框更统一）
+$script:onlyRelated = $false
+$btnOnlyRelated = New-Btn "只看关联" 'ghost' 80
+$btnOnlyRelated.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+$btnOnlyRelated.Add_Click({
+    $script:onlyRelated = -not $script:onlyRelated
+    if ($script:onlyRelated) {
+        $btnOnlyRelated.BackColor = $T.AccentBg
+        $btnOnlyRelated.ForeColor = [System.Drawing.Color]::White
+        $btnOnlyRelated.FlatAppearance.BorderSize = 0
+        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(72, 128, 210)
+        $btnOnlyRelated.Text = "只看关联 ●"
+    } else {
+        $btnOnlyRelated.BackColor = $T.Surface2
+        $btnOnlyRelated.ForeColor = $T.Text
+        $btnOnlyRelated.FlatAppearance.BorderSize = 1
+        $btnOnlyRelated.FlatAppearance.BorderColor = $T.Border
+        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(54, 54, 66)
+        $btnOnlyRelated.Text = "只看关联"
+    }
+    if ($script:allScanItems) { Show-TreeNodes $script:allScanItems }
+})
+$flowLeftBtns.Controls.Add($btnOnlyRelated)
+
+$rightBtns = New-Object System.Windows.Forms.Panel
+$rightBtns.Dock = 'Right'
+$rightBtns.Width = 268
+$rightBtns.BackColor = $T.Surface
+$btnBar.Controls.Add($rightBtns)
+
+$btnLog = New-Btn "操作记录" 'ghost' 92
+$btnLog.Location = New-Object System.Drawing.Point(8, 12)
+$btnLog.Anchor = 'Top,Right'
+$btnLog.Add_Click({ Show-OperationLog })
+$rightBtns.Controls.Add($btnLog)
+
+$btnClean = New-Btn "清理选中" 'danger' 132
+$btnClean.Location = New-Object System.Drawing.Point(8, 12)
+$btnClean.Anchor = 'Top,Right'
+$btnClean.Add_Click({ Start-Clean })
+$rightBtns.Controls.Add($btnClean)
+$btnClean.Location = New-Object System.Drawing.Point(($rightBtns.Width - 132 - 16), 12)
+
+# 进度条（扫描时的跑马灯）
+$progressHost = New-Object System.Windows.Forms.Panel
+$progressHost.Location = New-Object System.Drawing.Point(0, 101)
+$progressHost.Size = New-Object System.Drawing.Size($rightW, 4)
+$progressHost.BackColor = $T.Surface2
+$progressHost.Anchor = 'Top,Left,Right'
+$topArea.Controls.Add($progressHost)
+
+$progressBar = New-Object System.Windows.Forms.Panel
+$progressBar.Location = New-Object System.Drawing.Point(0, 0)
+$progressBar.Size = New-Object System.Drawing.Size(0, 4)
+$progressBar.BackColor = $T.Accent
+$progressHost.Controls.Add($progressBar)
+
+# --- 分隔线（可左右拖动调整左右栏宽度） ---
+$script:dragActive = $false
+$script:dragStartX = 0
+$script:dragStartW = 0
+
+$vDivider = New-Object System.Windows.Forms.Panel
+$vDivider.Dock = 'Left'
+$vDivider.Width = 5
+$vDivider.BackColor = $T.Border
+$vDivider.Cursor = [System.Windows.Forms.Cursors]::SizeWE
+$vDivider.Add_MouseEnter({ $vDivider.BackColor = $T.Accent })
+$vDivider.Add_MouseLeave({ if (-not $script:dragActive) { $vDivider.BackColor = $T.Border } })
+$vDivider.Add_MouseDown({
+    param($s, $e)
+    if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+        $script:dragActive = $true
+        $script:dragStartX = [System.Windows.Forms.Cursor]::Position.X
+        $script:dragStartW = $leftPanel.Width
+        $vDivider.Capture = $true
+        $vDivider.BackColor = $T.Accent
+    }
+})
+$vDivider.Add_MouseMove({
+    param($s, $e)
+    if (-not $script:dragActive) { return }
+    $delta = [System.Windows.Forms.Cursor]::Position.X - $script:dragStartX
+    $newW = $script:dragStartW + $delta
+    $maxW = $body.ClientSize.Width - 420
+    if ($maxW -lt 240) { $maxW = 240 }
+    if ($newW -lt 190) { $newW = 190 }
+    if ($newW -gt $maxW) { $newW = $maxW }
+    $leftPanel.Width = $newW
+})
+$vDivider.Add_MouseUp({
+    param($s, $e)
+    $script:dragActive = $false
+    $vDivider.Capture = $false
+    $vDivider.BackColor = $T.Border
+})
+$vDivider.Add_MouseDoubleClick({
+    # 双击分隔线恢复默认宽度
+    $leftPanel.Width = 272
+})
+$body.Controls.Add($vDivider)
+
+# --- 左侧栏（Left 272，最后加 → 优先占位） ---
+$leftPanel = New-Object System.Windows.Forms.Panel
+$leftPanel.Dock = 'Left'
+$leftPanel.Width = $leftW
+$leftPanel.BackColor = $T.Surface
+$body.Controls.Add($leftPanel)
+
+$lstTools = New-Object System.Windows.Forms.TreeView
+$lstTools.Dock = 'Fill'
+$lstTools.BackColor = $T.Surface
+$lstTools.ForeColor = $T.Text
+$lstTools.BorderStyle = 'None'
+$lstTools.Font = $fontBase
+$lstTools.ItemHeight = 26
+$lstTools.Indent = 16
+$lstTools.ShowLines = $false
+$lstTools.ShowRootLines = $false
+$lstTools.ShowPlusMinus = $true
+$lstTools.FullRowSelect = $true
+$lstTools.HideSelection = $false
+$lstTools.Add_AfterSelect({
+    $node = $lstTools.SelectedNode
+    if ($node -and $node.Tag -is [hashtable] -and $node.Tag.ContainsKey('toolId')) {
+        if ($script:worker) {
+            $statusLbl.Text = "正在处理中，请稍候…"
+            return
+        }
+        Start-Scan @($node.Tag.toolId)
+    }
+})
+$leftPanel.Controls.Add($lstTools)
+
+$leftHeader = New-Object System.Windows.Forms.Panel
+$leftHeader.Dock = 'Top'
+$leftHeader.Height = 58
+$leftHeader.BackColor = $T.Surface
+$leftPanel.Controls.Add($leftHeader)
+
+$lblLeftTitle = New-Object System.Windows.Forms.Label
+$lblLeftTitle.Text = "AI 工具"
+$lblLeftTitle.AutoSize = $true
+$lblLeftTitle.Font = $fontH2
+$lblLeftTitle.ForeColor = $T.Text
+$lblLeftTitle.Location = New-Object System.Drawing.Point(18, 12)
+$leftHeader.Controls.Add($lblLeftTitle)
+
+$lblLeftCount = New-Object System.Windows.Forms.Label
+$lblLeftCount.Text = "正在检测…"
+$lblLeftCount.AutoSize = $true
+$lblLeftCount.Font = $fontSmall
+$lblLeftCount.ForeColor = $T.TextDim
+$lblLeftCount.Location = New-Object System.Drawing.Point(18, 34)
+$leftHeader.Controls.Add($lblLeftCount)
+
+# --- ② 标题栏（Top） ---
+$titleBar = New-Object System.Windows.Forms.Panel
+$titleBar.Dock = 'Top'
+$titleBar.Height = 64
+$titleBar.BackColor = $T.Surface
+$form.Controls.Add($titleBar)
+
+$accentStrip = New-Object System.Windows.Forms.Panel
+$accentStrip.Dock = 'Left'
+$accentStrip.Width = 4
+$accentStrip.BackColor = $T.Accent
+$titleBar.Controls.Add($accentStrip)
+
+$lblTitle = New-Object System.Windows.Forms.Label
+$lblTitle.Text = "AI 空间管家"
+$lblTitle.AutoSize = $true
+$lblTitle.Font = $fontTitle
+$lblTitle.ForeColor = $T.Text
+$lblTitle.Location = New-Object System.Drawing.Point(20, 10)
+$titleBar.Controls.Add($lblTitle)
+
+$lblSub = New-Object System.Windows.Forms.Label
+$lblSub.Text = "AI SpaceKeeper · AI 工具空间管理 · 智能安全分级"
+$lblSub.AutoSize = $true
+$lblSub.Font = $fontSmall
+$lblSub.ForeColor = $T.TextDim
+$lblSub.Location = New-Object System.Drawing.Point(22, 40)
+$titleBar.Controls.Add($lblSub)
+
+# --- ③ 状态栏（Bottom） ---
+$statusBar = New-Object System.Windows.Forms.Panel
+$statusBar.Dock = 'Bottom'
+$statusBar.Height = 28
+$statusBar.BackColor = $T.Surface
+$form.Controls.Add($statusBar)
+
+$statusBorder = New-Object System.Windows.Forms.Panel
+$statusBorder.Dock = 'Top'
+$statusBorder.Height = 1
+$statusBorder.BackColor = $T.Border
+$statusBar.Controls.Add($statusBorder)
+
+$statusLbl = New-Object System.Windows.Forms.Label
+$statusLbl.Text = "就绪 · F5 可快速扫描"
+$statusLbl.Dock = 'Fill'
+$statusLbl.Font = $fontSmall
+$statusLbl.ForeColor = $T.TextDim
+$statusLbl.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+$statusLbl.Padding = New-Object System.Windows.Forms.Padding(18, 0, 0, 0)
+$statusBar.Controls.Add($statusLbl)
+
+# ============ 4. 后台任务框架（核心：不阻塞 UI） ============
+$script:worker = $null
+$script:progress = [hashtable]::Synchronized(@{ total = 0; done = 0; current = '' })
+$script:suppressCheck = $false
+
+$script:workerTimer = New-Object System.Windows.Forms.Timer
+$script:workerTimer.Interval = 250
+$script:workerTimer.Add_Tick({
+    if (-not $script:worker) { $script:workerTimer.Stop(); return }
+    $w = $script:worker
+    $elapsed = [int]((Get-Date) - $w.Started).TotalSeconds
+
+    # 状态文字
+    $p = $script:progress
+    if ($p -and $p.total -gt 0) {
+        $statusLbl.Text = "$($w.Label)  $($p.done)/$($p.total) · $($p.current)   (${elapsed}s)"
+    } else {
+        $statusLbl.Text = "$($w.Label)   (${elapsed}s)"
+    }
+
+    # 跑马灯
+    $hostW = $progressHost.Width
+    if ($hostW -gt 10) {
+        $barW = [int]($hostW * 0.28)
+        $span = $hostW + $barW
+        $pos = [int]((($elapsed * 1000 + (Get-Date).Millisecond) * 0.35) % $span) - $barW
+        if ($pos -lt 0) { $pos = 0 }
+        $progressBar.Width = $barW
+        $progressBar.Location = New-Object System.Drawing.Point($pos, 0)
+    }
+
+    if (-not $w.Handle.IsCompleted) { return }
+
+    $script:workerTimer.Stop()
+    $out = $null
+    $errText = ''
+    try {
+        $out = $w.PS.EndInvoke($w.Handle)
+        foreach ($er in $w.PS.Streams.Error) { $errText += "$($er.Exception.Message); " }
+    } catch {
+        $errText = $_.Exception.Message
+    }
+    try { $w.PS.Dispose() } catch {}
+    $script:worker = $null
+    $script:progress.total = 0
+    $script:progress.done = 0
+    $progressBar.Width = 0
+    $form.Cursor = [System.Windows.Forms.Cursors]::Default
+    Set-ButtonsEnabled $true
+    if ($errText) { Log "worker 错误: $errText" }
+
+    & $w.OnDone $out $errText
+})
+
+function Set-ButtonsEnabled([bool]$enabled) {
+    $btnScanAll.Enabled = $enabled
+    $btnSafe.Enabled = $enabled
+    $btnInvert.Enabled = $enabled
+    $btnClean.Enabled = $enabled
+    $btnExpand.Enabled = $enabled
+    if ($enabled) { Update-MoveButton } else { $btnMove.Enabled = $false }
+    # 注意：绝不要禁用 TreeView。禁用的 TreeView 会丢弃深色 BackColor 变成白底，
+    # 导致白色文字看不见（点击左侧后变白块就是这个原因）。
+    # 重复点击由 AfterSelect 里的 $script:worker 判断阻断。
+    $lstTools.Invalidate()
+}
+
+function Start-BgTask {
+    param(
+        [string]$Label,
+        [string]$ScriptText,
+        [object[]]$ArgList,
+        [scriptblock]$OnDone
+    )
+    if ($script:worker) {
+        $statusLbl.Text = "正在处理中，请稍候…"
+        return $false
+    }
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript($ScriptText)
+    foreach ($a in $ArgList) { [void]$ps.AddArgument($a) }
+
+    $handle = $ps.BeginInvoke()
+    $script:worker = @{
+        PS      = $ps
+        Handle  = $handle
+        Started = Get-Date
+        Label   = $Label
+        OnDone  = $OnDone
+    }
+    $script:progress.total = 0
+    $script:progress.done = 0
+    $script:progress.current = ''
+    $progressBar.Width = 0
+    $form.Cursor = [System.Windows.Forms.Cursors]::AppStarting
+    Set-ButtonsEnabled $false
+    $script:workerTimer.Start()
+    return $true
+}
+
+$script:scanScript = @'
+param($ctx)
+$ErrorActionPreference = 'SilentlyContinue'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+$progress = $ctx.progress
+
+if ($ctx.toolIds -and $ctx.toolIds.Count -gt 0) {
+    $db = @(Get-AIToolDatabase)
+    $list = @($db | Where-Object { $ctx.toolIds -contains $_.id })
+} else {
+    $list = @(Get-AIToolDatabase | Where-Object { $_.installed })
+}
+
+$progress.total = $list.Count
+$progress.done = 0
+$all = @()
+
+foreach ($t in $list) {
+    $progress.current = [string]$t.name
+    try {
+        $json = Scan-AIToolStorage -ToolId $t.id -JsonOutput
+        if ($json -and ([string]$json).Length -gt 10) {
+            $p = @($json | ConvertFrom-Json)
+            if ($p.Count -eq 1 -and $p[0] -is [System.Array]) { $p = @($p[0]) }
+            $all += $p
+        }
+    } catch { }
+    $progress.done = [int]$progress.done + 1
+}
+
+return (@($all) | ConvertTo-Json -Depth 4)
+'@
+
+$script:cleanScript = @'
+param($ctx)
+$targets = $ctx.targets
+$progress = $ctx.progress
+$progress.total = $targets.Count
+$progress.done = 0
+
+Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue
+
+$freed = [long]0
+$ok = 0
+$fail = 0
+$msgs = @()
+$done = @()
+
+foreach ($t in $targets) {
+    $progress.current = [string]$t.name
+    try {
+        if (-not (Test-Path -LiteralPath $t.path)) {
+            $progress.done = [int]$progress.done + 1
+            continue
+        }
+        $sz = [long]$t.sizeBytes
+        # 已转移的目录（目录联接）只删除链接不会释放空间，跳过以免误删真实数据
+        if (Test-Path -LiteralPath $t.path -PathType Container) {
+            $ti = Get-Item -LiteralPath $t.path -Force
+            if ($ti.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                $fail++
+                $msgs += "$($t.name) — 该目录已转移到其他位置，请到新位置清理或先删除联接"
+                $done += [PSCustomObject]@{ path = $t.path; sizeBytes = $sz; toolId = $t.toolId; ok = $false; error = "已转移目录，清理时跳过" }
+                $progress.done = [int]$progress.done + 1
+                continue
+            }
+        }
+        # 默认移入回收站（可还原），避免误删无法恢复
+        if (Test-Path -LiteralPath $t.path -PathType Container) {
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(
+                $t.path,
+                [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+                [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+        } else {
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(
+                $t.path,
+                [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+                [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+        }
+        if (Test-Path -LiteralPath $t.path) { throw "仍存在（可能被占用）" }
+        $freed += $sz
+        $ok++
+        $done += [PSCustomObject]@{ path = $t.path; sizeBytes = $sz; toolId = $t.toolId; ok = $true }
+    } catch {
+        $fail++
+        $msgs += "$($t.name) — $($_.Exception.Message)"
+        $done += [PSCustomObject]@{ path = $t.path; sizeBytes = [long]$t.sizeBytes; toolId = $t.toolId; ok = $false; error = "$($_.Exception.Message)" }
+    }
+    $progress.done = [int]$progress.done + 1
+}
+
+[PSCustomObject]@{ freed = $freed; ok = $ok; fail = $fail; msgs = $msgs; items = $done }
+'@
+
+# 目录转移：在后台 runspace 中执行（复制到新位置 + 原路径建立目录联接）
+$script:moveScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+$progress = $ctx.progress
+$progress.total = 1
+$progress.done = 0
+$progress.current = (Split-Path $ctx.source -Leaf)
+try {
+    $r = Move-ToLinkedLocation -SourcePath $ctx.source -TargetParent $ctx.targetParent
+    $progress.done = 1
+    $r
+} catch {
+    $progress.done = 1
+    [PSCustomObject]@{ ok = $false; source = $ctx.source; target = ''; sizeBytes = [long]$ctx.sizeBytes; error = $_.Exception.Message }
+}
+'@
+
+# ============ 5. 界面逻辑 ============
+function New-Chip([string]$text, $color) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = "● " + $text
+    $l.AutoSize = $true
+    $l.ForeColor = $color
+    $l.Font = $fontSmall
+    $l.Margin = New-Object System.Windows.Forms.Padding(0, 14, 18, 0)
+    return $l
+}
+
+function Update-Stats($items) {
+    $flowStats.SuspendLayout()
+    $flowStats.Controls.Clear()
+    if (-not $items -or $items.Count -eq 0) {
+        $flowStats.Controls.Add((New-Chip "尚未扫描 · 点「扫描全部」开始" $T.TextDim))
+        $flowStats.ResumeLayout()
+        return
+    }
+    $total  = ($items | Measure-Object sizeBytes -Sum).Sum
+    $safe   = ($items | Where-Object { $_.assessment -eq 'safe' } | Measure-Object sizeBytes -Sum).Sum
+    $check  = ($items | Where-Object { $_.assessment -eq 'safe-but-check' } | Measure-Object sizeBytes -Sum).Sum
+    $warn   = ($items | Where-Object { $_.assessment -eq 'warning' } | Measure-Object sizeBytes -Sum).Sum
+    $danger = ($items | Where-Object { $_.assessment -eq 'danger' } | Measure-Object sizeBytes -Sum).Sum
+
+    $flowStats.Controls.Add((New-Chip "共 $(Format-Sz $total)" $T.TextDim))
+    $flowStats.Controls.Add((New-Chip "可清理 $(Format-Sz $safe)" $T.Safe))
+    $flowStats.Controls.Add((New-Chip "建议确认 $(Format-Sz $check)" $T.Check))
+    $flowStats.Controls.Add((New-Chip "需留意 $(Format-Sz $warn)" $T.Warn))
+    $flowStats.Controls.Add((New-Chip "勿删 $(Format-Sz $danger)" $T.Danger))
+    $flowStats.ResumeLayout()
+}
+
+function Show-Detail($item) {
+    if (-not $item) {
+        $lblRisk.Text = "● 提示"
+        $lblRisk.ForeColor = $T.TextDim
+        $lblDetailName.Text = "选中列表中的项目，查看评估详情"
+        $lblDetailDesc.Text = ""
+        $lblDetailReason.Text = ""
+        $lblDetailSuggest.Text = ""
+        $lblDetailPath.Text = ""
+        return
+    }
+    $lblRisk.Text = "● " + (Get-RiskLabel $item.assessment)
+    $lblRisk.ForeColor = Get-RiskColor $item.assessment
+    $lblDetailName.Text = "$($item.name)   ·   $($item.sizeHuman)"
+    $lblDetailName.ForeColor = $T.Text
+
+    # 中文解释 / 关联的项目或会话（有关联时优先展示关联）
+    $descText = ""
+    $hasRelated = ($item.PSObject.Properties['relatedTo'] -and $item.relatedTo)
+    if ($hasRelated) {
+        $descText = "" + $item.relatedTo
+        if ($item.PSObject.Properties['description'] -and $item.description) {
+            $descText += "　｜　说明：$($item.description)"
+        }
+    } elseif ($item.PSObject.Properties['description'] -and $item.description) {
+        $descText = "说明：$($item.description)"
+    }
+    $lblDetailDesc.Text = $descText
+
+    $lblDetailReason.Text = "评估理由：$($item.reason)"
+    $lblDetailSuggest.Text = "清理建议：$($item.suggestion)"
+    $lblDetailPath.Text = $item.path
+}
+
+function Update-CheckedInfo {
+    $items = Get-CheckedItems
+    if (-not $items -or $items.Count -eq 0) {
+        $btnClean.Text = "清理选中"
+        return
+    }
+    $sz = ($items | Measure-Object sizeBytes -Sum).Sum
+    $btnClean.Text = "清理 $(Format-Sz $sz)"
+}
+
+function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switch]$Modeless) {
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = $Title
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.Size = New-Object System.Drawing.Size(940, 640)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(620, 400)
+    $dlg.BackColor = $T.Bg
+    $dlg.ForeColor = $T.Text
+    $dlg.Font = $fontBase
+    $dlg.ShowInTaskbar = $false
+
+    $dlg.Add_Shown({
+        # 取消首次进入时的全选高亮，并把标题栏改成深色
+        try {
+            $dark = 1
+            [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 20, [ref]$dark, 4)
+            [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 19, [ref]$dark, 4)
+        } catch {}
+        $txt.SelectionStart = 0
+        $txt.SelectionLength = 0
+        $btnClose.Focus()
+    })
+
+    $txt = New-Object System.Windows.Forms.TextBox
+    $txt.Multiline = $true
+    $txt.ReadOnly = $true
+    $txt.ScrollBars = 'Both'
+    $txt.WordWrap = $false
+    $txt.Dock = 'Fill'
+    $txt.BackColor = $T.Bg
+    $txt.ForeColor = $T.Text
+    $txt.BorderStyle = 'None'
+    $txt.TabStop = $false
+    $txt.Font = New-Object System.Drawing.Font('Consolas', 9.5)
+    $txt.Text = $Body
+
+    $txtHost = New-Object System.Windows.Forms.Panel
+    $txtHost.Dock = 'Fill'
+    $txtHost.Padding = New-Object System.Windows.Forms.Padding(14, 10, 14, 10)
+    $txtHost.BackColor = $T.Bg
+    $txtHost.Controls.Add($txt)
+    $dlg.Controls.Add($txtHost)
+
+    $bar = New-Object System.Windows.Forms.Panel
+    $bar.Dock = 'Bottom'
+    $bar.Height = 54
+    $bar.BackColor = $T.Surface
+    $dlg.Controls.Add($bar)
+
+    $lblTitle = New-Object System.Windows.Forms.Label
+    $lblTitle.Text = $Title
+    $lblTitle.Dock = 'Top'
+    $lblTitle.Height = 42
+    $lblTitle.TextAlign = 'MiddleLeft'
+    $lblTitle.Padding = New-Object System.Windows.Forms.Padding(14, 0, 0, 0)
+    $lblTitle.Font = $fontBold
+    $lblTitle.ForeColor = $T.Text
+    $lblTitle.BackColor = $T.Surface2
+    $dlg.Controls.Add($lblTitle)
+
+    $btnClose = New-Btn "关闭" 'primary' 96
+    $btnClose.Anchor = 'Top,Right'
+    $btnClose.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16), 10)
+    $btnClose.Add_Click({ $dlg.Close() })
+    $bar.Controls.Add($btnClose)
+
+    $btnCopy = New-Btn "复制报告" 'ghost' 100
+    $btnCopy.Anchor = 'Top,Right'
+    $btnCopy.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16 - 100 - 8), 10)
+    $btnCopy.Add_Click({ try { [System.Windows.Forms.Clipboard]::SetText($Body) } catch {} })
+    $bar.Controls.Add($btnCopy)
+
+    $btnOpen = New-Btn "打开位置" 'ghost' 100
+    $btnOpen.Anchor = 'Top,Right'
+    $btnOpen.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16 - 100 - 8 - 100 - 8), 10)
+    $btnOpen.Add_Click({
+        if ($Path -and (Test-Path -LiteralPath $Path)) {
+            if (Test-Path -LiteralPath $Path -PathType Container) { Start-Process explorer.exe "`"$Path`"" }
+            else { Start-Process explorer.exe "/select,`"$Path`"" }
+        }
+    })
+    $bar.Controls.Add($btnOpen)
+
+    if ($Modeless) { $dlg.Show() } else { [void]$dlg.ShowDialog($form) }
+    return $dlg
+}
+
+function Invoke-Inspect {
+    $n = $treeItems.SelectedNode
+    if (-not $n -or -not $n.Tag -or -not $n.Tag.path) {
+        [void][System.Windows.Forms.MessageBox]::Show("请先在右侧列表中选择一个目录或文件", "AI 空间管家", 'OK', 'Information')
+        return
+    }
+    $path = "$($n.Tag.path)"
+    $oldCursor = [System.Windows.Forms.Cursor]::Current
+    [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
+    $statusLbl.Text = "正在分析：$path"
+    [System.Windows.Forms.Application]::DoEvents()
+    try {
+        $r = Get-AIToolInsight -Path $path
+        $body = "$($r.summary)`r`n`r`n$($r.detail)"
+    } catch {
+        $body = "分析失败：$($_.Exception.Message)"
+    } finally {
+        [System.Windows.Forms.Cursor]::Current = $oldCursor
+        $statusLbl.Text = "分析完成"
+    }
+    Show-InsightDialog -Title "深度分析 — $($n.Tag.name)" -Body $body -Path $path
+}
+
+# 只有“目录 + 非危险项”才允许转移
+function Update-MoveButton {
+    $ok = $false
+    $n = $treeItems.SelectedNode
+    if ($n -and $n.Tag -is [PSCustomObject]) {
+        $t = $n.Tag
+        $ok = ($t.PSObject.Properties['path'] -and $t.path -and
+               $t.PSObject.Properties['type'] -and $t.type -eq 'DIR' -and
+               $t.PSObject.Properties['assessment'] -and $t.assessment -and $t.assessment -ne 'danger')
+    }
+    if ($ok) {
+        # 已经是目录联接（转移过）就不再允许
+        try {
+            $it = Get-Item -LiteralPath "$($n.Tag.path)" -Force -ErrorAction Stop
+            if ($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $ok = $false }
+        } catch { $ok = $false }
+    }
+    $btnMove.Enabled = ($ok -and -not $script:worker)
+}
+
+function Invoke-MoveDirectory {
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+
+    $n = $treeItems.SelectedNode
+    if (-not $n -or -not ($n.Tag -is [PSCustomObject]) -or -not $n.Tag.path) {
+        [void][System.Windows.Forms.MessageBox]::Show("请先在右侧列表中选择一个目录", "AI 空间管家", 'OK', 'Information')
+        return
+    }
+    $item = $n.Tag
+    if ($item.type -ne 'DIR') {
+        [void][System.Windows.Forms.MessageBox]::Show("只能转移目录，选中项是文件。", "AI 空间管家", 'OK', 'Information')
+        return
+    }
+    if ($item.assessment -eq 'danger') {
+        [void][System.Windows.Forms.MessageBox]::Show("该目录属于程序本体或插件，不建议转移。", "AI 空间管家", 'OK', 'Warning')
+        return
+    }
+    $src = "$($item.path)"
+    if (-not (Test-Path -LiteralPath $src -PathType Container)) {
+        [void][System.Windows.Forms.MessageBox]::Show("目录不存在或已不可访问：`n$src", "AI 空间管家", 'OK', 'Warning')
+        return
+    }
+    try {
+        $it = Get-Item -LiteralPath $src -Force -ErrorAction Stop
+        if ($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            [void][System.Windows.Forms.MessageBox]::Show("该目录已经是链接（之前转移过），无需再次转移。", "AI 空间管家", 'OK', 'Information')
+            return
+        }
+    } catch {}
+
+    # 关联检查（环境变量 / 注册表）
+    $oldCursor = [System.Windows.Forms.Cursor]::Current
+    [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::AppStarting
+    $statusLbl.Text = "正在检查环境变量与注册表关联…"
+    [System.Windows.Forms.Application]::DoEvents()
+    $link = $null
+    try { $link = Get-PathLinkage -Path $src } catch {}
+    [System.Windows.Forms.Cursor]::Current = $oldCursor
+
+    # 选择目标位置
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = "选择转移后的存放位置（建议选空间充足的磁盘，目录会自动创建）"
+    $dlg.ShowNewFolderButton = $true
+    if ($env:AI_CLEANER_MOVE_TARGET) { $dlg.SelectedPath = $env:AI_CLEANER_MOVE_TARGET }
+    $dr = $dlg.ShowDialog($form)
+    $targetParent = $dlg.SelectedPath
+    $dlg.Dispose()
+    if ($dr -ne [System.Windows.Forms.DialogResult]::OK -or -not $targetParent) {
+        $statusLbl.Text = "已取消转移"
+        return
+    }
+    if ("$targetParent".TrimEnd('\') -ieq (Split-Path $src -Parent)) {
+        [void][System.Windows.Forms.MessageBox]::Show("目标位置与源目录的父目录相同，无需转移。", "AI 空间管家", 'OK', 'Information')
+        return
+    }
+
+    # 确认信息（含关联提示）
+    $msg = "即将转移目录：`n$src`n大小：$($item.sizeHuman)`n`n新位置：`n$targetParent`n（会在其中创建子目录「$(Split-Path $src -Leaf)」）`n`n转移后原路径会创建「目录联接」，仍指向同一份数据，程序和配置无需改动。"
+    if ($link -and $link.envVars.Count -gt 0) {
+        $names = @($link.envVars | ForEach-Object { "$($_.name)（$($_.scope)）" }) -join '、'
+        $msg += "`n`n检测到环境变量引用：$names`n由于原路径保留为目录联接，这些变量无需修改；若你想彻底改用新路径，请自行把变量值改成新位置。"
+    }
+    if ($link -and $link.registry.Count -gt 0) {
+        $names = @($link.registry | ForEach-Object { "$($_.name)" } | Select-Object -Unique) -join '、'
+        $msg += "`n`n检测到注册表关联：$names`n迁移后原路径仍可用，无需修改注册表。"
+    }
+    if (-not ($link -and $link.hasLink)) { $msg += "`n`n未检测到环境变量或注册表直接引用该路径。" }
+    $msg += "`n`n注意：转移前请完全退出对应的 AI 程序，否则文件被占用会失败。转移过程会在原位置创建目录联接，卸载/删除该工具前请先删除联接本身。`n`n确认开始转移？"
+
+    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "转移确认",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+    $ctx = @{
+        source       = $src
+        targetParent = $targetParent
+        sizeBytes    = [long]$item.sizeBytes
+        toolId       = "$($item.toolId)"
+        modulePath   = $modulePath
+        progress     = $script:progress
+    }
+
+    $ok = Start-BgTask -Label "正在转移" -ScriptText $script:moveScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $res = $null
+        if ($out -and $out.Count -gt 0) { $res = $out[0] }
+        if (-not $res) {
+            [void][System.Windows.Forms.MessageBox]::Show("转移失败：$errText", "转移结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+            $statusLbl.Text = "转移失败"
+            return
+        }
+        if ($res.ok) {
+            Add-OpLog -Action 'move' -Target "$($res.source)" -SizeBytes ([long]$res.sizeBytes) -Result 'ok' `
+                -Detail "已转移到 $($res.target)（原路径保留目录联接）" -ToolId "$($ctx.toolId)"
+            [void][System.Windows.Forms.MessageBox]::Show(
+                "转移完成！`n`n原路径：$($res.source)`n新位置：$($res.target)`n`n原路径已变成目录联接，程序仍可正常使用。",
+                "转移结果", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+            $statusLbl.Text = "转移完成 · 正在刷新…"
+            if ($ctx.toolId) { Start-Scan -ToolIds @($ctx.toolId) } else { Start-Scan @() }
+        } else {
+            Add-OpLog -Action 'move' -Target "$($res.source)" -SizeBytes 0 -Result 'fail' `
+                -Detail "$($res.error)" -ToolId "$($ctx.toolId)"
+            [void][System.Windows.Forms.MessageBox]::Show("转移失败：`n$($res.error)", "转移结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+            $statusLbl.Text = "转移失败"
+        }
+    }
+    if ($ok) { $statusLbl.Text = "正在转移目录…" }
+}
+
+function Add-OpLog([string]$Action, [string]$Target, [long]$SizeBytes, [string]$Result, [string]$Detail, [string]$ToolId) {
+    try {
+        $logDir = Join-Path $script:AppRoot 'logs'
+        if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+        $rec = [ordered]@{
+            time      = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+            action    = $Action
+            tool      = $ToolId
+            target    = $Target
+            sizeBytes = $SizeBytes
+            size      = (Format-Sz $SizeBytes)
+            result    = $Result
+            detail    = $Detail
+        }
+        Add-Content -LiteralPath (Join-Path $logDir 'operations.jsonl') -Value ($rec | ConvertTo-Json -Compress) -Encoding UTF8
+    } catch {}
+}
+
+function Show-OperationLog([switch]$Modeless) {
+    $logDir = Join-Path $script:AppRoot 'logs'
+    $logPath = Join-Path $logDir 'operations.jsonl'
+    if (-not (Test-Path -LiteralPath $logPath)) {
+        [void][System.Windows.Forms.MessageBox]::Show("还没有操作记录。`n`n扫描与清理都会记录在这里。", "操作记录",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        return
+    }
+    $lines = @(Get-Content -LiteralPath $logPath -Encoding UTF8 -Tail 300)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("说明：清理只是把内容移到回收站，可随时从回收站还原；确认不需要时再清空回收站。")
+    [void]$sb.AppendLine("日志文件：$logPath")
+    [void]$sb.AppendLine("")
+    $shown = 0
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        $o = $null
+        try { $o = $lines[$i] | ConvertFrom-Json } catch { continue }
+        if (-not $o) { continue }
+        $actionText = switch ("$($o.action)") {
+            'delete' { '删除' }
+            'scan'   { '扫描' }
+            default  { "$($o.action)" }
+        }
+        $resText = if ("$($o.result)" -eq 'ok') { '成功' } else { '失败' }
+        $sizeText = if ($o.size) { "  $($o.size)" } else { "" }
+        $targetText = "$($o.target)"
+        if ($targetText.Length -gt 90) { $targetText = $targetText.Substring(0, 87) + "..." }
+        [void]$sb.AppendLine(("{0}  [{1}]  {2}{3}  {4}" -f $o.time, $actionText, $resText, $sizeText, $targetText))
+        if ($o.detail) { [void]$sb.AppendLine("                           └ $($o.detail)") }
+        $shown++
+    }
+    if ($shown -eq 0) { [void]$sb.AppendLine("（日志为空）") }
+    return (Show-InsightDialog -Title "操作记录（最近 $shown 条）" -Body $sb.ToString().TrimEnd() -Path $logDir -Modeless:$Modeless)
+}
+
+function Get-NodeSuffix($item) {
+    # 树行尾部追加中文解释；有关联信息时优先显示关联（更具体）
+    if (-not $item) { return "" }
+    $text = ""
+    if ($item.PSObject.Properties['relatedTo'] -and $item.relatedTo) { $text = $item.relatedTo }
+    elseif ($item.PSObject.Properties['description'] -and $item.description) { $text = $item.description }
+    if (-not $text) { return "" }
+    return "   —   " + $text
+}
+
+function Set-ScanResults([string]$JsonRaw) {
+    $items = @()
+    if ($JsonRaw -and $JsonRaw.Trim().Length -gt 5) {
+        try { $items = @($JsonRaw | ConvertFrom-Json) } catch { $items = @() }
+        if ($items.Count -eq 1 -and $items[0] -is [System.Array]) { $items = @($items[0]) }
+    }
+    Log "加载到 $($items.Count) 条"
+
+    # 同一路径只保留一条（自动发现的语义目录可能与摘要模式重复）
+    $seen = @{}
+    $uniq = @()
+    foreach ($it in $items) {
+        $k = "$($it.path)".ToLowerInvariant()
+        if ($seen.ContainsKey($k)) { continue }
+        $seen[$k] = $true
+        $uniq += $it
+    }
+    $script:allScanItems = $uniq
+    Show-TreeNodes $script:allScanItems
+
+    # 写入扫描记录
+    if ($uniq.Count -gt 0) {
+        $tot = ($uniq | Measure-Object sizeBytes -Sum).Sum
+        $tools = @($uniq | ForEach-Object { $_.toolId } | Where-Object { $_ } | Select-Object -Unique) -join ','
+        Add-OpLog -Action 'scan' -Target $tools -SizeBytes ([long]$tot) -Result 'ok' -Detail "扫描出 $($uniq.Count) 个条目" -ToolId $tools
+    }
+}
+
+function Sync-CheckState {
+    $script:suppressCheck = $true
+    try {
+        WalkNodes $treeItems.Nodes { param($n)
+            if ($n.Tag -is [PSCustomObject] -and $n.Tag.assessment) {
+                if ($n.Tag.assessment -eq 'danger') {
+                    $n.Checked = $false
+                    $n.StateImageIndex = 2
+                } elseif ($n.Checked) {
+                    $n.StateImageIndex = 1
+                } else {
+                    $n.StateImageIndex = 0
+                }
+            } else {
+                $n.StateImageIndex = -1
+            }
+        }
+    } finally { $script:suppressCheck = $false }
+    $treeItems.Invalidate()
+}
+
+function Show-TreeNodes($items) {
+    $script:suppressCheck = $true
+    $treeItems.BeginUpdate()
+    $treeItems.Nodes.Clear()
+
+    $topLevel = @($items | Where-Object { $_.parentName -eq "" })
+    $children = @($items | Where-Object { $_.parentName -ne "" })
+
+    # “只显示有关联”过滤：保留有关联的子项，以及仍有这类子项的容器
+    if ($script:onlyRelated) {
+        $children = @($children | Where-Object { $_.relatedTo })
+        $filteredTops = @()
+        foreach ($c in $topLevel) {
+            $cp = "$($c.path)".TrimEnd('\')
+            $hit = $false
+            foreach ($ch in $children) {
+                if ("$(Split-Path $ch.path -Parent)".TrimEnd('\') -eq $cp) { $hit = $true; break }
+            }
+            if ($hit) { $filteredTops += $c }
+        }
+        $topLevel = $filteredTops
+    }
+
+    $groups = @($topLevel | Group-Object toolId | Sort-Object Name)
+
+    foreach ($g in $groups) {
+        $toolNode = New-Object System.Windows.Forms.TreeNode
+        $displayName = $g.Name
+        if ($script:toolNames -and $script:toolNames.ContainsKey($g.Name)) { $displayName = $script:toolNames[$g.Name] }
+        $toolNode.Text = "●  $displayName"
+        $toolNode.ForeColor = $T.Accent
+        $toolNode.NodeFont = $fontBold
+        $toolNode.StateImageIndex = -1
+
+        foreach ($container in $g.Group) {
+            $cn = New-Object System.Windows.Forms.TreeNode
+            $cn.Text = "$($container.purpose)   ·   $($container.sizeHuman)" + (Get-NodeSuffix $container)
+            $cn.ForeColor = $T.Text
+            $cn.Tag = $container
+            $cn.StateImageIndex = 0
+
+            $leafName = Split-Path $container.path -Leaf
+            # 按父目录路径精确匹配直属子项（比 parentName 更可靠，语义目录也能正确挂载）
+            $containerPath = "$($container.path)".TrimEnd('\')
+            $subs = @($children | Where-Object { "$(Split-Path $_.path -Parent)".TrimEnd('\') -eq $containerPath })
+            if ($subs.Count -eq 0) { $subs = @($children | Where-Object { $_.parentName -eq $leafName }) }
+            foreach ($ci in ($subs | Sort-Object riskSort, sizeBytes -Descending)) {
+                $child = New-Object System.Windows.Forms.TreeNode
+                $child.Text = "$($ci.name)   ·   $($ci.sizeHuman)" + (Get-NodeSuffix $ci)
+                $child.ForeColor = Get-RiskColor $ci.assessment
+                $child.Tag = $ci
+                if ($ci.assessment -eq 'danger') {
+                    $child.Checked = $false
+                    $child.StateImageIndex = 2
+                } elseif ($ci.assessment -eq 'safe') {
+                    $child.Checked = $true
+                    $child.StateImageIndex = 1
+                } else {
+                    $child.StateImageIndex = 0
+                }
+                [void]$cn.Nodes.Add($child)
+            }
+
+            if ($cn.Nodes.Count -gt 0) { [void]$toolNode.Nodes.Add($cn) }
+        }
+
+        if ($toolNode.Nodes.Count -gt 0) {
+            [void]$treeItems.Nodes.Add($toolNode)
+        }
+    }
+    $treeItems.EndUpdate()
+    $script:suppressCheck = $false
+
+    # 扫描完成后自动展开第一个工具及其容器，避免用户以为没有结果
+    # 注意：不自动选中节点，否则蓝底蓝字（强调色）看不清
+    $script:allExpanded = $false
+    $btnExpand.Text = "展开全部"
+    Sync-CheckState
+    if ($treeItems.Nodes.Count -gt 0) {
+        if ($script:onlyRelated) {
+            WalkNodes $treeItems.Nodes { param($n) if ($n.Nodes.Count -gt 0) { $n.Expand() } }
+            $script:allExpanded = $true
+            $btnExpand.Text = "折叠全部"
+        } else {
+            $first = $treeItems.Nodes[0]
+            $first.Expand()
+            foreach ($cn in $first.Nodes) { $cn.Expand() }
+        }
+        $treeItems.SelectedNode = $null
+        $treeItems.TopNode = $treeItems.Nodes[0]
+    } else {
+        $treeItems.SelectedNode = $null
+    }
+
+    Update-Stats $items
+    Update-CheckedInfo
+    if ($script:onlyRelated -and $treeItems.Nodes.Count -eq 0) {
+        $statusLbl.Text = "已开启「只显示有关联」：本次扫描没有关联到项目/任务的条目，可关闭该开关查看全部"
+    }
+}
+
+function Start-Scan {
+    param([string[]]$ToolIds = @())
+
+    if ($script:worker) {
+        $statusLbl.Text = "正在处理中，请稍候…"
+        return
+    }
+    $label = if ($ToolIds -and $ToolIds.Count -gt 0) { "正在扫描 $($ToolIds.Count) 个工具" } else { "正在扫描全部 AI 工具" }
+    $ctx = @{
+        modulePath = $modulePath
+        progress   = $script:progress
+        toolIds    = $ToolIds
+    }
+    $ok = Start-BgTask -Label $label -ScriptText $script:scanScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $json = ''
+        if ($out -and $out.Count -gt 0) { $json = [string]$out[0] }
+        if (-not $json -or $json.Trim().Length -lt 5) {
+            $statusLbl.Text = "扫描结束但没有结果" + $(if ($errText) { "（$errText）" } else { "" })
+            return
+        }
+        Set-ScanResults $json
+        $total = $treeItems.GetNodeCount($true)
+        $statusLbl.Text = "扫描完成 · 共 $total 个节点 · 勾选后可点右侧「清理选中」"
+    }
+    if ($ok) {
+        $treeItems.Nodes.Clear()
+        $script:allScanItems = @()
+        Update-Stats @()
+        if ($flowStats.Controls.Count -gt 0) { $flowStats.Controls[0].Text = "● 正在扫描，请稍候…" }
+        $statusLbl.Text = $label
+    }
+}
+
+function Get-CheckedItems {
+    $list = [System.Collections.ArrayList]::new()
+    WalkNodes $treeItems.Nodes { param($n)
+        # 只收集叶子项（parentName 非空）且非危险项；容器目录不允许整体删除
+        if ($n.Checked -and $n.Tag -and $n.Tag -is [PSCustomObject] -and $n.Tag.path -and $n.Tag.assessment -and $n.Tag.assessment -ne 'danger' -and $n.Tag.parentName -ne "") {
+            [void]$list.Add($n.Tag)
+        }
+    }
+    $seen = @{}
+    $final = @()
+    foreach ($it in $list) {
+        if (-not $seen.ContainsKey($it.path)) { $seen[$it.path] = $true; $final += $it }
+    }
+    return $final
+}
+
+function Start-Clean {
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+
+    $targets = @(Get-CheckedItems)
+    if ($targets.Count -eq 0) {
+        [System.Windows.Forms.MessageBox]::Show("没有勾选任何项目。`n`n可点「仅选可清理」自动勾选绿色安全项。",
+            "提示", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        return
+    }
+
+    $totalSize = ($targets | Measure-Object sizeBytes -Sum).Sum
+    $risky = @($targets | Where-Object { $_.assessment -ne 'safe' }).Count
+    $msg = "即将把 $($targets.Count) 个项目移入回收站，预计释放 $(Format-Sz $totalSize)"
+    if ($risky -gt 0) { $msg += "`n`n其中 $risky 个不是「可安全清理」项，建议先关闭对应 AI 程序。" }
+    $msg += "`n`n内容会先进入回收站，误删可从回收站还原。确认开始清理？"
+
+    $dr = [System.Windows.Forms.MessageBox]::Show($msg, "清理确认",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($dr -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+    $affected = @($targets | ForEach-Object { $_.toolId } | Where-Object { $_ } | Select-Object -Unique)
+    $ctx = @{
+        targets  = $targets
+        progress = $script:progress
+    }
+
+    $ok = Start-BgTask -Label "正在清理" -ScriptText $script:cleanScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $res = $null
+        if ($out -and $out.Count -gt 0) { $res = $out[0] }
+
+        if (-not $res) {
+            [System.Windows.Forms.MessageBox]::Show("清理失败：$errText", "清理结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+            $statusLbl.Text = "清理失败"
+            return
+        }
+
+        $rmsg = "清理完成！`n`n成功：$($res.ok) 项`n失败：$($res.fail) 项`n释放空间：$(Format-Sz ([long]$res.freed))"
+        $rmsg += "`n`n已移入回收站，可从回收站还原。"
+        if ($res.fail -gt 0) {
+            $lines = @($res.msgs | Select-Object -First 8) -join "`n"
+            $rmsg += "`n`n失败原因（通常是程序正在运行、文件被占用）：`n$lines"
+        }
+        # 写入操作记录
+        foreach ($it in @($res.items)) {
+            if (-not $it) { continue }
+            if ($it.ok) {
+                Add-OpLog -Action 'delete' -Target "$($it.path)" -SizeBytes ([long]$it.sizeBytes) -Result 'ok' -Detail '已移入回收站' -ToolId "$($it.toolId)"
+            } else {
+                Add-OpLog -Action 'delete' -Target "$($it.path)" -SizeBytes ([long]$it.sizeBytes) -Result 'fail' -Detail "$($it.error)" -ToolId "$($it.toolId)"
+            }
+        }
+        $icon = if ($res.fail -eq 0) { [System.Windows.Forms.MessageBoxIcon]::Information } else { [System.Windows.Forms.MessageBoxIcon]::Warning }
+        [System.Windows.Forms.MessageBox]::Show($rmsg, "清理结果", [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+
+        $statusLbl.Text = "清理完成 · 正在刷新受影响工具…"
+        if ($affected -and $affected.Count -gt 0) {
+            Start-Scan -ToolIds $affected
+        } else {
+            Start-Scan @()
+        }
+    }
+    if ($ok) { $statusLbl.Text = "正在清理…" }
+}
+
+function Populate-ToolList {
+    $lstTools.BeginUpdate()
+    $lstTools.Nodes.Clear()
+
+    $tools = @(Get-AIToolDatabase)
+    Log "拿到 $($tools.Count) 个工具"
+
+    # toolId -> 友好名称（结果树根节点显示用）
+    $script:toolNames = @{}
+    foreach ($tool in $tools) { $script:toolNames[$tool.id] = $tool.name }
+
+    $cats = @(
+        @{ key = 'ai-editor';        label = "■  AI 代码编辑器" },
+        @{ key = 'ai-cli';           label = "■  AI 命令行" },
+        @{ key = 'ai-chat';          label = "■  AI 聊天" },
+        @{ key = 'ai-model-runtime'; label = "■  本地模型" }
+    )
+
+    foreach ($cat in $cats) {
+        $catNode = New-Object System.Windows.Forms.TreeNode
+        $catNode.Text = $cat.label
+        $catNode.NodeFont = $fontBold
+        $catNode.ForeColor = $T.TextDim
+
+        foreach ($tool in @($tools | Where-Object { $_.category -eq $cat.key })) {
+            $tn = New-Object System.Windows.Forms.TreeNode
+            $tn.Tag = @{ toolId = $tool.id; installed = $tool.installed }
+            if ($tool.installed) {
+                $tn.Text = "●  $($tool.name)"
+                $tn.ForeColor = $T.Text
+            } else {
+                $tn.Text = "○  $($tool.name)  ·  未检测到"
+                $tn.ForeColor = $T.TextDim
+            }
+            [void]$catNode.Nodes.Add($tn)
+        }
+
+        if ($catNode.Nodes.Count -gt 0) {
+            [void]$lstTools.Nodes.Add($catNode)
+            $catNode.Expand()
+        }
+    }
+    $lstTools.EndUpdate()
+
+    $installed = @($tools | Where-Object { $_.installed }).Count
+    $lblLeftCount.Text = "$($tools.Count) 个工具 · $installed 个已安装"
+    $statusLbl.Text = "已检测到 $installed 个已安装 AI 工具 · 点击左侧工具或「扫描全部」"
+}
+
+# ============ 6. 事件 ============
+$treeItems.Add_AfterSelect({
+    $n = $treeItems.SelectedNode
+    # 自绘模式下强制整树重绘，避免选中行残留旧背景
+    $treeItems.Invalidate()
+    if ($n -and $n.Tag -is [PSCustomObject] -and $n.Tag.path -and $n.Tag.assessment) {
+        Show-Detail $n.Tag
+        $btnInspect.Enabled = $true
+    } else {
+        Show-Detail $null
+        $btnInspect.Enabled = $false
+    }
+    Update-MoveButton
+})
+
+# 右键菜单 + 双击 = 深度分析
+$treeItems.Add_NodeMouseClick({
+    param($s, $e)
+    if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { $treeItems.SelectedNode = $e.Node }
+})
+$treeItems.Add_NodeMouseDoubleClick({
+    param($s, $e)
+    if ($e.Node -and $e.Node.Tag -and $e.Node.Tag.path) { Invoke-Inspect }
+})
+
+$ctxMenu = New-Object System.Windows.Forms.ContextMenuStrip
+$ctxMenu.BackColor = $T.Surface2
+$ctxMenu.ForeColor = $T.Text
+$ctxMenu.Font = $fontBase
+$miInspect = New-Object System.Windows.Forms.ToolStripMenuItem("深度分析 / 预览")
+$miInspect.Add_Click({ Invoke-Inspect })
+[void]$ctxMenu.Items.Add($miInspect)
+$miOpenDir = New-Object System.Windows.Forms.ToolStripMenuItem("打开所在文件夹")
+$miOpenDir.Add_Click({
+    $n = $treeItems.SelectedNode
+    if ($n -and $n.Tag -and $n.Tag.path) {
+        $p = "$($n.Tag.path)"
+        if (Test-Path -LiteralPath $p -PathType Container) { Start-Process explorer.exe "`"$p`"" }
+        else { Start-Process explorer.exe "/select,`"$p`"" }
+    }
+})
+[void]$ctxMenu.Items.Add($miOpenDir)
+$miMove = New-Object System.Windows.Forms.ToolStripMenuItem("转移此目录到…")
+$miMove.Add_Click({ Invoke-MoveDirectory })
+[void]$ctxMenu.Items.Add($miMove)
+$treeItems.ContextMenuStrip = $ctxMenu
+# 自绘复选框：点击左侧状态图区域切换勾选
+function Toggle-NodeCheck($node) {
+    if (-not $node -or -not ($node.Tag -is [PSCustomObject]) -or -not $node.Tag.assessment) { return }
+    if ($node.Tag.assessment -eq 'danger') { return }
+    $newState = -not [bool]$node.Checked
+    $script:suppressCheck = $true
+    try {
+        $node.Checked = $newState
+        if ($node.Nodes.Count -gt 0) {
+            WalkNodes $node.Nodes { param($n)
+                if ($n.Tag -is [PSCustomObject] -and $n.Tag.assessment -ne 'danger' -and $n.Tag.parentName -ne "") {
+                    $n.Checked = $newState
+                }
+            }
+        }
+    } finally { $script:suppressCheck = $false }
+    Sync-CheckState
+    Update-CheckedInfo
+}
+
+$treeItems.Add_MouseDown({
+    param($s, $e)
+    if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+    $hit = $treeItems.HitTest($e.X, $e.Y)
+    if (-not $hit.Node) { return }
+    $nb = $hit.Node.Bounds
+    if ($nb.Height -le 0) { return }
+    # 与自绘坐标保持一致：baseLeft = 8 + level*19
+    $baseLeft = 8 + ($hit.Node.Level * 19)
+    # 折叠三角区域
+    if ($hit.Node.Nodes.Count -gt 0) {
+        $triRect = New-Object System.Drawing.Rectangle(($baseLeft - 2), $nb.Top, 14, $nb.Height)
+        if ($triRect.Contains($e.X, $e.Y)) {
+            if ($hit.Node.IsExpanded) { $hit.Node.Collapse() } else { $hit.Node.Expand() }
+            return
+        }
+    }
+    # 复选框区域（18px）
+    $boxX = $baseLeft + 13
+    $boxRect = New-Object System.Drawing.Rectangle(($boxX - 1), $nb.Top, 20, $nb.Height)
+    if ($boxRect.Contains($e.X, $e.Y)) {
+        Toggle-NodeCheck $hit.Node
+        return
+    }
+})
+
+# 键盘空格切换勾选
+$treeItems.Add_KeyDown({
+    param($s, $e)
+    if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Space) {
+        Toggle-NodeCheck $treeItems.SelectedNode
+        $e.Handled = $true
+        $e.SuppressKeyPress = $true
+    }
+})
+
+$form.Add_KeyDown({
+    param($s, $e)
+    if ($e.KeyCode -eq [System.Windows.Forms.Keys]::F5) { Start-Scan @() }
+})
+
+# ============ 7. 启动 ============
+Log "Step 1: Populate-ToolList"
+Populate-ToolList
+Update-Stats @()
+Show-Detail $null
+
+# 调试自测：AI_CLEANER_CAPTURE=<png> 会自动截两张图（扫描中 / 扫描后）并退出
+$capPath = $env:AI_CLEANER_CAPTURE
+$autoScan = $env:AI_CLEANER_AUTOSCAN
+if ($capPath) {
+    Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class GuiCap {
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+}
+"@
+    function Save-FormShot([string]$path) {
+        if ($form.WindowState -ne [System.Windows.Forms.FormWindowState]::Normal) {
+            $form.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+        }
+        $treeItems.Invalidate()
+        $treeItems.Update()
+        $form.Activate()
+        [System.Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 350
+        $h = $form.Handle
+        $r = New-Object GuiCap+RECT
+        [void][GuiCap]::GetWindowRect($h, [ref]$r)
+        $cw = $r.Right - $r.Left
+        $ch = $r.Bottom - $r.Top
+        $bmp = New-Object System.Drawing.Bitmap($cw, $ch)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $hdc = $g.GetHdc()
+        [void][GuiCap]::PrintWindow($h, $hdc, 2)
+        $g.ReleaseHdc($hdc)
+        $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $bmp.Dispose()
+        Log "CAPTURED $path ${cw}x${ch} state=$($form.WindowState)"
+    }
+
+    $script:capStart = $null
+    $script:capDone1 = $false
+    $script:capDone2 = $false
+    $capTimer = New-Object System.Windows.Forms.Timer
+    $capTimer.Interval = 300
+    $capTimer.Add_Tick({
+        try {
+            if (-not $script:capStart) { $script:capStart = Get-Date }
+            $elapsed = ((Get-Date) - $script:capStart).TotalMilliseconds
+
+            # ① 扫描进行中（验证 disabled/白底类问题）
+            if (-not $script:capDone1 -and $elapsed -ge 3000) {
+                $script:capDone1 = $true
+                Save-FormShot ($capPath -replace '\.png$', '.during.png')
+            }
+            # ② 扫描完成且已有结果
+            if (-not $script:capDone2 -and $null -eq $script:worker -and $treeItems.Nodes.Count -gt 0) {
+                $script:capDone2 = $true
+                # 自测：滚动到第一个可清理项，验证“已勾选”外观
+                foreach ($tn in $treeItems.Nodes) {
+                    foreach ($cn in $tn.Nodes) {
+                        foreach ($ch in $cn.Nodes) {
+                            if ($ch.Tag -is [PSCustomObject] -and $ch.Tag.assessment -eq 'safe') {
+                                $ch.EnsureVisible()
+                                $treeItems.TopNode = $ch
+                                break
+                            }
+                        }
+                    }
+                }
+                Save-FormShot ($capPath -replace '\.png$', '.after.png')
+            }
+            # ③ 选中第一项，验证详情卡片渲染
+            if (-not $script:capDone3 -and $script:capDone2) {
+                $script:capDone3 = $true
+                if ($env:AI_CLEANER_TEST_SPLIT) { $leftPanel.Width = [int]$env:AI_CLEANER_TEST_SPLIT }
+                if ($env:AI_CLEANER_TEST_FILTER -eq '1') { $btnOnlyRelated.PerformClick() }
+                foreach ($tn in $treeItems.Nodes) { $tn.Expand() }
+                $target = $null
+                foreach ($tn in $treeItems.Nodes) {
+                    foreach ($cnod in $tn.Nodes) {
+                        foreach ($ch in $cnod.Nodes) {
+                            if ($ch.Tag -and $ch.Tag.PSObject.Properties['relatedTo'] -and $ch.Tag.relatedTo) { $target = $ch; break }
+                        }
+                        if ($target) { break }
+                    }
+                    if ($target) { break }
+                }
+                if (-not $target -and $treeItems.Nodes.Count -gt 0 -and $treeItems.Nodes[0].Nodes.Count -gt 0 -and $treeItems.Nodes[0].Nodes[0].Nodes.Count -gt 0) {
+                    $target = $treeItems.Nodes[0].Nodes[0].Nodes[0]
+                }
+                if ($target) { $target.EnsureVisible() }
+                $treeItems.SelectedNode = $target
+                if ($env:AI_CLEANER_TEST_CHECK -eq '1' -and $target) { Toggle-NodeCheck $target }
+                Save-FormShot ($capPath -replace '\.png$', '.detail.png')
+
+                # ④ 自测：渲染深度分析弹窗
+                if ($env:AI_CLEANER_TEST_DIALOG -eq '1' -and $target -and $target.Tag.path) {
+                    try {
+                        $ir = Get-AIToolInsight -Path "$($target.Tag.path)"
+                        $script:capDlg = Show-InsightDialog -Title "深度分析 — $($target.Tag.name)" `
+                            -Body "$($ir.summary)`r`n`r`n$($ir.detail)" -Path "$($target.Tag.path)" -Modeless
+                        [System.Windows.Forms.Application]::DoEvents()
+                        Start-Sleep -Milliseconds 300
+                        $dh = $script:capDlg.Handle
+                        $dr = New-Object GuiCap+RECT
+                        [void][GuiCap]::GetWindowRect($dh, [ref]$dr)
+                        $dw = $dr.Right - $dr.Left; $dhh = $dr.Bottom - $dr.Top
+                        $dbmp = New-Object System.Drawing.Bitmap($dw, $dhh)
+                        $dg = [System.Drawing.Graphics]::FromImage($dbmp)
+                        $dhdc = $dg.GetHdc()
+                        [void][GuiCap]::PrintWindow($dh, $dhdc, 2)
+                        $dg.ReleaseHdc($dhdc)
+                        $dbmp.Save(($capPath -replace '\.png$', '.dialog.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        $dg.Dispose(); $dbmp.Dispose()
+                        Log "CAPTURED dialog ${dw}x${dhh}"
+                        $script:capDlg.Close()
+                    } catch {
+                        Log "DIALOG CAPTURE ERROR: $($_.Exception.Message)"
+                    }
+                }
+
+                # ⑤ 自测：渲染操作记录弹窗
+                if ($env:AI_CLEANER_TEST_LOG -eq '1') {
+                    try {
+                        $script:capLog = Show-OperationLog -Modeless
+                        [System.Windows.Forms.Application]::DoEvents()
+                        Start-Sleep -Milliseconds 300
+                        $lh = $script:capLog.Handle
+                        $lr = New-Object GuiCap+RECT
+                        [void][GuiCap]::GetWindowRect($lh, [ref]$lr)
+                        $lw = $lr.Right - $lr.Left; $lhh = $lr.Bottom - $lr.Top
+                        $lbmp = New-Object System.Drawing.Bitmap($lw, $lhh)
+                        $lg2 = [System.Drawing.Graphics]::FromImage($lbmp)
+                        $lhdc = $lg2.GetHdc()
+                        [void][GuiCap]::PrintWindow($lh, $lhdc, 2)
+                        $lg2.ReleaseHdc($lhdc)
+                        $lbmp.Save(($capPath -replace '\.png$', '.oplog.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        $lg2.Dispose(); $lbmp.Dispose()
+                        Log "CAPTURED oplog ${lw}x${lhh}"
+                        $script:capLog.Close()
+                    } catch {
+                        Log "OPLOG CAPTURE ERROR: $($_.Exception.Message)"
+                    }
+                }
+            }
+            if (($script:capDone1 -and $script:capDone2 -and $script:capDone3) -or $elapsed -gt 150000) {
+                $capTimer.Stop()
+                $form.Close()
+            }
+        } catch {
+            Log "CAPTURE ERROR: $($_.Exception.Message)"
+            $capTimer.Stop(); $form.Close()
+        }
+    })
+    $null = $form.Add_Shown({
+        if ($autoScan) { Start-Scan @($autoScan) }
+        $capTimer.Start()
+    })
+}
+
+Log "Step 2: ShowDialog"
+[void]$form.ShowDialog()
+Log "Step 3: ShowDialog returned"
+
+} catch {
+    Log "ERROR: $($_.Exception.Message)"
+    Log "Stack: $($_.ScriptStackTrace)"
+    try {
+        [System.Windows.Forms.MessageBox]::Show("GUI 出错：$($_.Exception.Message)", "错误",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+    } catch {}
+} finally {
+    if ($script:worker) { try { $script:worker.PS.Stop() } catch {} }
+    Log "=== GUI End ==="
+}

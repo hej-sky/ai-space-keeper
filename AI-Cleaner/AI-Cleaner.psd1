@@ -1,0 +1,29 @@
+﻿@{
+    RootModule        = 'AI-Cleaner.psm1'
+    ModuleVersion     = '0.3.0'
+    GUID              = 'b8a7c3d4-e5f6-7890-abcd-ef1234567890'
+    Author            = 'AI SpaceKeeper contributors'
+    CompanyName       = 'AI SpaceKeeper'
+    Copyright         = '(c) 2026 AI SpaceKeeper. All rights reserved.'
+    Description       = '精细 AI 工具磁盘清理：递归子目录级别扫描 + 智能风险评估（safe/warning/unknown）+ 交互式逐子项决策。支持 Cursor、Windsurf、Trae CN、WorkBuddy、通义灵码、CodeBuddy、OpenCode、DeepSeek、Ollama 等 18 款 AI 工具。'
+    PowerShellVersion = '5.1'
+
+    PrivateData = @{
+        PSData = @{
+            Tags = @('ai', 'cleanup', 'disk', 'cache', 'cursor', 'trae', 'windsurf', 'workbuddy', 'ollama', 'deepseek', 'windows', 'junction', 'migrate')
+        }
+    }
+
+    FunctionsToExport = @(
+        'Get-AIToolDatabase',
+        'Get-AIToolList',
+        'Scan-AIToolStorage',
+        'Clear-AIToolCache',
+        'Get-AIToolInsight',
+        'Get-PathLinkage',
+        'Move-ToLinkedLocation'
+    )
+    CmdletsToExport   = @()
+    VariablesToExport = @()
+    AliasesToExport   = @()
+}

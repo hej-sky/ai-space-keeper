@@ -1,0 +1,872 @@
+{
+  "$schema": "https://github.com/ai-memory-cleaner/schema/tools.json",
+  "version": "1.0.0",
+  "description": "AI Tool cleanup database for Windows. Each tool defines: paths to scan, safe/warning/danger items.",
+  "tools": [
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.workbuddy" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy",
+          "risk": "danger",
+          "note": "完整工作区 - 不建议整体清理"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\logs",
+          "risk": "safe",
+          "note": "可安全删除，自动重建"
+        },
+        {
+          "name": "Traces (AI Execution Logs)",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\traces",
+          "risk": "safe",
+          "note": "AI 执行追踪日志，可安全删除"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\cache",
+          "risk": "safe",
+          "note": "通用缓存"
+        },
+        {
+          "name": "Connectors Marketplace Sources",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\connectors-marketplace-sources",
+          "risk": "warning",
+          "note": "连接器市场源码，会自动重新下载"
+        },
+        {
+          "name": "File Tree Manifests",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\file-tree-manifests",
+          "risk": "safe",
+          "note": "文件树缓存"
+        }
+      ]
+    },
+    {
+      "id": "trae-cn",
+      "name": "Trae CN (国内版)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "sharedWith": ["trae"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.trae-cn" },
+        { "type": "directory", "path": "%APPDATA%\\Trae CN" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae-cn",
+          "risk": "danger",
+          "note": "扩展、插件、技能 - 不建议整体删除"
+        },
+        {
+          "name": "AppData Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "DawnWebGPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\DawnWebGPUCache",
+          "risk": "safe",
+          "note": "WebGPU 缓存"
+        },
+        {
+          "name": "DawnGraphiteCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\DawnGraphiteCache",
+          "risk": "safe",
+          "note": "WebGPU Graphite 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "LocalAppData Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae CN\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "LocalAppData CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae CN\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        },
+        {
+          "name": "Browser Screenshots",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae-cn\\trae-browser-screenshots",
+          "risk": "safe",
+          "note": "AI 浏览器截图缓存"
+        },
+        {
+          "name": "ModularData (AI Sessions)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\ModularData",
+          "risk": "warning",
+          "note": "AI 会话历史 - 删除后对话记录丢失"
+        },
+        {
+          "name": "ModularData AI Agent Snapshots",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\ModularData\\ai-agent\\snapshot",
+          "risk": "warning",
+          "note": "AI 问答快照 - 可能非常大，删除后丢失快照"
+        }
+      ]
+    },
+    {
+      "id": "trae",
+      "name": "Trae (国际版)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "sharedWith": ["trae-cn"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.trae" },
+        { "type": "directory", "path": "%APPDATA%\\Trae" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae",
+          "risk": "danger",
+          "note": "配置目录"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "LocalAppData Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "LocalAppData CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Cursor" },
+        { "type": "directory", "path": "%LOCALAPPDATA%\\Programs\\Cursor" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "CachedExtensionVSIXs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\CachedExtensionVSIXs",
+          "risk": "safe",
+          "note": "已下载的扩展安装包"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Cursor\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Cursor\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        },
+        {
+          "name": "workspaceStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\User\\workspaceStorage",
+          "risk": "warning",
+          "note": "项目状态缓存 - 删除后重置项目 UI 状态"
+        },
+        {
+          "name": "globalStorage (AI Sessions DB)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\User\\globalStorage",
+          "risk": "warning",
+          "note": "AI 会话数据库 state.vscdb - 可能膨胀到几十 GB"
+        },
+        {
+          "name": "History",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\User\\History",
+          "risk": "warning",
+          "note": "本地文件历史"
+        },
+        {
+          "name": "Updater Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\cursor-updater",
+          "risk": "safe",
+          "note": "更新器缓存"
+        }
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Windsurf" },
+        { "type": "directory", "path": "%LOCALAPPDATA%\\Programs\\Windsurf" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "CachedExtensionVSIXs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\CachedExtensionVSIXs",
+          "risk": "safe",
+          "note": "已下载的扩展安装包"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Windsurf\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Windsurf\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        },
+        {
+          "name": "workspaceStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\User\\workspaceStorage",
+          "risk": "warning",
+          "note": "项目状态缓存"
+        },
+        {
+          "name": "globalStorage (Cascade History)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\User\\globalStorage",
+          "risk": "warning",
+          "note": "Cascade AI 会话历史"
+        }
+      ]
+    },
+    {
+      "id": "lingma",
+      "name": "通义灵码 Lingma",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.lingma" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder Root",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma",
+          "risk": "danger",
+          "note": "通义灵码完整安装目录（内嵌 VS Code 运行时）— 没有安全的子目录可清"
+        },
+        {
+          "name": "VS Code Runtime",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma\\vscode",
+          "risk": "danger",
+          "note": "内嵌 VS Code 运行时（~660MB）"
+        },
+        {
+          "name": "Extensions",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma\\extensions",
+          "risk": "danger",
+          "note": "插件本体"
+        },
+        {
+          "name": "Skills",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma\\skills",
+          "risk": "warning",
+          "note": "技能文件 - 小体积，清理意义不大"
+        }
+      ]
+    },
+    {
+      "id": "codebuddy",
+      "name": "CodeBuddy (腾讯云代码助手)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.codebuddy" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codebuddy",
+          "risk": "danger",
+          "note": "主目录"
+        }
+      ],
+      "officialCleanup": "codebuddy cleanup"
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code (CLI)",
+      "category": "ai-cli",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.claude" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.claude",
+          "risk": "danger",
+          "note": "包含会话 transcript、shell snapshots、配置"
+        },
+        {
+          "name": "Shell Snapshots",
+          "type": "glob",
+          "resolve": "%USERPROFILE%\\.claude\\sessions\\**\\shell-snapshots",
+          "risk": "safe",
+          "note": "Shell 快照缓存"
+        },
+        {
+          "name": "Session Transcripts",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.claude\\projects",
+          "risk": "warning",
+          "note": "按项目组织的会话历史"
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "category": "ai-cli",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.codex" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codex",
+          "risk": "danger",
+          "note": "会话、配置、worktrees"
+        },
+        {
+          "name": "Crash Reports",
+          "type": "glob",
+          "resolve": "%APPDATA%\\Codex\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        }
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode / opencode",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.local\\share\\opencode" }
+      ],
+      "paths": [
+        {
+          "name": "Data Root",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.local\\share\\opencode",
+          "risk": "danger",
+          "note": "主数据目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\opencode",
+          "risk": "safe",
+          "note": "缓存目录"
+        },
+        {
+          "name": "opencode.db (SQLite)",
+          "type": "file",
+          "resolve": "%USERPROFILE%\\.local\\share\\opencode\\opencode.db",
+          "risk": "warning",
+          "note": "会话数据库 - 可能膨胀到 60GB+！建议用 SQLite VACUUM 压缩"
+        }
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro (AWS)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.kiro" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.kiro",
+          "risk": "danger",
+          "note": "会话和配置"
+        }
+      ]
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder / QoderWork",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "sharedWith": ["qoderwork"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.qoder" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qoder",
+          "risk": "danger",
+          "note": "Qoder 和 QoderWork 共享此目录"
+        },
+        {
+          "name": "Secure Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qodersec",
+          "risk": "danger",
+          "note": "安全相关数据"
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek 桌面客户端",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\DeepSeek" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache (app-specific)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\cache",
+          "risk": "safe",
+          "note": "官方推荐清理的缓存 (.bin, .index 文件)"
+        },
+        {
+          "name": "Cache (Electron)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\Cache",
+          "risk": "safe",
+          "note": "Electron 渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\DeepSeek\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\DeepSeek\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        }
+      ]
+    },
+    {
+      "id": "claude-desktop",
+      "name": "Claude Desktop",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Claude" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\Code Cache",
+          "risk": "safe",
+          "note": "JS 代码缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Claude\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Claude\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        }
+      ]
+    },
+    {
+      "id": "chatgpt-desktop",
+      "name": "ChatGPT Desktop",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\ChatGPT" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ChatGPT\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "command", "path": "ollama" }
+      ],
+      "paths": [
+        {
+          "name": "Models Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.ollama\\models",
+          "risk": "warning",
+          "note": "本地模型权重 - 使用 ollama rm 删除，不要手动删文件！"
+        },
+        {
+          "name": "Blob Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.ollama\\blobs",
+          "risk": "danger",
+          "note": "模型 blob 文件 - 删除会破坏所有依赖它的模型"
+        }
+      ],
+      "officialCleanup": "ollama list; ollama rm <model-name>"
+    },
+    {
+      "id": "lmstudio",
+      "name": "LM Studio",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.lmstudio" }
+      ],
+      "paths": [
+        {
+          "name": "Models",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lmstudio\\models",
+          "risk": "warning",
+          "note": "下载的模型权重 - 在 LM Studio UI 中删除更安全"
+        },
+        {
+          "name": "Old Cache Location",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\lm-studio\\models",
+          "risk": "warning",
+          "note": "旧版本模型位置"
+        }
+      ]
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face Cache",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.cache\\huggingface" }
+      ],
+      "paths": [
+        {
+          "name": "Hub Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\huggingface\\hub",
+          "risk": "warning",
+          "note": "下载的模型和数据集 - 用 huggingface-cli delete-cache 清理"
+        },
+        {
+          "name": "Default Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\huggingface\\default",
+          "risk": "warning",
+          "note": "HF 通用缓存"
+        }
+      ]
+    }
+  ]
+}
