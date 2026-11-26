@@ -900,3 +900,115 @@ function Move-ToLinkedLocation {
         }
     }
 }
+
+function Get-ToolTransferPlan {
+    <#
+    .SYNOPSIS
+    计算某个 AI 工具「整个应用目录」的转移方案
+
+    .DESCRIPTION
+    从工具路径定义中挑出实际存在的最浅层数据根目录（如 %USERPROFILE%\.workbuddy），
+    并判断哪些可转移：排除系统/程序安装目录、非 NTFS 卷、已是联接的目录、含程序本体的目录。
+    返回 movable / roots（可转移）/ blocked（不可转移及原因）/ reason（整体不可转移原因）。
+    #>
+    param([Parameter(Mandatory)][string]$ToolId)
+
+    $tool = Get-AIToolData | Where-Object { $_.id -eq $ToolId } | Select-Object -First 1
+    if (-not $tool) {
+        return [PSCustomObject]@{
+            toolId = $ToolId; name = $ToolId; installed = $false
+            movable = $false; roots = @(); blocked = @(); reason = '未知工具'
+        }
+    }
+
+    $installed = Test-ToolInstalled -Tool $tool
+
+    # 1. 收集所有实际存在的数据目录
+    $dirs = @()
+    foreach ($p in @($tool.paths)) {
+        if ("$($p.type)" -ne 'directory') { continue }
+        try { $rp = Resolve-EnvironmentMacros $p.resolve } catch { continue }
+        if (-not $rp) { continue }
+        if (Test-Path -LiteralPath $rp -PathType Container) {
+            $it = Get-Item -LiteralPath $rp -Force -ErrorAction SilentlyContinue
+            if ($it) { $dirs += $it }
+        }
+    }
+
+    # 2. 去重 + 只保留最浅层根（去掉被其它根包含的子目录）
+    $seen = @{}
+    $uniq = @()
+    foreach ($d in ($dirs | Sort-Object { $_.FullName.Length })) {
+        $k = $d.FullName.ToLowerInvariant()
+        if (-not $seen.ContainsKey($k)) { $seen[$k] = 1; $uniq += $d }
+    }
+    $roots = @()
+    foreach ($d in $uniq) {
+        $covered = $false
+        foreach ($r in $roots) {
+            if ($d.FullName.StartsWith($r.FullName + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                $covered = $true; break
+            }
+        }
+        if (-not $covered) { $roots += $d }
+    }
+
+    # 3. 判定每个根目录是否可转移
+    $sysRoots = @($env:WINDIR, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData,
+                  (Join-Path $env:LOCALAPPDATA 'Programs')) | Where-Object { $_ }
+
+    $movable = @()
+    $blocked = @()
+
+    foreach ($r in $roots) {
+        $fp = $r.FullName.TrimEnd('\')
+        $why = $null
+
+        if ($r.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            $why = '已经是目录联接'
+        } elseif ([System.IO.Path]::GetPathRoot($fp).TrimEnd('\') -ieq $fp) {
+            $why = '这是磁盘根目录'
+        } else {
+            foreach ($sp in $sysRoots) {
+                if ($fp.StartsWith($sp.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $why = '位于系统或程序安装目录'; break
+                }
+            }
+            if (-not $why) {
+                try {
+                    $fmt = (New-Object System.IO.DriveInfo([System.IO.Path]::GetPathRoot($fp))).DriveFormat
+                    if ($fmt -ne 'NTFS') { $why = "所在磁盘不是 NTFS（$fmt）" }
+                } catch { $why = '无法识别所在磁盘' }
+            }
+            if (-not $why) {
+                $exe = Get-ChildItem -LiteralPath $fp -Filter *.exe -File -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($exe) { $why = '目录内有程序本体（属于安装目录）' }
+            }
+        }
+
+        if ($why) {
+            $blocked += [PSCustomObject]@{ path = $fp; reason = $why }
+        } else {
+            $movable += [PSCustomObject]@{ path = $fp; name = (Split-Path $fp -Leaf) }
+        }
+    }
+
+    $reason = ''
+    if (-not $installed) {
+        $reason = '未检测到该工具'
+    } elseif ($roots.Count -eq 0) {
+        $reason = '未找到数据目录'
+    } elseif ($movable.Count -eq 0) {
+        if ($blocked.Count -gt 0) { $reason = $blocked[0].reason } else { $reason = '没有可转移的目录' }
+    }
+
+    return [PSCustomObject]@{
+        toolId    = $ToolId
+        name      = $tool.name
+        installed = $installed
+        movable   = ($movable.Count -gt 0)
+        roots     = @($movable)
+        blocked   = @($blocked)
+        reason    = $reason
+    }
+}

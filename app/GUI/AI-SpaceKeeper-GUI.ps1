@@ -690,7 +690,12 @@ $lstTools.ShowRootLines = $false
 $lstTools.ShowPlusMinus = $true
 $lstTools.FullRowSelect = $true
 $lstTools.HideSelection = $false
+$lstTools.DrawMode = [System.Windows.Forms.TreeViewDrawMode]::OwnerDrawAll
+$lstTools.ShowNodeToolTips = $true
+$script:skipToolScan = $false
+$script:toolPlans = @{}
 $lstTools.Add_AfterSelect({
+    if ($script:skipToolScan) { $script:skipToolScan = $false; return }
     $node = $lstTools.SelectedNode
     if ($node -and $node.Tag -is [hashtable] -and $node.Tag.ContainsKey('toolId')) {
         if ($script:worker) {
@@ -698,6 +703,104 @@ $lstTools.Add_AfterSelect({
             return
         }
         Start-Scan @($node.Tag.toolId)
+    }
+})
+# 点击工具行右侧的「转移」按钮
+$lstTools.Add_MouseDown({
+    param($s, $e)
+    $hit = $lstTools.GetNodeAt($e.X, $e.Y)
+    if (-not $hit -or $hit.Tag -isnot [hashtable]) { return }
+    $plan = $script:toolPlans[$hit.Tag.toolId]
+    if (-not $plan -or -not $plan.movable) { return }
+    if ($e.X -ge ($lstTools.ClientSize.Width - 58)) {
+        $script:skipToolScan = $true
+        Start-ToolMove $hit.Tag.toolId
+    }
+})
+# 左侧工具列表自绘：分类三角 + 状态圆点 + 名称 + 行内「转移」按钮 / 「无法转移」标注
+$lstTools.Add_DrawNode({
+    param($s, $e)
+    $n = $e.Node
+    if (-not $n) { return }
+    $g = $e.Graphics
+    $rb = $e.Bounds
+    if ($rb.Height -le 0) { return }
+    $clientW = $lstTools.ClientSize.Width
+    $isSel = (($e.State -band [System.Windows.Forms.TreeNodeStates]::Selected) -ne 0)
+    $bg = if ($isSel) { [System.Drawing.Color]::FromArgb(44, 72, 116) } else { $T.Surface }
+    $b = New-Object System.Drawing.SolidBrush($bg)
+    $g.FillRectangle($b, 0, $rb.Top, $clientW, $rb.Height)
+    $b.Dispose()
+
+    $x = 8 + ($n.Level * 16)
+    $midY = $rb.Top + [int]($rb.Height / 2)
+
+    # 分类节点
+    if ($n.Tag -isnot [hashtable]) {
+        if ($n.Nodes.Count -gt 0) {
+            if ($n.IsExpanded) {
+                $tri = @(
+                    [System.Drawing.Point]::new($x, ($midY - 4)),
+                    [System.Drawing.Point]::new(($x + 8), ($midY - 4)),
+                    [System.Drawing.Point]::new(($x + 4), ($midY + 2))
+                )
+            } else {
+                $tri = @(
+                    [System.Drawing.Point]::new(($x + 1), ($midY - 4)),
+                    [System.Drawing.Point]::new(($x + 1), ($midY + 4)),
+                    [System.Drawing.Point]::new(($x + 7), $midY)
+                )
+            }
+            $tb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 156, 172))
+            $g.FillPolygon($tb, $tri)
+            $tb.Dispose()
+        }
+        $rect = New-Object System.Drawing.Rectangle(($x + 14), $rb.Top, [Math]::Max(20, ($clientW - $x - 20)), $rb.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($g, $n.Text, $fontBold, $rect, $T.TextDim,
+            ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
+        return
+    }
+
+    # 工具节点：状态圆点
+    $installed = [bool]$n.Tag.installed
+    $dotColor = if ($installed) { $T.Accent } else { [System.Drawing.Color]::FromArgb(90, 90, 104) }
+    $db = New-Object System.Drawing.SolidBrush($dotColor)
+    $g.FillEllipse($db, $x, ($midY - 3), 6, 6)
+    $db.Dispose()
+
+    $plan = $script:toolPlans[$n.Tag.toolId]
+    $rightW = 0
+    if ($installed -and $plan) {
+        if ($plan.movable) { $rightW = 56 } else { $rightW = 70 }
+    }
+
+    $nameColor = if ($installed) { $T.Text } else { $T.TextDim }
+    $nameRect = New-Object System.Drawing.Rectangle(($x + 12), $rb.Top, [Math]::Max(20, ($clientW - $x - 16 - $rightW)), $rb.Height)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $n.Text, $fontBase, $nameRect, $nameColor,
+        ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
+
+    if (-not $installed) {
+        $stRect = New-Object System.Drawing.Rectangle(($clientW - 78), $rb.Top, 70, $rb.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($g, "未检测到", $fontSmall, $stRect, $T.TextDim,
+            ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::Right))
+        return
+    }
+    if (-not $plan) { return }
+
+    if ($plan.movable) {
+        $bw = 44; $bh = 20
+        $bx = $clientW - $bw - 8
+        $by = $rb.Top + [int](($rb.Height - $bh) / 2)
+        $br = New-Object System.Drawing.Rectangle($bx, $by, $bw, $bh)
+        $bb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(56, 104, 178))
+        $g.FillRectangle($bb, $br)
+        $bb.Dispose()
+        [System.Windows.Forms.TextRenderer]::DrawText($g, "转移", $fontSmall, $br, [System.Drawing.Color]::White,
+            ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
+    } else {
+        $stRect = New-Object System.Drawing.Rectangle(($clientW - 76), $rb.Top, 68, $rb.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($g, "无法转移", $fontSmall, $stRect, $T.TextDim,
+            ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::Right))
     }
 })
 $leftPanel.Controls.Add($lstTools)
@@ -975,17 +1078,21 @@ param($ctx)
 $ErrorActionPreference = 'Stop'
 Import-Module $ctx.modulePath -Force -ErrorAction Stop
 $progress = $ctx.progress
-$progress.total = 1
+$srcs = @()
+if ($ctx.sources) { $srcs = @($ctx.sources) } elseif ($ctx.source) { $srcs = @($ctx.source) }
+$progress.total = $srcs.Count
 $progress.done = 0
-$progress.current = (Split-Path $ctx.source -Leaf)
-try {
-    $r = Move-ToLinkedLocation -SourcePath $ctx.source -TargetParent $ctx.targetParent
-    $progress.done = 1
-    $r
-} catch {
-    $progress.done = 1
-    [PSCustomObject]@{ ok = $false; source = $ctx.source; target = ''; sizeBytes = [long]$ctx.sizeBytes; error = $_.Exception.Message }
+$items = @()
+foreach ($s in $srcs) {
+    $progress.current = (Split-Path $s -Leaf)
+    try {
+        $items += (Move-ToLinkedLocation -SourcePath $s -TargetParent $ctx.targetParent)
+    } catch {
+        $items += [PSCustomObject]@{ ok = $false; source = $s; target = ''; sizeBytes = 0; error = $_.Exception.Message }
+    }
+    $progress.done = [int]$progress.done + 1
 }
+$items
 '@
 
 # ============ 5. 界面逻辑 ============
@@ -1304,6 +1411,109 @@ function Invoke-MoveDirectory {
         }
     }
     if ($ok) { $statusLbl.Text = "正在转移目录…" }
+}
+
+function Start-ToolMove([string]$ToolId) {
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+
+    $plan = $script:toolPlans[$ToolId]
+    if (-not $plan -or -not $plan.movable) {
+        $why = if ($plan) { $plan.reason } else { '无法获取该工具信息' }
+        [void][System.Windows.Forms.MessageBox]::Show("该工具无法转移：`n`n$why", "无法转移",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        return
+    }
+
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = "选择「$($plan.name)」数据目录的新存放位置（会自动创建同名子目录）"
+    $dlg.ShowNewFolderButton = $true
+    if ($env:AI_CLEANER_MOVE_TARGET) { $dlg.SelectedPath = $env:AI_CLEANER_MOVE_TARGET }
+    $dr = $dlg.ShowDialog($form)
+    $targetParent = $dlg.SelectedPath
+    $dlg.Dispose()
+    if ($dr -ne [System.Windows.Forms.DialogResult]::OK -or -not $targetParent) {
+        $statusLbl.Text = "已取消转移"
+        return
+    }
+    if ($plan.roots | Where-Object { "$targetParent".TrimEnd('\') -ieq (Split-Path $_.path -Parent) }) {
+        [void][System.Windows.Forms.MessageBox]::Show("所选位置已经是这些目录的父目录，无需转移。", "提示",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        return
+    }
+
+    # 环境变量 / 注册表关联检测
+    $oldCursor = [System.Windows.Forms.Cursor]::Current
+    [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::AppStarting
+    $statusLbl.Text = "正在检查环境变量与注册表关联…"
+    [System.Windows.Forms.Application]::DoEvents()
+    $envNames = @()
+    $regNames = @()
+    foreach ($r in $plan.roots) {
+        try {
+            $lk = Get-PathLinkage -Path $r.path
+            if ($lk) {
+                if ($lk.envVars) { $envNames += @($lk.envVars | ForEach-Object { "$($_.name)（$($_.scope)）" }) }
+                if ($lk.registry) { $regNames += @($lk.registry | ForEach-Object { "$($_.name)" }) }
+            }
+        } catch { }
+    }
+    [System.Windows.Forms.Cursor]::Current = $oldCursor
+
+    $list = ($plan.roots | ForEach-Object { "  · $($_.path)" }) -join "`n"
+    $msg = "即将转移「$($plan.name)」的整个应用目录：`n$list`n`n新位置：`n  $targetParent`n（每个目录会在其中创建同名子目录）`n`n转移后原路径会变成「目录联接」，程序与配置无需改动。"
+    if ($envNames.Count -gt 0) {
+        $msg += "`n`n检测到环境变量引用：$((@($envNames | Select-Object -Unique)) -join '、')`n原路径继续可用，变量无需修改。"
+    }
+    if ($regNames.Count -gt 0) {
+        $msg += "`n`n检测到注册表关联：$((@($regNames | Select-Object -Unique)) -join '、')`n迁移后原路径仍可用，无需修改注册表。"
+    }
+    if ($envNames.Count -eq 0 -and $regNames.Count -eq 0) {
+        $msg += "`n`n未检测到环境变量或注册表直接引用这些路径。"
+    }
+    if ($plan.blocked.Count -gt 0) {
+        $bl = ($plan.blocked | ForEach-Object { "  · $($_.path)（$($_.reason)）" }) -join "`n"
+        $msg += "`n`n以下目录保持原位、不会转移：`n$bl"
+    }
+    $msg += "`n`n注意：请先完全退出「$($plan.name)」，否则文件被占用会导致失败。确认开始转移？"
+
+    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "转移应用目录",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+    $ctx = @{
+        sources      = @($plan.roots | ForEach-Object { $_.path })
+        targetParent = $targetParent
+        toolId       = $ToolId
+        modulePath   = $modulePath
+        progress     = $script:progress
+    }
+
+    $ok = Start-BgTask -Label "正在转移 $($plan.name)" -ScriptText $script:moveScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $items = @($out)
+        if ($items.Count -eq 0) {
+            [void][System.Windows.Forms.MessageBox]::Show("转移失败：$errText", "转移结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+            $statusLbl.Text = "转移失败"
+            return
+        }
+        $okCount = @($items | Where-Object { $_.ok }).Count
+        foreach ($it in $items) {
+            $res = if ($it.ok) { 'ok' } else { 'fail' }
+            $det = if ($it.ok) { "已转移到 $($it.target)（原路径保留目录联接）" } else { "$($it.error)" }
+            Add-OpLog -Action 'move' -Target "$($it.source)" -SizeBytes ([long]$it.sizeBytes) -Result $res -Detail $det -ToolId "$($ctx.toolId)"
+        }
+        $report = ($items | ForEach-Object {
+            if ($_.ok) { "✔ $($_.source)  →  $($_.target)" } else { "✘ $($_.source)：$($_.error)" }
+        }) -join "`n"
+        [void][System.Windows.Forms.MessageBox]::Show("转移完成 $okCount/$($items.Count)：`n`n$report",
+            "转移结果", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        $statusLbl.Text = "转移完成 · 正在刷新…"
+        try { $script:toolPlans[$ctx.toolId] = Get-AIToolTransferPlan -ToolId $ctx.toolId } catch { }
+        $lstTools.Invalidate()
+        Start-Scan @($ctx.toolId)
+    }
+    if ($ok) { $statusLbl.Text = "正在转移应用目录…" }
 }
 
 function Add-OpLog([string]$Action, [string]$Target, [long]$SizeBytes, [string]$Result, [string]$Detail, [string]$ToolId) {
@@ -1647,11 +1857,17 @@ function Populate-ToolList {
     foreach ($tool in $tools) { $script:toolNames[$tool.id] = $tool.name }
 
     $cats = @(
-        @{ key = 'ai-editor';        label = "■  AI 代码编辑器" },
-        @{ key = 'ai-cli';           label = "■  AI 命令行" },
-        @{ key = 'ai-chat';          label = "■  AI 聊天" },
-        @{ key = 'ai-model-runtime'; label = "■  本地模型" }
+        @{ key = 'ai-editor';        label = "AI 代码编辑器" },
+        @{ key = 'ai-cli';           label = "AI 命令行" },
+        @{ key = 'ai-chat';          label = "AI 聊天" },
+        @{ key = 'ai-model-runtime'; label = "本地模型" }
     )
+
+    # 计算每个已安装工具的整体目录转移方案（决定行内显示「转移」还是「无法转移」）
+    $script:toolPlans = @{}
+    foreach ($tool in @($tools | Where-Object { $_.installed })) {
+        try { $script:toolPlans[$tool.id] = Get-AIToolTransferPlan -ToolId $tool.id } catch { }
+    }
 
     foreach ($cat in $cats) {
         $catNode = New-Object System.Windows.Forms.TreeNode
@@ -1662,12 +1878,15 @@ function Populate-ToolList {
         foreach ($tool in @($tools | Where-Object { $_.category -eq $cat.key })) {
             $tn = New-Object System.Windows.Forms.TreeNode
             $tn.Tag = @{ toolId = $tool.id; installed = $tool.installed }
+            $tn.Text = $tool.name
+            $tn.ForeColor = if ($tool.installed) { $T.Text } else { $T.TextDim }
             if ($tool.installed) {
-                $tn.Text = "●  $($tool.name)"
-                $tn.ForeColor = $T.Text
-            } else {
-                $tn.Text = "○  $($tool.name)  ·  未检测到"
-                $tn.ForeColor = $T.TextDim
+                $pl = $script:toolPlans[$tool.id]
+                if ($pl -and $pl.movable) {
+                    $tn.ToolTipText = "可转移的数据目录：`n" + (($pl.roots | ForEach-Object { "  " + $_.path }) -join "`n")
+                } elseif ($pl) {
+                    $tn.ToolTipText = "无法转移：$($pl.reason)"
+                }
             }
             [void]$catNode.Nodes.Add($tn)
         }

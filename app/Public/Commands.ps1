@@ -1,4 +1,20 @@
-﻿function Get-AIToolDatabase {
+﻿function Get-AIToolTransferPlan {
+    <#
+    .SYNOPSIS
+    返回某个 AI 工具「整个应用目录」的转移方案
+
+    .DESCRIPTION
+    返回 movable（是否可转移）、roots（可转移的数据根目录）、blocked（不可转移目录及原因）、
+    reason（整体不可转移的原因）。GUI 用它决定是否显示「转移」按钮以及标注文案。
+
+    .PARAMETER ToolId 工具 id（如 workbuddy、trae-cn）
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ToolId)
+    return Get-ToolTransferPlan -ToolId $ToolId
+}
+
+function Get-AIToolDatabase {
     <#
     .SYNOPSIS
     返回 AI 工具数据库原始数据（供 GUI/脚本使用）

@@ -15,6 +15,7 @@ Export-ModuleMember -Function @(
     'Scan-AIToolStorage',
     'Clear-AIToolCache',
     'Get-AIToolInsight',
+    'Get-AIToolTransferPlan',
     'Get-PathLinkage',
     'Move-ToLinkedLocation'
 )
