@@ -166,10 +166,10 @@ static class Program
         Application.EnableVisualStyles();
 
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-        string script = Path.Combine(Path.Combine(dir, "GUI"), "AI-Cleaner-GUI.ps1");
+        string script = Path.Combine(Path.Combine(dir, "GUI"), "AI-SpaceKeeper-GUI.ps1");
         if (!File.Exists(script))
         {
-            MessageBox.Show("找不到 GUI\\AI-Cleaner-GUI.ps1\n请确认 AI-SpaceKeeper.exe 与 GUI 目录在同一文件夹。\n\n" + script,
+            MessageBox.Show("找不到 GUI\\AI-SpaceKeeper-GUI.ps1\n请确认 AI-SpaceKeeper.exe 与 GUI 目录在同一文件夹。\n\n" + script,
                 "AI SpaceKeeper", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }

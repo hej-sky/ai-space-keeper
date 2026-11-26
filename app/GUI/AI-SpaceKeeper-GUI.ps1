@@ -1,4 +1,4 @@
-﻿# AI-Cleaner GUI v1.0 — WinForms 图形界面
+﻿# AI SpaceKeeper GUI v1.0 — WinForms 图形界面
 # 关键设计：扫描/清理全部在后台 Runspace 执行，UI 线程永不阻塞
 # 兼容 x86 / x64 / AnyCPU（PowerShell 5.1）
 
@@ -67,7 +67,7 @@ try {
 
 # ============ 1. 加载后端模块 ============
 Log "PSScriptRoot = $PSScriptRoot"
-$modulePath = Join-Path (Split-Path $PSScriptRoot -Parent) "AI-Cleaner.psd1"
+$modulePath = Join-Path (Split-Path $PSScriptRoot -Parent) "SpaceKeeper.psd1"
 Log "模块路径：$modulePath"
 
 if (-not (Test-Path -LiteralPath $modulePath)) {

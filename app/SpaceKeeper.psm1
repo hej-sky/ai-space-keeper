@@ -1,4 +1,4 @@
-﻿# AI-Cleaner Module v0.2
+﻿# SpaceKeeper Module v0.3
 # 精细化 AI 工具磁盘清理 — 递归子目录 + 智能评估 + 交互式决策
 
 $scriptRoot = $PSScriptRoot

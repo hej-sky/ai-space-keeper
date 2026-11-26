@@ -1,8 +1,7 @@
 # 运行日志与调试输出（不入库）
-AI-Cleaner/logs/
-AI-Cleaner/GUI/gui-debug.log
+app/logs/
+app/GUI/gui-debug.log
 *.log
-
 # 临时文件
 *.tmp
 *.bak
@@ -12,8 +11,8 @@ desktop.ini
 .DS_Store
 
 # 编译中间产物
-AI-Cleaner/**/obj/
-AI-Cleaner/**/bin/
+app/**/obj/
+app/**/bin/
 
 # 个人本地目录
 .vscode/

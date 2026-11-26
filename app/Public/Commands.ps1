@@ -382,7 +382,7 @@ function Clear-AIToolCache {
 
     Write-Host ""
     Write-Host "══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
-    Write-Host "  AI-Cleaner v0.1 — Smart Cleanup Mode: $Mode" -ForegroundColor Cyan
+    Write-Host "  AI SpaceKeeper v0.3 — Smart Cleanup Mode: $Mode" -ForegroundColor Cyan
     Write-Host "══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
     Write-Host ""
 

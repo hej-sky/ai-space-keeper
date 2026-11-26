@@ -31,7 +31,7 @@ AI 空间管家做三件事：
 
 ## 下载与运行
 
-> 重要：`AI-SpaceKeeper.exe` 是启动器，必须与 `GUI/`、`Private/`、`Public/`、`AI-Cleaner.psd1` 等文件**保持在同一目录结构中**才能运行，不能只下载 exe。
+> 重要：`AI-SpaceKeeper.exe` 是启动器，必须与 `GUI/`、`Private/`、`Public/`、`SpaceKeeper.psd1` 等文件**保持在同一目录结构中**才能运行，不能只下载 exe。
 
 ### 方式一：下载绿色版压缩包（推荐）
 
@@ -41,18 +41,18 @@ AI 空间管家做三件事：
 
 ```powershell
 git clone https://gitee.com/hejsky/ai-space-keeper.git
-cd ai-space-keeper\AI-Cleaner
+cd ai-space-keeper\app
 .\启动AI空间管家.bat
 ```
 
-或直接双击 `AI-Cleaner\启动AI空间管家.bat`（优先使用 exe，没有 exe 时回退到 PowerShell）。
+或直接双击 `app\启动AI空间管家.bat`（优先使用 exe，没有 exe 时回退到 PowerShell）。
 
 ### 方式三：自行打包
 
 修改代码后重新生成 exe：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\AI-Cleaner\build-exe.ps1
+powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 ```
 
 依赖系统自带 .NET Framework 4.x 的 `csc.exe`，无需联网安装任何工具。
@@ -76,11 +76,11 @@ powershell -ExecutionPolicy Bypass -File .\AI-Cleaner\build-exe.ps1
 
 ```
 ai-spaceKeeper/
-├─ AI-Cleaner/
-│  ├─ AI-Cleaner.psd1 / .psm1      # 模块入口
+├─ app/
+│  ├─ SpaceKeeper.psd1 / .psm1      # 模块入口
 │  ├─ Private/Helpers.ps1          # 风险评估、路径解释、关联识别、回收站、目录转移
 │  ├─ Public/Commands.ps1          # 扫描、清理、深度分析等对外命令
-│  ├─ GUI/AI-Cleaner-GUI.ps1       # WinForms 深色界面
+│  ├─ GUI/AI-SpaceKeeper-GUI.ps1   # WinForms 深色界面
 │  ├─ GUI/launcher/Launcher.cs     # 绿色版启动器 + 启动动画
 │  ├─ build-exe.ps1                # 打包脚本
 │  ├─ AI-SpaceKeeper.exe           # 绿色版启动器（已编译）

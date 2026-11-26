@@ -10,4 +10,4 @@ if exist "%~dp0AI-SpaceKeeper.exe" (
 )
 
 set AI_CLEANER_HIDE_CONSOLE=1
-start "" powershell -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Normal -File "%~dp0GUI\AI-Cleaner-GUI.ps1"
+start "" powershell -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Normal -File "%~dp0GUI\AI-SpaceKeeper-GUI.ps1"

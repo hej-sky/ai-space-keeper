@@ -849,7 +849,7 @@ Write-Host "`n🎉 总计释放: $([math]::Round($freed/1MB, 1)) MB ($([math]::R
 
 如果你不想写代码：
 - 维护一份 Windows 下各 AI 工具的清理路径清单（就是这份报告）
-- 做成 PowerShell 模块：`Install-Module AI-Cleaner; Invoke-AI-Clean -Scan`
+- 做成 PowerShell 模块：`Install-Module SpaceKeeper; Invoke-AI-Clean -Scan`
 - 用户自己执行，你负责跟进各 AI 工具版本更新
 
 ### 6.5 不建议做的情况
@@ -864,7 +864,7 @@ Write-Host "`n🎉 总计释放: $([math]::Round($freed/1MB, 1)) MB ($([math]::R
 
 > **先用报告里 8.5 的 PowerShell 脚本跑一遍**，看看你的机器能释放多少空间（预估 ~1.1 GB）。如果觉得这个事有价值，然后：
 
-> 1. **第一阶段**：把这份报告里的清理路径整理成一个可安装的 PowerShell 模块 `AI-Cleaner`，纯命令行，GitHub 开源，收 issue 补路径
+> 1. **第一阶段**：把这份报告里的清理路径整理成一个可安装的 PowerShell 模块 `SpaceKeeper`，纯命令行，GitHub 开源，收 issue 补路径
 > 2. **第二阶段**：如果模块有人用、有反馈，再加 GUI（Tauri 是最轻量的选择）
 > 3. **第三阶段**：如果 GUI 版也火了，再考虑 Mac 版
 
