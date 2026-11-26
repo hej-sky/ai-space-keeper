@@ -190,6 +190,12 @@ $fh = [Math]::Min(840, $wa.Height - 40)
 $form.Size = New-Object System.Drawing.Size($fw, $fh)
 $form.MinimumSize = New-Object System.Drawing.Size([Math]::Min(1000, $fw), [Math]::Min(640, $fh))
 
+# 窗口与任务栏图标
+try {
+    $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"
+    if (Test-Path -LiteralPath $icoFile) { $form.Icon = New-Object System.Drawing.Icon($icoFile) }
+} catch { }
+
 $clientW = $form.ClientSize.Width
 $leftW   = 272
 $rightW  = $clientW - $leftW - 5

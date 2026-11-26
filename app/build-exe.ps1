@@ -31,6 +31,11 @@ $cscArgs = @(
     "/out:$out", $src
 ) + ($refs | ForEach-Object { "/reference:$_" })
 
+# 嵌入应用图标（任务栏 / 资源管理器显示）
+$ico = Join-Path $root 'AI-SpaceKeeper.ico'
+if (Test-Path -LiteralPath $ico) { $cscArgs += "/win32icon:$ico" }
+else { Write-Host "提示：未找到 AI-SpaceKeeper.ico，exe 将使用默认图标" -ForegroundColor Yellow }
+
 Write-Host "使用编译器: $csc"
 Write-Host "输出: $out ($platform)"
 $output = & $csc $cscArgs 2>&1

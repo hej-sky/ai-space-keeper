@@ -40,6 +40,7 @@ class SplashForm : Form
         ShowInTaskbar = false;
         Text = "AI SpaceKeeper 启动中";
         TopMost = true;
+        try { this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         try
         {
             using (var path = RoundedRect(new Rectangle(0, 0, Width, Height), 16))
