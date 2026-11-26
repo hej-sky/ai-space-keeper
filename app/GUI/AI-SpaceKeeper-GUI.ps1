@@ -698,10 +698,10 @@ $lstTools.FullRowSelect = $true
 $lstTools.HideSelection = $false
 $lstTools.DrawMode = [System.Windows.Forms.TreeViewDrawMode]::OwnerDrawAll
 $lstTools.ShowNodeToolTips = $true
-$script:skipToolScan = $false
+$script:suppressSelectUntil = [DateTime]::MinValue
 $script:toolPlans = @{}
 $lstTools.Add_AfterSelect({
-    if ($script:skipToolScan) { $script:skipToolScan = $false; return }
+    if ([DateTime]::Now -lt $script:suppressSelectUntil) { return }
     $node = $lstTools.SelectedNode
     if ($node -and $node.Tag -is [hashtable] -and $node.Tag.ContainsKey('toolId')) {
         if ($script:worker) {
@@ -715,11 +715,26 @@ $lstTools.Add_AfterSelect({
 $lstTools.Add_MouseDown({
     param($s, $e)
     $hit = $lstTools.GetNodeAt($e.X, $e.Y)
-    if (-not $hit -or $hit.Tag -isnot [hashtable]) { return }
+    if (-not $hit -or $hit.Tag -isnot [hashtable] -or -not $hit.Tag.installed) { return }
     $plan = $script:toolPlans[$hit.Tag.toolId]
-    if (-not $plan -or -not $plan.movable) { return }
-    if ($e.X -ge ($lstTools.ClientSize.Width - 58)) {
-        $script:skipToolScan = $true
+    $scanW = 34; $moveW = 42; $gap = 6; $padRight = 8
+    $hasMove = ($plan -and $plan.movable)
+    $hasBlock = ($plan -and -not $plan.movable)
+    $rightW = $scanW
+    if ($hasMove) { $rightW += $gap + $moveW }
+    elseif ($hasBlock) { $rightW += $gap + 58 }
+    $scanX = $lstTools.ClientSize.Width - $padRight - $rightW
+
+    # 点「扫描」：只扫描这个工具
+    if ($e.X -ge $scanX -and $e.X -lt ($scanX + $scanW)) {
+        $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
+        if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…" }
+        else { Start-Scan @($hit.Tag.toolId) }
+        return
+    }
+    # 点「转移」
+    if ($hasMove -and $e.X -ge ($scanX + $scanW)) {
+        $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
         Start-ToolMove $hit.Tag.toolId
     }
 })
@@ -775,9 +790,14 @@ $lstTools.Add_DrawNode({
     $db.Dispose()
 
     $plan = $script:toolPlans[$n.Tag.toolId]
+    $scanW = 34; $moveW = 42; $gap = 6; $padRight = 8
+    $hasMove = ($installed -and $plan -and $plan.movable)
+    $hasBlock = ($installed -and $plan -and -not $plan.movable)
     $rightW = 0
-    if ($installed -and $plan) {
-        if ($plan.movable) { $rightW = 56 } else { $rightW = 70 }
+    if ($installed) {
+        $rightW = $scanW
+        if ($hasMove) { $rightW += $gap + $moveW }
+        elseif ($hasBlock) { $rightW += $gap + 58 }
     }
 
     $nameColor = if ($installed) { $T.Text } else { $T.TextDim }
@@ -791,20 +811,28 @@ $lstTools.Add_DrawNode({
             ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::Right))
         return
     }
-    if (-not $plan) { return }
 
-    if ($plan.movable) {
-        $bw = 44; $bh = 20
-        $bx = $clientW - $bw - 8
-        $by = $rb.Top + [int](($rb.Height - $bh) / 2)
-        $br = New-Object System.Drawing.Rectangle($bx, $by, $bw, $bh)
+    $bh = 20
+    $by = $rb.Top + [int](($rb.Height - $bh) / 2)
+    $scanX = $clientW - $padRight - $rightW
+
+    # 扫描按钮：只扫描该工具
+    $sr = New-Object System.Drawing.Rectangle($scanX, $by, $scanW, $bh)
+    $sb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(58, 58, 70))
+    $g.FillRectangle($sb, $sr)
+    $sb.Dispose()
+    [System.Windows.Forms.TextRenderer]::DrawText($g, "扫描", $fontSmall, $sr, $T.Text,
+        ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
+
+    if ($hasMove) {
+        $br = New-Object System.Drawing.Rectangle(($scanX + $scanW + $gap), $by, $moveW, $bh)
         $bb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(56, 104, 178))
         $g.FillRectangle($bb, $br)
         $bb.Dispose()
         [System.Windows.Forms.TextRenderer]::DrawText($g, "转移", $fontSmall, $br, [System.Drawing.Color]::White,
             ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
-    } else {
-        $stRect = New-Object System.Drawing.Rectangle(($clientW - 76), $rb.Top, 68, $rb.Height)
+    } elseif ($hasBlock) {
+        $stRect = New-Object System.Drawing.Rectangle(($scanX + $scanW + 2), $rb.Top, 56, $rb.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($g, "无法转移", $fontSmall, $stRect, $T.TextDim,
             ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::Right))
     }
@@ -1906,7 +1934,7 @@ function Populate-ToolList {
 
     $installed = @($tools | Where-Object { $_.installed }).Count
     $lblLeftCount.Text = "$($tools.Count) 个工具 · $installed 个已安装"
-    $statusLbl.Text = "已检测到 $installed 个已安装 AI 工具 · 点击左侧工具或「扫描全部」"
+    $statusLbl.Text = "已检测到 $installed 个已安装 AI 工具 · 点工具行「扫描」可单独扫描，或「扫描全部」"
 }
 
 # ============ 6. 事件 ============
