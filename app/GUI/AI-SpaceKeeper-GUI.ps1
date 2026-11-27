@@ -673,6 +673,21 @@ $btnScanAll.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnScanAll.Add_Click({ Start-Scan @() })
 $flowLeftBtns.Controls.Add($btnScanAll)
 
+# 停止按钮：有后台任务（扫描/清理/转移）时显示，点击可中断
+$btnStop = New-Btn "■ 停止" 'danger' 76
+$btnStop.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+$btnStop.Visible = $false
+$btnStop.Add_Click({
+    if (-not $script:worker) { return }
+    $script:workerCanceled = $true
+    $btnStop.Enabled = $false
+    $statusLbl.Text = "正在停止…"
+    # BeginStop 异步停止管道，避免 UI 线程卡住
+    try { [void]$script:worker.PS.BeginStop($null, $null) }
+    catch { try { $script:worker.PS.Stop() } catch { } }
+})
+$flowLeftBtns.Controls.Add($btnStop)
+
 $btnSafe = New-Btn "仅选可清理" 'ghost' 96
 $btnSafe.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnSafe.Add_Click({
@@ -869,12 +884,16 @@ function Get-LineBtnRect([System.Windows.Forms.TreeNode]$node) {
     $scanX = $lstTools.ClientSize.Width - $padRight - $rightW
     $top = $node.Bounds.Top
     $h = $node.Bounds.Height
-    $scanRect = New-Object System.Drawing.Rectangle($scanX, $top, $scanW, $h)
+    # 注意：不能用 New-Object Rectangle($a + $b, $c, ...) —— PowerShell 逗号优先级高于 +，
+    # 会被解析成数组相加并抛 op_Addition 异常。统一用 [类型]::new() 显式调用构造函数。
+    $scanRect = [System.Drawing.Rectangle]::new($scanX, $top, $scanW, $h)
     $moveRect = $null
     if ($hasMove) {
-        $moveRect = New-Object System.Drawing.Rectangle($scanX + $scanW + $gap, $top, $moveW, $h)
+        $moveX = $scanX + $scanW + $gap
+        $moveRect = [System.Drawing.Rectangle]::new($moveX, $top, $moveW, $h)
     } elseif ($hasBlock) {
-        $moveRect = New-Object System.Drawing.Rectangle($scanX + $scanW + $gap, $top, 58, $h)
+        $moveX = $scanX + $scanW + $gap
+        $moveRect = [System.Drawing.Rectangle]::new($moveX, $top, 58, $h)
     }
     return @{ scan=$scanRect; move=$moveRect; hasMove=$hasMove; hasBlock=$hasBlock }
 }
@@ -882,15 +901,22 @@ function Get-LineBtnRect([System.Windows.Forms.TreeNode]$node) {
 # 鼠标在行内按钮区域时显示手型光标
 $lstTools.Add_MouseMove({
     param($s, $e)
-    $hit = $lstTools.GetNodeAt($e.X, $e.Y)
-    if (-not $hit -or $hit.Tag -isnot [hashtable]) {
-        if ($lstTools.Cursor -ne [System.Windows.Forms.Cursors]::Default) { $lstTools.Cursor = [System.Windows.Forms.Cursors]::Default }
-        return
+    try {
+        $hit = $lstTools.GetNodeAt($e.X, $e.Y)
+        if (-not $hit -or $hit.Tag -isnot [hashtable]) {
+            if ($lstTools.Cursor -ne [System.Windows.Forms.Cursors]::Default) { $lstTools.Cursor = [System.Windows.Forms.Cursors]::Default }
+            return
+        }
+        $rects = Get-LineBtnRect $hit
+        if (-not $rects) { return }
+        $onBtn = $false
+        if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) { $onBtn = $true }
+        if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y)) { $onBtn = $true }
+        $target = if ($onBtn) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default }
+        if ($lstTools.Cursor -ne $target) { $lstTools.Cursor = $target }
+    } catch {
+        Log "MouseMove 异常: $($_.Exception.Message) @L$($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"
     }
-    $rects = Get-LineBtnRect $hit
-    $onBtn = ($rects -and (($rects.scan -and $rects.scan.Contains($e.X, $e.Y)) -or ($rects.move -and $rects.move.Contains($e.X, $e.Y))))
-    $target = if ($onBtn) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default }
-    if ($lstTools.Cursor -ne $target) { $lstTools.Cursor = $target }
 })
 
 # 鼠标离开列表时还原
@@ -901,22 +927,26 @@ $lstTools.Add_MouseLeave({
 # 点击工具行右侧的「扫描」/「转移」按钮
 $lstTools.Add_MouseDown({
     param($s, $e)
-    $hit = $lstTools.GetNodeAt($e.X, $e.Y)
-    if (-not $hit -or $hit.Tag -isnot [hashtable]) { return }
-    $rects = Get-LineBtnRect $hit
-    if (-not $rects) { return }
+    try {
+        $hit = $lstTools.GetNodeAt($e.X, $e.Y)
+        if (-not $hit -or $hit.Tag -isnot [hashtable]) { return }
+        $rects = Get-LineBtnRect $hit
+        if (-not $rects) { return }
 
-    # 点「扫描」
-    if ($rects.scan -and $rects.scan.Contains($e.X, $e.Y)) {
-        $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
-        if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…" }
-        else { Start-Scan @($hit.Tag.toolId) }
-        return
-    }
-    # 点「转移」
-    if ($rects.move -and $rects.move.Contains($e.X, $e.Y) -and $rects.hasMove) {
-        $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
-        Start-ToolMove $hit.Tag.toolId
+        # 点「扫描」
+        if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) {
+            $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
+            if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…" }
+            else { Start-Scan @($hit.Tag.toolId) }
+            return
+        }
+        # 点「转移」
+        if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y) -and $rects['hasMove']) {
+            $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
+            Start-ToolMove $hit.Tag.toolId
+        }
+    } catch {
+        Log "MouseDown 异常: $($_.Exception.Message) @L$($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"
     }
 })
 # 左侧工具列表自绘：分类三角 + 状态圆点 + 名称 + 行内「转移」按钮 / 「无法转移」标注
@@ -1174,6 +1204,7 @@ $statusBar.Controls.Add($statusLbl)
 
 # ============ 4. 后台任务框架（核心：不阻塞 UI） ============
 $script:worker = $null
+$script:workerCanceled = $false
 $script:progress = [hashtable]::Synchronized(@{ total = 0; done = 0; current = '' })
 $script:suppressCheck = $false
 
@@ -1206,21 +1237,31 @@ $script:workerTimer.Add_Tick({
     if (-not $w.Handle.IsCompleted) { return }
 
     $script:workerTimer.Stop()
+    $wasCanceled = $script:workerCanceled
     $out = $null
     $errText = ''
     try {
         $out = $w.PS.EndInvoke($w.Handle)
         foreach ($er in $w.PS.Streams.Error) { $errText += "$($er.Exception.Message); " }
     } catch {
-        $errText = $_.Exception.Message
+        if (-not $wasCanceled) { $errText = $_.Exception.Message }
     }
     try { $w.PS.Dispose() } catch {}
     $script:worker = $null
+    $script:workerCanceled = $false
     $script:progress.total = 0
     $script:progress.done = 0
     $progressBar.Width = 0
+    $btnStop.Visible = $false
+    $btnStop.Enabled = $true
     $form.Cursor = [System.Windows.Forms.Cursors]::Default
     Set-ButtonsEnabled $true
+
+    if ($wasCanceled) {
+        $statusLbl.Text = "已停止 · 已取消本次操作"
+        if (-not $script:allScanItems -or $script:allScanItems.Count -eq 0) { Update-Stats @() }
+        return
+    }
     if ($errText) { Log "worker 错误: $errText" }
 
     & $w.OnDone $out $errText
@@ -1266,6 +1307,9 @@ function Start-BgTask {
     $script:progress.done = 0
     $script:progress.current = ''
     $progressBar.Width = 0
+    $script:workerCanceled = $false
+    $btnStop.Enabled = $true
+    $btnStop.Visible = $true
     $form.Cursor = [System.Windows.Forms.Cursors]::AppStarting
     Set-ButtonsEnabled $false
     $script:workerTimer.Start()
