@@ -13,8 +13,26 @@ desktop.ini
 # 编译中间产物
 app/**/obj/
 app/**/bin/
+desktop/**/target/
+
+# Tauri 前端依赖与构建产物
+desktop/app/node_modules/
+desktop/app/dist/
+desktop/app/src-tauri/gen/
+
+# 本地截图/验证产物
+.screenshots/
+
+# 本地备份（发布前自动备份的 exe / 绿色包）
+.backup/
 
 # 个人本地目录
 .vscode/
 .idea/
 app/Data/settings.json
+
+# 本地工具 / 编辑器配置文件（与本机环境强相关，不入库）
+.cargo/
+.codeartsdoer/
+.arts/
+.security/
