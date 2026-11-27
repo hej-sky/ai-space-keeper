@@ -121,6 +121,7 @@ $script:ThemeDefs = @{
         Hover1 = 72, 128, 210; Hover2 = 46, 88, 152
         HoverD1 = 176, 68, 72; HoverD2 = 122, 44, 48
         HoverG1 = 54, 54, 66;  HoverG2 = 38, 38, 46
+        DarkTitle = 1
     }
     obsidian = @{
         name = '曜石琥珀'
@@ -135,6 +136,7 @@ $script:ThemeDefs = @{
         Hover1 = 190, 130, 58; Hover2 = 126, 84, 34
         HoverD1 = 182, 66, 68; HoverD2 = 126, 44, 46
         HoverG1 = 50, 50, 52;  HoverG2 = 34, 34, 36
+        DarkTitle = 1
     }
     aurora = @{
         name = '极光青'
@@ -149,6 +151,22 @@ $script:ThemeDefs = @{
         Hover1 = 52, 172, 160; Hover2 = 30, 112, 104
         HoverD1 = 182, 66, 68; HoverD2 = 126, 44, 46
         HoverG1 = 46, 64, 68;  HoverG2 = 31, 45, 48
+        DarkTitle = 1
+    }
+    daylight = @{
+        name = '日光白（浅色）'
+        Bg = 245, 246, 248;    Surface = 255, 255, 255; Surface2 = 240, 242, 245; Border = 214, 218, 224
+        Text = 32, 36, 42;     TextDim = 122, 128, 138
+        Accent = 28, 118, 218; AccentBg = 28, 118, 218
+        Safe = 22, 134, 86;    Check = 172, 124, 16;    Warn = 194, 100, 30
+        Danger = 206, 50, 50;  DangerBg = 220, 72, 72
+        SelBg = 52, 120, 210;  ScanBg = 228, 232, 238;  Tri = 148, 154, 162
+        CkFill = 250, 250, 252; CkBorder = 132, 140, 152
+        CkFill2 = 242, 243, 246; CkBorder2 = 172, 178, 188; CkDash = 150, 156, 164
+        Hover1 = 54, 140, 230; Hover2 = 18, 90, 174
+        HoverD1 = 232, 88, 88; HoverD2 = 184, 52, 52
+        HoverG1 = 232, 234, 238; HoverG2 = 219, 223, 229
+        DarkTitle = 0
     }
 }
 
@@ -165,6 +183,7 @@ function New-Palette($def) {
 $T = New-Palette $script:ThemeDefs[$script:Settings.theme]
 if (-not $T) { $T = New-Palette $script:ThemeDefs['deep'] }
 $script:ActiveTheme = if ($script:ThemeDefs[$script:Settings.theme]) { $script:Settings.theme } else { 'deep' }
+$script:DarkTitleValue = if ($script:ThemeDefs[$script:ActiveTheme].DarkTitle) { [int]$script:ThemeDefs[$script:ActiveTheme].DarkTitle } else { 1 }
 
 $fontBase  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9)
 $fontSmall = New-Object System.Drawing.Font("Microsoft YaHei UI", 8.5)
@@ -862,7 +881,7 @@ $lstTools.Add_DrawNode({
         elseif ($hasBlock) { $rightW += $gap + 58 }
     }
 
-    $nameColor = if ($installed) { $T.Text } else { $T.TextDim }
+    $nameColor = if (-not $installed) { $T.TextDim } elseif ($isSel) { [System.Drawing.Color]::White } else { $T.Text }
     $nameRect = New-Object System.Drawing.Rectangle(($x + 12), $rb.Top, [Math]::Max(20, ($clientW - $x - 16 - $rightW)), $rb.Height)
     [System.Windows.Forms.TextRenderer]::DrawText($g, $n.Text, $fontBase, $nameRect, $nameColor,
         ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
@@ -1361,7 +1380,7 @@ function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switc
     $dlg.Add_Shown({
         # 取消首次进入时的全选高亮，并把标题栏改成深色
         try {
-            $dark = 1
+            $dark = $script:DarkTitleValue
             [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 20, [ref]$dark, 4)
             [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 19, [ref]$dark, 4)
         } catch {}
@@ -2541,11 +2560,11 @@ function Show-AboutDialog {
     $dlg.Controls.Add($lnk)
 
     $lblInfo = New-Object System.Windows.Forms.Label
-    $lblInfo.Text = "作者：hejsky    ·    技术栈：PowerShell + WinForms（绿色单目录，无后台服务）`n数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。"
+    $lblInfo.Text = "作者：何必再健`n技术栈：PowerShell 5.1 + WinForms + C# 启动器（绿色单目录，无后台服务）`n数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。"
     $lblInfo.ForeColor = $T.TextDim
     $lblInfo.Font = $fontSmall
     $lblInfo.Location = New-Object System.Drawing.Point(24, 204)
-    $lblInfo.Size = New-Object System.Drawing.Size(436, 46)
+    $lblInfo.Size = New-Object System.Drawing.Size(436, 62)
     $dlg.Controls.Add($lblInfo)
 
     $btnOk = New-Btn "关闭" 'ghost' 88
@@ -2624,14 +2643,31 @@ function Apply-Theme([string]$ThemeId) {
     }
     foreach ($c in $form.Controls) { Remap-Control $c }
 
+    # 树节点的 ForeColor（风险配色/已安装文字色）同样按映射刷新
+    function Remap-NodeColors([System.Windows.Forms.TreeNodeCollection]$nodes) {
+        foreach ($n in $nodes) {
+            if (-not $n.ForeColor.IsEmpty -and $map.ContainsKey($n.ForeColor.ToArgb())) { $n.ForeColor = $map[$n.ForeColor.ToArgb()] }
+            if ($n.Nodes.Count -gt 0) { Remap-NodeColors $n.Nodes }
+        }
+    }
+    Remap-NodeColors $lstTools.Nodes
+    Remap-NodeColors $treeItems.Nodes
+
     # 更新脚本作用域调色板（自绘/后续创建的控件使用）
     foreach ($k in $newPal.Keys) { $T[$k] = $newPal[$k] }
     $script:ActiveTheme = $ThemeId
+    $script:DarkTitleValue = if ($def.DarkTitle) { [int]$def.DarkTitle } else { 1 }
+    try {
+        $dv = $script:DarkTitleValue
+        [void][Win32.DarkTitle]::DwmSetWindowAttribute($form.Handle, 20, [ref]$dv, 4)
+        [void][Win32.DarkTitle]::DwmSetWindowAttribute($form.Handle, 19, [ref]$dv, 4)
+    } catch { }
 
     # 重新生成复选框三态位图并重绘两棵自绘树
     try {
+        $script:checkBitmaps = @((New-CheckStateBitmap 0), (New-CheckStateBitmap 1), (New-CheckStateBitmap 2))
         $script:checkImages.Images.Clear()
-        foreach ($st in 0..2) { [void]$script:checkImages.Images.Add((New-CheckStateBitmap $st)) }
+        foreach ($b in $script:checkBitmaps) { [void]$script:checkImages.Images.Add($b) }
     } catch { }
     $lstTools.Invalidate()
     $treeItems.Invalidate()
@@ -2674,7 +2710,7 @@ function Show-SettingsDialog {
     $cboTheme.ForeColor = $T.Text
     $cboTheme.Location = New-Object System.Drawing.Point(24, 72)
     $cboTheme.Size = New-Object System.Drawing.Size(240, 26)
-    $themeIds = @('deep', 'obsidian', 'aurora')
+    $themeIds = @('deep', 'obsidian', 'aurora', 'daylight')
     foreach ($tid in $themeIds) { [void]$cboTheme.Items.Add($script:ThemeDefs[$tid].name) }
     $curIdx = [Array]::IndexOf($themeIds, $script:ActiveTheme)
     if ($curIdx -ge 0) { $cboTheme.SelectedIndex = $curIdx }
