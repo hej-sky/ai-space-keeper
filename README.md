@@ -43,10 +43,10 @@ AI 空间管家做三件事：
 |---|---|---|
 | 状态 | 已发布，v0.4.1 | 开发中，2.0.0 |
 | 目录 | `app/` | `desktop/` |
-| 运行 | 双击 `AI-SpaceKeeper.exe` | `npx tauri dev`（开发）/ `npx tauri build`（构建） |
+| 运行 | 双击 `AI-SpaceKeeper.exe` | 已构建 exe：`desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | 依赖 | Windows 自带 PowerShell 5.1 / .NET Framework 4.x | WebView2（Win10/11 自带）；开发需 Rust + MSVC |
 | 界面 | WinForms 自绘深色界面 | HTML/CSS/TS + Tauri |
-| 分发 | [`dist/AI-SpaceKeeper-Green.zip`](dist/AI-SpaceKeeper-Green.zip) | 尚未发布安装包 |
+| 分发 | [`dist/AI-SpaceKeeper-Green.zip`](dist/AI-SpaceKeeper-Green.zip) | 构建产物在 `target/release/`，暂未提交二进制 |
 | 功能 | 全量（含占用检测、检测更新、转移还原） | 扫描/清理/设置/自定义目录/空间搬家已可用 |
 
 两版共享同一份工具库 [`app/Data/tools.json`](app/Data/tools.json)。
@@ -71,13 +71,23 @@ cd ai-space-keeper\app
 
 ### 方式三：运行桌面版
 
+**直接运行已构建版本**（无需 Node/Rust）：
+
+```text
+desktop\app\src-tauri\target\release\ai-spacekeeper.exe
+```
+
+**从源码构建 / 开发预览**：
+
 ```powershell
 cd desktop\app
 npm install
-npx tauri dev       # 需要 Rust + MSVC 环境
+npx tauri dev              # 开发模式，需要 Rust + MSVC
+npx tauri build --no-bundle # 只生成上面的 release exe
 ```
 
-只想调界面：`npm run dev`（浏览器打开，使用模拟数据）。
+只想调界面：`npm run dev`（浏览器打开，使用模拟数据，空间搬家不可用）。
+构建环境细节见 [docs/桌面版开发指南.md](docs/桌面版开发指南.md) 第 8 节。
 
 ### 方式四：自行打包绿色版
 

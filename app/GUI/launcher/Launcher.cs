@@ -65,6 +65,7 @@ class SplashForm : Form
 {
     string status = "正在启动，请稍候…";
     int phase = 0;
+    Image brandImage = null;
     System.Windows.Forms.Timer anim;
 
     public SplashForm()
@@ -78,6 +79,16 @@ class SplashForm : Form
         Text = "AI SpaceKeeper 启动中";
         TopMost = true;
         try { this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        // 启动画面品牌图标：优先使用与 exe 同目录的 ico，缺失时退回 exe 内嵌图标
+        try
+        {
+            string ico = System.IO.Path.Combine(Application.StartupPath, "AI-SpaceKeeper.ico");
+            brandImage = System.IO.File.Exists(ico)
+                ? System.Drawing.Image.FromFile(ico)
+                : System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath).ToBitmap();
+        }
+        catch { }
+        FormClosed += delegate { if (brandImage != null) { brandImage.Dispose(); brandImage = null; } };
         try
         {
             using (var path = RoundedRect(new Rectangle(0, 0, Width, Height), 16))
@@ -124,18 +135,27 @@ class SplashForm : Form
                    Color.FromArgb(30, 30, 38), Color.FromArgb(17, 17, 22), 45f))
             g.FillRectangle(bg, ClientRectangle);
 
-        // 品牌方块
+        // 品牌图标（使用实际应用图标，避免启动画面与 exe 图标不一致）
         var logo = new Rectangle(40, 44, 64, 64);
-        using (var lp = RoundedRect(logo, 16))
-        using (var lg = new LinearGradientBrush(logo, Color.FromArgb(110, 168, 254), Color.FromArgb(64, 116, 210), 45f))
+        if (brandImage != null)
         {
-            g.FillPath(lg, lp);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(brandImage, logo);
         }
-        using (var f = new Font("Segoe UI", 21, FontStyle.Bold))
-        using (var tb = new SolidBrush(Color.White))
+        else
         {
-            var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("AI", f, tb, logo, sf);
+            using (var lp = RoundedRect(logo, 16))
+            using (var lg = new LinearGradientBrush(logo, Color.FromArgb(110, 168, 254), Color.FromArgb(64, 116, 210), 45f))
+            {
+                g.FillPath(lg, lp);
+            }
+            using (var f = new Font("Segoe UI", 21, FontStyle.Bold))
+            using (var tb = new SolidBrush(Color.White))
+            {
+                var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString("AI", f, tb, logo, sf);
+            }
         }
 
         using (var f = new Font(PickFont(), 19, FontStyle.Bold))
