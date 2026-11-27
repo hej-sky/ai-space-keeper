@@ -1,6 +1,6 @@
 ﻿@{
     RootModule        = 'SpaceKeeper.psm1'
-    ModuleVersion     = '0.4.0'
+    ModuleVersion     = '0.4.1'
     GUID              = 'b8a7c3d4-e5f6-7890-abcd-ef1234567890'
     Author            = 'AI SpaceKeeper contributors'
     CompanyName       = 'AI SpaceKeeper'

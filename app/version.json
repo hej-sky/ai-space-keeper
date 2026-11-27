@@ -1,6 +1,6 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "url": "https://gitee.com/hejsky/ai-space-keeper",
   "zip": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/AI-SpaceKeeper-Green.zip",
-  "notes": "新增设置中心（三款皮肤主题、启动行为）、检测更新、关于我们；文件占用检测与一键关闭重试；转移目录可还原"
+  "notes": "八款皮肤主题（标准：星海/琥珀/极光/晴空；护眼：墨夜/暖檀/苔青/素白），默认星海；文件占用检测与一键关闭重试；转移目录可还原"
 }

@@ -1,46 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#1B2A4A"/>
       <stop offset="1" stop-color="#0A1228"/>
     </linearGradient>
-    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#00D4FF"/>
-      <stop offset="1" stop-color="#3B82F6"/>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2D5FC8"/>
+      <stop offset="1" stop-color="#172D6E"/>
     </linearGradient>
-    <radialGradient id="coreGrad" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#3B82F6" stop-opacity="0.95"/>
-      <stop offset="1" stop-color="#1E3A8A" stop-opacity="0.55"/>
-    </radialGradient>
   </defs>
 
-  <!-- 圆角方形背景：深邃蓝黑渐变 -->
-  <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgGrad)"/>
+  <!-- 圆角方形背景：深蓝黑渐变 -->
+  <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bg)"/>
 
-  <!-- 磁盘弧线（C 形，开口朝下）：代表磁盘空间，亦如守护环 -->
-  <path d="M 23.13 76.87 A 38 38 0 1 1 76.87 76.87" fill="none"
-        stroke="url(#ringGrad)" stroke-width="5" stroke-linecap="round"/>
+  <!-- 芯片四边引脚 -->
+  <g stroke="#00D4FF" stroke-width="1.6" stroke-linecap="round">
+    <line x1="31" y1="42" x2="25" y2="42"/><line x1="31" y1="50" x2="25" y2="50"/><line x1="31" y1="58" x2="25" y2="58"/>
+    <line x1="69" y1="42" x2="75" y2="42"/><line x1="69" y1="50" x2="75" y2="50"/><line x1="69" y1="58" x2="75" y2="58"/>
+    <line x1="42" y1="31" x2="42" y2="25"/><line x1="50" y1="31" x2="50" y2="25"/><line x1="58" y1="31" x2="58" y2="25"/>
+    <line x1="42" y1="69" x2="42" y2="75"/><line x1="50" y1="69" x2="50" y2="75"/><line x1="58" y1="69" x2="58" y2="75"/>
+  </g>
 
-  <!-- AI 神经网络核心：六边形 -->
-  <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40"
-           fill="url(#coreGrad)" stroke="#60A5FA" stroke-width="1.5"/>
+  <!-- AI 芯片主体 -->
+  <rect x="31" y="31" width="38" height="38" rx="8" fill="url(#chip)" stroke="#60A5FA" stroke-width="1.6"/>
 
-  <!-- 中心节点 -->
-  <circle cx="50" cy="48" r="4" fill="#00D4FF"/>
+  <!-- 内部神经连线 -->
+  <g stroke="#7DD3FC" stroke-width="1.3">
+    <line x1="50" y1="50" x2="50" y2="42"/>
+    <line x1="50" y1="50" x2="50" y2="58"/>
+    <line x1="50" y1="50" x2="42" y2="50"/>
+    <line x1="50" y1="50" x2="58" y2="50"/>
+  </g>
 
-  <!-- 六个环绕节点 -->
-  <circle cx="50"    cy="32" r="3" fill="#00D4FF"/>
-  <circle cx="63.86" cy="40" r="3" fill="#7DD3FC"/>
-  <circle cx="63.86" cy="56" r="3" fill="#7DD3FC"/>
-  <circle cx="50"    cy="64" r="3" fill="#7DD3FC"/>
-  <circle cx="36.14" cy="56" r="3" fill="#7DD3FC"/>
-  <circle cx="36.14" cy="40" r="3" fill="#7DD3FC"/>
+  <!-- 神经节点 -->
+  <circle cx="50" cy="42" r="2.4" fill="#7DD3FC"/>
+  <circle cx="50" cy="58" r="2.4" fill="#7DD3FC"/>
+  <circle cx="42" cy="50" r="2.4" fill="#7DD3FC"/>
+  <circle cx="58" cy="50" r="2.4" fill="#7DD3FC"/>
+  <circle cx="50" cy="50" r="4.4" fill="#00D4FF"/>
 
-  <!-- 中心到各节点的连接线 -->
-  <line x1="50" y1="48" x2="50"    y2="32" stroke="#00D4FF" stroke-width="1.5" opacity="0.85"/>
-  <line x1="50" y1="48" x2="63.86" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity="0.6"/>
-  <line x1="50" y1="48" x2="63.86" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity="0.6"/>
-  <line x1="50" y1="48" x2="50"    y2="64" stroke="#7DD3FC" stroke-width="1.5" opacity="0.6"/>
-  <line x1="50" y1="48" x2="36.14" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity="0.6"/>
-  <line x1="50" y1="48" x2="36.14" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity="0.6"/>
+  <!-- 右上角 AI sparkle 四角星 -->
+  <polygon points="75,17.5 76.7,21.3 80.5,23 76.7,24.7 75,28.5 73.3,24.7 69.5,23 73.3,21.3" fill="#B4F0FF"/>
 </svg>

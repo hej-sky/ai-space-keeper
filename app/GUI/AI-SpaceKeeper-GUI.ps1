@@ -89,7 +89,7 @@ foreach ($fn in @('Get-AIToolDatabase', 'Scan-AIToolStorage', 'Clear-AIToolCache
 
 # ============ 1.5 应用设置 ============
 $script:SettingsPath = Join-Path $script:AppRoot "Data\settings.json"
-$script:Settings = @{ theme = 'deep'; autoScanOnStart = $false; checkUpdateOnStart = $true }
+$script:Settings = @{ theme = 'deep_design'; autoScanOnStart = $false; checkUpdateOnStart = $true }
 if (Test-Path -LiteralPath $script:SettingsPath) {
     try {
         $s = Get-Content -LiteralPath $script:SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -105,11 +105,23 @@ function Save-AppSettings {
     } catch { }
 }
 
+# 版本号：读随包 version.json（缺失时回退 0.0.0，保证关于页/检测更新可正常显示）
+$script:AppVersion = '0.0.0'
+try {
+    $verFile = Join-Path $script:AppRoot 'version.json'
+    if (Test-Path -LiteralPath $verFile) {
+        $vj = Get-Content -LiteralPath $verFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($vj.PSObject.Properties['version'] -and $vj.version) { $script:AppVersion = [string]$vj.version }
+    }
+} catch { }
+Log "AppVersion = $script:AppVersion"
+
 # ============ 2. 主题（皮肤）/ 字体 / 工具函数 ============
 # 每个主题定义完整调色板；切换时通过颜色映射刷新全部控件
 $script:ThemeDefs = @{
+    # ===== 护眼主题（低饱和柔光） =====
     deep = @{
-        name = '深邃蓝黑（默认）'
+        name = '墨夜'
         Bg = 24, 24, 30;       Surface = 32, 32, 39;    Surface2 = 43, 43, 52;  Border = 54, 54, 66
         Text = 232, 232, 238;  TextDim = 138, 138, 152
         Accent = 92, 166, 255; AccentBg = 56, 104, 178
@@ -124,7 +136,7 @@ $script:ThemeDefs = @{
         DarkTitle = 1
     }
     obsidian = @{
-        name = '曜石琥珀'
+        name = '暖檀'
         Bg = 18, 18, 19;       Surface = 26, 26, 27;    Surface2 = 37, 37, 39;  Border = 51, 51, 54
         Text = 236, 233, 226;  TextDim = 136, 132, 124
         Accent = 236, 168, 88; AccentBg = 156, 106, 40
@@ -139,7 +151,7 @@ $script:ThemeDefs = @{
         DarkTitle = 1
     }
     aurora = @{
-        name = '极光青'
+        name = '苔青'
         Bg = 15, 24, 27;       Surface = 23, 35, 38;    Surface2 = 33, 48, 52;  Border = 46, 64, 68
         Text = 224, 240, 240;  TextDim = 124, 152, 154
         Accent = 82, 210, 196; AccentBg = 36, 122, 114
@@ -154,7 +166,7 @@ $script:ThemeDefs = @{
         DarkTitle = 1
     }
     daylight = @{
-        name = '日光白（浅色）'
+        name = '素白（浅色）'
         Bg = 245, 246, 248;    Surface = 255, 255, 255; Surface2 = 240, 242, 245; Border = 214, 218, 224
         Text = 32, 36, 42;     TextDim = 122, 128, 138
         Accent = 28, 118, 218; AccentBg = 28, 118, 218
@@ -166,6 +178,67 @@ $script:ThemeDefs = @{
         Hover1 = 54, 140, 230; Hover2 = 18, 90, 174
         HoverD1 = 232, 88, 88; HoverD2 = 184, 52, 52
         HoverG1 = 232, 234, 238; HoverG2 = 219, 223, 229
+        DarkTitle = 0
+    }
+    # ===== 标准主题（鲜明高对比） =====
+    deep_design = @{
+        name = '星海（默认）'
+        Bg = 10, 14, 26;       Surface = 15, 20, 32;    Surface2 = 22, 28, 44;  Border = 42, 53, 80
+        Text = 232, 237, 245;  TextDim = 148, 163, 184
+        Accent = 59, 130, 246; AccentBg = 37, 99, 235
+        Safe = 16, 185, 129;   Check = 245, 158, 11;    Warn = 249, 115, 22
+        Danger = 239, 68, 68;  DangerBg = 185, 28, 28
+        SelBg = 30, 58, 138;   ScanBg = 35, 44, 66;     Tri = 130, 144, 168
+        CkFill = 30, 38, 56;   CkBorder = 90, 105, 128
+        CkFill2 = 26, 32, 48;  CkBorder2 = 70, 82, 102;  CkDash = 110, 124, 148
+        Hover1 = 59, 130, 246; Hover2 = 29, 78, 216
+        HoverD1 = 220, 38, 38; HoverD2 = 153, 27, 27
+        HoverG1 = 30, 38, 56;  HoverG2 = 22, 28, 44
+        DarkTitle = 1
+    }
+    obsidian_design = @{
+        name = '琥珀'
+        Bg = 20, 16, 10;       Surface = 26, 20, 8;     Surface2 = 34, 26, 14;  Border = 61, 46, 26
+        Text = 245, 230, 211;  TextDim = 184, 168, 136
+        Accent = 245, 158, 11; AccentBg = 217, 119, 6
+        Safe = 132, 204, 22;   Check = 245, 158, 11;    Warn = 255, 140, 66
+        Danger = 220, 38, 38;  DangerBg = 185, 28, 28
+        SelBg = 120, 53, 15;   ScanBg = 45, 36, 22;     Tri = 160, 140, 110
+        CkFill = 40, 32, 18;   CkBorder = 110, 102, 78
+        CkFill2 = 34, 28, 16;  CkBorder2 = 80, 70, 52;  CkDash = 120, 110, 88
+        Hover1 = 251, 191, 36; Hover2 = 180, 83, 9
+        HoverD1 = 239, 68, 68; HoverD2 = 153, 27, 27
+        HoverG1 = 40, 32, 18;  HoverG2 = 30, 24, 14
+        DarkTitle = 1
+    }
+    aurora_design = @{
+        name = '极光'
+        Bg = 5, 15, 13;        Surface = 10, 26, 22;    Surface2 = 14, 34, 28;  Border = 30, 64, 53
+        Text = 212, 245, 232;  TextDim = 127, 191, 168
+        Accent = 16, 185, 129; AccentBg = 5, 150, 105
+        Safe = 16, 185, 129;   Check = 251, 191, 36;    Warn = 20, 232, 160
+        Danger = 248, 113, 113; DangerBg = 185, 45, 45
+        SelBg = 6, 95, 70;     ScanBg = 18, 42, 35;     Tri = 140, 180, 165
+        CkFill = 16, 38, 31;   CkBorder = 90, 140, 125
+        CkFill2 = 12, 32, 26;  CkBorder2 = 70, 110, 98; CkDash = 100, 145, 132
+        Hover1 = 52, 211, 153; Hover2 = 4, 120, 87
+        HoverD1 = 252, 165, 165; HoverD2 = 190, 60, 60
+        HoverG1 = 18, 42, 35;  HoverG2 = 12, 32, 26
+        DarkTitle = 1
+    }
+    daylight_design = @{
+        name = '晴空（浅色）'
+        Bg = 240, 242, 245;    Surface = 255, 255, 255; Surface2 = 232, 235, 240; Border = 184, 192, 204
+        Text = 26, 35, 50;     TextDim = 71, 85, 105
+        Accent = 37, 99, 235;  AccentBg = 37, 99, 235
+        Safe = 5, 150, 105;    Check = 217, 119, 6;     Warn = 8, 145, 178
+        Danger = 220, 38, 38;  DangerBg = 220, 38, 38
+        SelBg = 219, 234, 254; ScanBg = 226, 232, 240;  Tri = 100, 116, 139
+        CkFill = 250, 250, 252; CkBorder = 132, 140, 152
+        CkFill2 = 242, 243, 246; CkBorder2 = 172, 178, 188; CkDash = 150, 156, 164
+        Hover1 = 59, 130, 246; Hover2 = 29, 78, 216
+        HoverD1 = 239, 68, 68; HoverD2 = 185, 28, 28
+        HoverG1 = 232, 235, 240; HoverG2 = 220, 225, 232
         DarkTitle = 0
     }
 }
@@ -181,8 +254,8 @@ function New-Palette($def) {
 }
 
 $T = New-Palette $script:ThemeDefs[$script:Settings.theme]
-if (-not $T) { $T = New-Palette $script:ThemeDefs['deep'] }
-$script:ActiveTheme = if ($script:ThemeDefs[$script:Settings.theme]) { $script:Settings.theme } else { 'deep' }
+if (-not $T) { $T = New-Palette $script:ThemeDefs['deep_design'] }
+$script:ActiveTheme = if ($script:ThemeDefs[$script:Settings.theme]) { $script:Settings.theme } else { 'deep_design' }
 $script:DarkTitleValue = if ($script:ThemeDefs[$script:ActiveTheme].DarkTitle) { [int]$script:ThemeDefs[$script:ActiveTheme].DarkTitle } else { 1 }
 
 $fontBase  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9)
@@ -2894,7 +2967,8 @@ function Show-SettingsDialog {
     $cboTheme.ForeColor = $T.Text
     $cboTheme.Location = New-Object System.Drawing.Point(24, 72)
     $cboTheme.Size = New-Object System.Drawing.Size(240, 26)
-    $themeIds = @('deep', 'obsidian', 'aurora', 'daylight')
+    # 顺序：标准 4 在前、护眼 4 在后（与新版 Tauri 一致）
+    $themeIds = @('deep_design', 'obsidian_design', 'aurora_design', 'daylight_design', 'deep', 'obsidian', 'aurora', 'daylight')
     foreach ($tid in $themeIds) { [void]$cboTheme.Items.Add($script:ThemeDefs[$tid].name) }
     $curIdx = [Array]::IndexOf($themeIds, $script:ActiveTheme)
     if ($curIdx -ge 0) { $cboTheme.SelectedIndex = $curIdx }
