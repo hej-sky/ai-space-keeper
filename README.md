@@ -46,7 +46,7 @@ AI 空间管家做三件事：
 | 运行 | 双击 `AI-SpaceKeeper.exe` | 已构建 exe：`desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | 依赖 | Windows 自带 PowerShell 5.1 / .NET Framework 4.x | WebView2（Win10/11 自带）；开发需 Rust + MSVC |
 | 界面 | WinForms 自绘深色界面 | HTML/CSS/TS + Tauri |
-| 分发 | [`dist/AI-SpaceKeeper-Green.zip`](dist/AI-SpaceKeeper-Green.zip) | 构建产物在 `target/release/`，暂未提交二进制 |
+| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | [dist/desktop/AI-SpaceKeeper-2.0.0-preview.zip](dist/desktop/AI-SpaceKeeper-2.0.0-preview.zip) |
 | 功能 | 全量（含占用检测、检测更新、转移还原） | 扫描/清理/设置/自定义目录/空间搬家已可用 |
 
 两版共享同一份工具库 [`app/Data/tools.json`](app/Data/tools.json)。
