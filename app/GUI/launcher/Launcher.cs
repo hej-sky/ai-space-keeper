@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 // AI SpaceKeeper 启动器：原生 WinExe（无控制台窗口），先显示启动画面，再以隐藏方式拉起 PowerShell GUI
@@ -19,16 +20,52 @@ static class Native
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    // Job Object：启动器死了 OS 自动杀掉所有子进程（含硬杀 taskkill）
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetInformationJobObject(IntPtr hJob, JobObjectInfoType JobObjectInformationClass, IntPtr lpJobObjectInformation, uint cbJobObjectInformationLength);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr hObject);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
+
+    public enum JobObjectInfoType { BasicLimitInformation = 2, ExtendedLimitInformation = 9 }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct IO_COUNTERS
+    {
+        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
+        public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+    {
+        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public IntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public long Affinity;
+        public uint PriorityClass, SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    {
+        public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+        public IO_COUNTERS IoInfo;
+        public IntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+    }
 }
 
 class SplashForm : Form
 {
     string status = "正在启动，请稍候…";
     int phase = 0;
-    Timer anim;
+    System.Windows.Forms.Timer anim;
 
     public SplashForm()
     {
@@ -48,7 +85,7 @@ class SplashForm : Form
         }
         catch { }
 
-        anim = new Timer();
+        anim = new System.Windows.Forms.Timer();
         anim.Interval = 55;
         anim.Tick += delegate { phase = (phase + 1) % 24; Invalidate(); };
         anim.Start();
@@ -160,80 +197,162 @@ class SplashForm : Form
 static class Program
 {
     static IntPtr foundMain = IntPtr.Zero;
+    const string MutexName = "AI_SpaceKeeper_SingleInstance_v1";
 
     [STAThread]
     static void Main()
     {
         Application.EnableVisualStyles();
 
-        string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-        string script = Path.Combine(Path.Combine(dir, "GUI"), "AI-SpaceKeeper-GUI.ps1");
-        if (!File.Exists(script))
+        // --- 单实例检测 ---
+        bool createdNew;
+        var mutex = new Mutex(true, MutexName, out createdNew);
+        if (!createdNew)
         {
-            MessageBox.Show("找不到 GUI\\AI-SpaceKeeper-GUI.ps1\n请确认 AI-SpaceKeeper.exe 与 GUI 目录在同一文件夹。\n\n" + script,
-                "AI SpaceKeeper", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-
-        var splash = new SplashForm();
-        splash.Show();
-        Application.DoEvents();
-
-        string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                                 @"System32\WindowsPowerShell\v1.0\powershell.exe");
-        if (!File.Exists(ps)) ps = "powershell.exe";
-
-        var psi = new ProcessStartInfo(ps, "-NoProfile -STA -ExecutionPolicy Bypass -File \"" + script + "\"");
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;      // 关键：子进程完全没有控制台窗口
-        psi.WorkingDirectory = dir;
-
-        Process proc;
-        try { proc = Process.Start(psi); }
-        catch (Exception ex)
-        {
-            splash.SetStatus("启动失败：" + ex.Message);
-            MessageBox.Show("无法启动 PowerShell：\n" + ex.Message, "AI SpaceKeeper", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-
-        var sw = Stopwatch.StartNew();
-        var poll = new Timer();
-        poll.Interval = 250;
-        poll.Tick += delegate
-        {
-            if (sw.Elapsed.TotalSeconds > 45)
+            // 已有实例在运行，找到它的主窗口并激活到前台
+            var hwnd = FindExistingMainWindow();
+            if (hwnd != IntPtr.Zero)
             {
-                poll.Stop();
-                splash.Close();
+                Native.ShowWindow(hwnd, 9);          // SW_RESTORE
+                Native.SetForegroundWindow(hwnd);
+            }
+            mutex.Dispose();
+            return;
+        }
+
+        IntPtr jobHandle = IntPtr.Zero;
+        try
+        {
+            string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            string script = Path.Combine(Path.Combine(dir, "GUI"), "AI-SpaceKeeper-GUI.ps1");
+            if (!File.Exists(script))
+            {
+                MessageBox.Show("找不到 GUI\\AI-SpaceKeeper-GUI.ps1\n请确认 AI-SpaceKeeper.exe 与 GUI 目录在同一文件夹。\n\n" + script,
+                    "AI SpaceKeeper", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            if (proc == null) return;
-            try
+
+            var splash = new SplashForm();
+            splash.Show();
+            Application.DoEvents();
+
+            string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                                     @"System32\WindowsPowerShell\v1.0\powershell.exe");
+            if (!File.Exists(ps)) ps = "powershell.exe";
+
+            var psi = new ProcessStartInfo(ps, "-NoProfile -STA -ExecutionPolicy Bypass -File \"" + script + "\"");
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.WorkingDirectory = dir;
+
+            Process proc;
+            try { proc = Process.Start(psi); }
+            catch (Exception ex)
             {
-                if (proc.HasExited)
+                splash.SetStatus("启动失败：" + ex.Message);
+                MessageBox.Show("无法启动 PowerShell：\n" + ex.Message, "AI SpaceKeeper", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            // 把 GUI 子进程加入 Job Object，标记 KillOnJobClose
+            // → 启动器不管怎么死（正常关 / taskkill / 崩溃 / 关机），OS 都自动杀掉 GUI 子进程
+            if (jobHandle == IntPtr.Zero) jobHandle = Native.CreateJobObject(IntPtr.Zero, "AI_SpaceKeeper_Job_v1");
+            if (jobHandle != IntPtr.Zero)
+            {
+                var info = new Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+                info.BasicLimitInformation.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                int size = Marshal.SizeOf(info);
+                IntPtr ptr = Marshal.AllocHGlobal(size);
+                try
+                {
+                    Marshal.StructureToPtr(info, ptr, false);
+                    Native.SetInformationJobObject(jobHandle, Native.JobObjectInfoType.ExtendedLimitInformation, ptr, (uint)size);
+                }
+                finally { Marshal.FreeHGlobal(ptr); }
+                // 加入子进程（若子进程已属于其他 Job 会失败，忽略即可）
+                try { Native.AssignProcessToJobObject(jobHandle, proc.Handle); } catch { }
+            }
+
+            var sw = Stopwatch.StartNew();
+            var poll = new System.Windows.Forms.Timer();
+            poll.Interval = 250;
+            poll.Tick += delegate
+            {
+                if (sw.Elapsed.TotalSeconds > 45)
                 {
                     poll.Stop();
-                    splash.SetStatus("启动失败，请查看 GUI\\gui-debug.log");
-                    var t = new Timer(); t.Interval = 1800;
-                    t.Tick += delegate { t.Stop(); splash.Close(); };
-                    t.Start();
+                    splash.Close();
                     return;
                 }
-            }
-            catch { }
+                if (proc == null) return;
+                try
+                {
+                    if (proc.HasExited)
+                    {
+                        poll.Stop();
+                        splash.SetStatus("启动失败，请查看 GUI\\gui-debug.log");
+                        var t = new System.Windows.Forms.Timer(); t.Interval = 1800;
+                        t.Tick += delegate { t.Stop(); splash.Close(); };
+                        t.Start();
+                        return;
+                    }
+                }
+                catch { }
 
-            if (foundMain == IntPtr.Zero && proc != null)
-                foundMain = FindWindowPrefix("AI SpaceKeeper", (uint)proc.Id);
-            if (foundMain != IntPtr.Zero)
+                if (foundMain == IntPtr.Zero && proc != null)
+                    foundMain = FindWindowPrefix("AI SpaceKeeper", (uint)proc.Id);
+                if (foundMain != IntPtr.Zero)
+                {
+                    poll.Stop();
+                    splash.Close();
+                }
+            };
+            poll.Start();
+
+            // Splash 关闭后，启动器阻塞等待子进程退出 → 杀启动器 = 杀 GUI
+            splash.FormClosed += delegate
             {
-                poll.Stop();
-                splash.Close();
-            }
-        };
-        poll.Start();
+                try { poll.Stop(); } catch { }
+                try { poll.Dispose(); } catch { }
+            };
+            Application.Run(splash);
 
-        Application.Run(splash);
+            // 此时 splash 已关，阻塞等子进程
+            if (proc != null)
+            {
+                try { proc.WaitForExit(); }
+                catch { }
+            }
+        }
+        finally
+        {
+            try { mutex.ReleaseMutex(); } catch { }
+            mutex.Dispose();
+            if (jobHandle != IntPtr.Zero)
+            {
+                try { Native.CloseHandle(jobHandle); } catch { }
+            }
+        }
+    }
+
+    /// <summary>枚举所有窗口，找标题以 "AI SpaceKeeper" 开头的可见主窗口（任何进程）</summary>
+    static IntPtr FindExistingMainWindow()
+    {
+        IntPtr result = IntPtr.Zero;
+        Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            if (!Native.IsWindowVisible(h)) return true;
+            var sb = new StringBuilder(512);
+            Native.GetWindowText(h, sb, sb.Capacity);
+            string t = sb.ToString();
+            if (t.StartsWith("AI SpaceKeeper", StringComparison.Ordinal))
+            {
+                result = h;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return result;
     }
 
     static IntPtr FindWindowPrefix(string prefix, uint pid)
@@ -244,7 +363,7 @@ static class Program
             if (!Native.IsWindowVisible(h)) return true;
             uint wpid;
             Native.GetWindowThreadProcessId(h, out wpid);
-            if (wpid != pid) return true;       // 只认自己拉起的子进程窗口
+            if (wpid != pid) return true;
             var sb = new StringBuilder(512);
             Native.GetWindowText(h, sb, sb.Capacity);
             string t = sb.ToString();
