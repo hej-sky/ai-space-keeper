@@ -1,0 +1,138 @@
+/* ============================================================
+   AI SpaceKeeper · AI 空间管家
+   皮肤主题规范 —— 四款主题 CSS 变量定义
+   开发者可将本变量表转换为 C# System.Drawing.Color / Color.FromArgb
+   用于 WinForms 控件配色；变量名即语义化命名，便于映射。
+   ============================================================ */
+
+/* ----------------------------------------------------------
+   主题 1：深邃蓝黑（默认）
+   基调：极夜蓝黑 + 科技青蓝，冷静、专业、可信
+   ---------------------------------------------------------- */
+[data-theme="deep-blue-black"] {
+  --bg-primary:      #0A0E1A;   /* 主背景：极夜蓝黑 */
+  --bg-secondary:    #0F1420;   /* 次背景：面板 */
+  --bg-tertiary:     #161C2C;   /* 卡片 / 输入框 */
+  --bg-elevated:     #1B2236;   /* 悬浮 / 弹窗 */
+  --border-subtle:   #1E2638;   /* 细分割线 */
+  --border-strong:   #2A3550;   /* 强调边框 */
+  --text-primary:    #E8EDF5;   /* 主文字 */
+  --text-secondary:  #94A3B8;   /* 次要文字 */
+  --text-muted:      #64748B;   /* 弱化文字 */
+  --accent-primary:  #3B82F6;   /* 主强调：科技蓝 */
+  --accent-secondary:#00D4FF;   /* 次强调：电光青 */
+  --accent-soft:     rgba(59,130,246,0.15);
+  --accent-glow:     rgba(59,130,246,0.45);
+  --success:         #10B981;
+  --warning:         #F59E0B;
+  --danger:          #EF4444;
+  --risk-safe:       #10B981;   /* 可安全清理 */
+  --risk-confirm:    #F59E0B;   /* 建议确认 */
+  --risk-notice:     #F97316;   /* 需要留意 */
+  --risk-danger:     #EF4444;   /* 请勿删除 */
+  --shadow:          0 8px 24px rgba(0,0,0,0.50);
+  --font-family:     "Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:       "Cascadia Code","Consolas",monospace;
+  --radius-sm:       4px;
+  --radius-md:       8px;
+  --radius-lg:       12px;
+}
+
+/* ----------------------------------------------------------
+   主题 2：曜石琥珀
+   基调：曜石黑 + 琥珀金，温润、沉稳、高端
+   ---------------------------------------------------------- */
+[data-theme="obsidian-amber"] {
+  --bg-primary:      #14100A;
+  --bg-secondary:    #1A1408;
+  --bg-tertiary:     #221A0E;
+  --bg-elevated:     #2B2214;
+  --border-subtle:   #2A2014;
+  --border-strong:   #3D2E1A;
+  --text-primary:    #F5E6D3;
+  --text-secondary:  #B8A888;
+  --text-muted:      #7A6E58;
+  --accent-primary:  #F59E0B;
+  --accent-secondary:#FF8C42;
+  --accent-soft:     rgba(245,158,11,0.15);
+  --accent-glow:     rgba(245,158,11,0.45);
+  --success:         #84CC16;
+  --warning:         #F59E0B;
+  --danger:          #DC2626;
+  --risk-safe:       #84CC16;
+  --risk-confirm:    #F59E0B;
+  --risk-notice:     #FF8C42;
+  --risk-danger:     #DC2626;
+  --shadow:          0 8px 24px rgba(0,0,0,0.60);
+  --font-family:     "Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:       "Cascadia Code","Consolas",monospace;
+  --radius-sm:       4px;
+  --radius-md:       8px;
+  --radius-lg:       12px;
+}
+
+/* ----------------------------------------------------------
+   主题 3：极光青
+   基调：极光墨绿 + 荧光青绿，清新、护眼、活力
+   ---------------------------------------------------------- */
+[data-theme="aurora-cyan"] {
+  --bg-primary:      #050F0D;
+  --bg-secondary:    #0A1A16;
+  --bg-tertiary:     #0E221C;
+  --bg-elevated:     #122A22;
+  --border-subtle:   #132A22;
+  --border-strong:   #1E4035;
+  --text-primary:    #D4F5E8;
+  --text-secondary:  #7FBFA8;
+  --text-muted:      #4A7A68;
+  --accent-primary:  #10B981;
+  --accent-secondary:#14E8A0;
+  --accent-soft:     rgba(16,185,129,0.15);
+  --accent-glow:     rgba(16,185,129,0.45);
+  --success:         #10B981;
+  --warning:         #FBBF24;
+  --danger:          #F87171;
+  --risk-safe:       #10B981;
+  --risk-confirm:    #FBBF24;
+  --risk-notice:     #14E8A0;
+  --risk-danger:     #F87171;
+  --shadow:          0 8px 24px rgba(0,0,0,0.55);
+  --font-family:     "Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:       "Cascadia Code","Consolas",monospace;
+  --radius-sm:       4px;
+  --radius-md:       8px;
+  --radius-lg:       12px;
+}
+
+/* ----------------------------------------------------------
+   主题 4：日光白浅色
+   基调：暖白 + 天蓝，明亮、清爽、日间友好
+   ---------------------------------------------------------- */
+[data-theme="daylight-white"] {
+  --bg-primary:      #F0F2F5;
+  --bg-secondary:    #FFFFFF;
+  --bg-tertiary:     #E8EBF0;
+  --bg-elevated:     #FFFFFF;
+  --border-subtle:   #D8DDE6;
+  --border-strong:   #B8C0CC;
+  --text-primary:    #1A2332;
+  --text-secondary:  #475569;
+  --text-muted:      #94A3B8;
+  --accent-primary:  #2563EB;
+  --accent-secondary:#06B6D4;
+  --accent-soft:     rgba(37,99,235,0.12);
+  --accent-glow:     rgba(37,99,235,0.25);
+  --success:         #059669;
+  --warning:         #D97706;
+  --danger:          #DC2626;
+  --risk-safe:       #059669;
+  --risk-confirm:    #D97706;
+  --risk-notice:     #0891B2;
+  --risk-danger:     #DC2626;
+  --shadow:          0 8px 24px rgba(15,23,42,0.12);
+  --font-family:     "Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:       "Cascadia Code","Consolas",monospace;
+  --radius-sm:       4px;
+  --radius-md:       8px;
+  --radius-lg:       12px;
+}

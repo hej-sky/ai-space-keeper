@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="deep-blue-black">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI SpaceKeeper · 设计系统</title>
+<style>
+/* ==========================================================
+   AI SpaceKeeper 设计系统 —— 主题变量（内嵌，双击即开）
+   ========================================================== */
+:root{
+  --font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Code","Consolas",monospace;
+  --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
+}
+/* 1 深邃蓝黑 */
+[data-theme="deep-blue-black"]{
+  --bg-primary:#0A0E1A;--bg-secondary:#0F1420;--bg-tertiary:#161C2C;--bg-elevated:#1B2236;
+  --border-subtle:#1E2638;--border-strong:#2A3550;
+  --text-primary:#E8EDF5;--text-secondary:#94A3B8;--text-muted:#64748B;
+  --accent-primary:#3B82F6;--accent-secondary:#00D4FF;
+  --accent-soft:rgba(59,130,246,.15);--accent-glow:rgba(59,130,246,.45);
+  --success:#10B981;--warning:#F59E0B;--danger:#EF4444;
+  --risk-safe:#10B981;--risk-confirm:#F59E0B;--risk-notice:#F97316;--risk-danger:#EF4444;
+  --shadow:0 8px 24px rgba(0,0,0,.5);
+}
+/* 2 曜石琥珀 */
+[data-theme="obsidian-amber"]{
+  --bg-primary:#14100A;--bg-secondary:#1A1408;--bg-tertiary:#221A0E;--bg-elevated:#2B2214;
+  --border-subtle:#2A2014;--border-strong:#3D2E1A;
+  --text-primary:#F5E6D3;--text-secondary:#B8A888;--text-muted:#7A6E58;
+  --accent-primary:#F59E0B;--accent-secondary:#FF8C42;
+  --accent-soft:rgba(245,158,11,.15);--accent-glow:rgba(245,158,11,.45);
+  --success:#84CC16;--warning:#F59E0B;--danger:#DC2626;
+  --risk-safe:#84CC16;--risk-confirm:#F59E0B;--risk-notice:#FF8C42;--risk-danger:#DC2626;
+  --shadow:0 8px 24px rgba(0,0,0,.6);
+}
+/* 3 极光青 */
+[data-theme="aurora-cyan"]{
+  --bg-primary:#050F0D;--bg-secondary:#0A1A16;--bg-tertiary:#0E221C;--bg-elevated:#122A22;
+  --border-subtle:#132A22;--border-strong:#1E4035;
+  --text-primary:#D4F5E8;--text-secondary:#7FBFA8;--text-muted:#4A7A68;
+  --accent-primary:#10B981;--accent-secondary:#14E8A0;
+  --accent-soft:rgba(16,185,129,.15);--accent-glow:rgba(16,185,129,.45);
+  --success:#10B981;--warning:#FBBF24;--danger:#F87171;
+  --risk-safe:#10B981;--risk-confirm:#FBBF24;--risk-notice:#14E8A0;--risk-danger:#F87171;
+  --shadow:0 8px 24px rgba(0,0,0,.55);
+}
+/* 4 日光白浅色 */
+[data-theme="daylight-white"]{
+  --bg-primary:#F0F2F5;--bg-secondary:#FFFFFF;--bg-tertiary:#E8EBF0;--bg-elevated:#FFFFFF;
+  --border-subtle:#D8DDE6;--border-strong:#B8C0CC;
+  --text-primary:#1A2332;--text-secondary:#475569;--text-muted:#94A3B8;
+  --accent-primary:#2563EB;--accent-secondary:#06B6D4;
+  --accent-soft:rgba(37,99,235,.12);--accent-glow:rgba(37,99,235,.25);
+  --success:#059669;--warning:#D97706;--danger:#DC2626;
+  --risk-safe:#059669;--risk-confirm:#D97706;--risk-notice:#0891B2;--risk-danger:#DC2626;
+  --shadow:0 8px 24px rgba(15,23,42,.12);
+}
+
+/* ==========================================================
+   基础
+   ========================================================== */
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-family);background:var(--bg-primary);color:var(--text-primary);
+  line-height:1.6;transition:background .4s ease,color .4s ease;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent-secondary);text-decoration:none}
+::selection{background:var(--accent-soft)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+
+/* ==========================================================
+   顶栏
+   ========================================================== */
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg-primary) 82%,transparent);
+  border-bottom:1px solid var(--border-subtle);
+}
+.topbar .wrap{display:flex;align-items:center;justify-content:space-between;height:62px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.3px}
+.brand .mark{width:34px;height:34px;border-radius:9px;overflow:hidden;flex:none;
+  box-shadow:0 0 0 1px var(--border-strong),0 2px 10px var(--accent-glow)}
+.brand .mark svg{display:block;width:100%;height:100%}
+.brand small{color:var(--text-muted);font-weight:400;font-size:12px;letter-spacing:1px}
+.topnav{display:flex;gap:6px}
+.topnav a{
+  color:var(--text-secondary);font-size:13.5px;padding:8px 12px;border-radius:var(--radius-md);
+  transition:all .2s;
+}
+.topnav a:hover{color:var(--text-primary);background:var(--bg-tertiary)}
+
+/* ==========================================================
+   Hero
+   ========================================================== */
+.hero{padding:72px 0 56px;position:relative;overflow:hidden}
+.hero::before{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(600px 280px at 78% -10%,var(--accent-glow),transparent 70%);
+  pointer-events:none;opacity:.7;
+}
+.hero .wrap{display:grid;grid-template-columns:1fr auto;gap:48px;align-items:center;position:relative}
+.hero h1{font-size:clamp(30px,4.4vw,52px);line-height:1.15;letter-spacing:-1px;font-weight:800}
+.hero h1 .grad{
+  background:linear-gradient(92deg,var(--accent-primary),var(--accent-secondary));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero p.lead{margin-top:18px;color:var(--text-secondary);font-size:17px;max-width:560px}
+.hero .tags{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px}
+.tag{
+  font-size:12.5px;color:var(--text-secondary);padding:5px 11px;border-radius:999px;
+  border:1px solid var(--border-strong);background:var(--bg-tertiary);
+}
+.hero .icon-hero{
+  width:208px;height:208px;border-radius:26px;overflow:hidden;flex:none;
+  box-shadow:0 0 0 1px var(--border-strong),var(--shadow),0 0 40px var(--accent-glow);
+  position:relative;
+}
+.hero .icon-hero svg{width:100%;height:100%;display:block}
+
+/* ==========================================================
+   通用 section
+   ========================================================== */
+section{padding:64px 0}
+.sec-head{display:flex;align-items:baseline;gap:16px;margin-bottom:34px}
+.sec-head .idx{
+  font-family:var(--font-mono);font-size:13px;color:var(--accent-secondary);
+  border:1px solid var(--border-strong);padding:3px 8px;border-radius:var(--radius-sm);
+}
+.sec-head h2{font-size:26px;font-weight:800;letter-spacing:-.4px}
+.sec-head .desc{color:var(--text-muted);font-size:13.5px;margin-left:auto}
+
+/* ==========================================================
+   图标展示
+   ========================================================== */
+.icon-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:26px}
+.panel{
+  background:var(--bg-secondary);border:1px solid var(--border-subtle);
+  border-radius:var(--radius-lg);padding:26px;
+}
+.panel-title{font-size:13px;color:var(--text-muted);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:18px}
+.icon-stage{
+  display:grid;place-items:center;padding:38px;border-radius:var(--radius-md);
+  background:
+    linear-gradient(45deg,var(--bg-tertiary) 25%,transparent 25%) -10px 0,
+    linear-gradient(-45deg,var(--bg-tertiary) 25%,transparent 25%) -10px 0,
+    linear-gradient(45deg,transparent 75%,var(--bg-tertiary) 75%),
+    linear-gradient(-45deg,transparent 75%,var(--bg-tertiary) 75%);
+  background-size:20px 20px;background-color:var(--bg-secondary);
+  border:1px solid var(--border-subtle);margin-bottom:22px;
+}
+.icon-stage svg{width:180px;height:180px;filter:drop-shadow(0 8px 24px var(--accent-glow))}
+.icon-sizes{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+.icon-sizes .sz{display:flex;flex-direction:column;align-items:center;gap:8px}
+.icon-sizes .sz span{font-family:var(--font-mono);font-size:11px;color:var(--text-muted)}
+.icon-sizes .sz svg{display:block;border-radius:6px;overflow:hidden;
+  box-shadow:0 0 0 1px var(--border-strong)}
+.icon-bg-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.icon-bg-row .chip{width:52px;height:52px;border-radius:12px;overflow:hidden;cursor:pointer;
+  transition:transform .2s;box-shadow:0 0 0 1px var(--border-strong)}
+.icon-bg-row .chip:hover{transform:translateY(-3px)}
+.icon-bg-row .chip svg{width:100%;height:100%;display:block}
+.icon-note{margin-top:22px;font-size:13.5px;color:var(--text-secondary);line-height:1.7}
+.icon-note b{color:var(--text-primary)}
+.icon-note .k{color:var(--accent-secondary);font-family:var(--font-mono);font-size:12.5px}
+
+/* ==========================================================
+   主题色卡
+   ========================================================== */
+.theme-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.tcard{
+  border-radius:var(--radius-lg);overflow:hidden;cursor:pointer;border:1px solid var(--border-subtle);
+  background:var(--bg-secondary);transition:transform .25s,box-shadow .25s,border-color .25s;position:relative;
+}
+.tcard:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.tcard.active{border-color:var(--accent-primary);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow)}
+.tcard .preview{height:120px;position:relative;overflow:hidden}
+.tcard .preview .pv-ico{position:absolute;left:16px;top:16px;width:44px;height:44px;border-radius:11px;overflow:hidden;
+  box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.tcard .preview .pv-ico svg{width:100%;height:100%;display:block}
+.tcard .preview .pv-bar{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;padding:0 12px;gap:6px}
+.tcard .preview .pv-bar i{width:14px;height:14px;border-radius:4px;display:block}
+.tcard .body{padding:16px}
+.tcard .body h3{font-size:15.5px;font-weight:700}
+.tcard .body .en{font-family:var(--font-mono);font-size:11px;color:var(--text-muted);margin-top:2px}
+.tcard .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:14px}
+.tcard .swatches i{aspect-ratio:1;border-radius:5px;display:block}
+.tcard .active-dot{position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:50%;
+  background:var(--accent-primary);color:#fff;display:grid;place-items:center;font-size:13px;
+  opacity:0;transform:scale(.6);transition:all .25s}
+.tcard.active .active-dot{opacity:1;transform:scale(1)}
+
+/* ==========================================================
+   WinForms 界面预览
+   ========================================================== */
+.winframe{
+  background:var(--bg-secondary);border:1px solid var(--border-strong);border-radius:var(--radius-md);
+  overflow:hidden;box-shadow:var(--shadow);transition:all .4s ease;
+}
+.win-titlebar{
+  display:flex;align-items:center;gap:14px;padding:9px 14px;
+  background:var(--bg-tertiary);border-bottom:1px solid var(--border-strong);
+}
+.win-titlebar .ti{width:14px;height:14px;border-radius:3px;background:var(--accent-primary);flex:none}
+.win-titlebar .tt{font-size:13px;font-weight:600}
+.win-titlebar .win-btns{margin-left:auto;display:flex;gap:8px}
+.win-titlebar .win-btns i{width:11px;height:11px;border-radius:2px;display:block}
+.win-menubar{
+  display:flex;gap:4px;padding:6px 10px;background:var(--bg-secondary);
+  border-bottom:1px solid var(--border-subtle);flex-wrap:wrap;
+}
+.win-menubar button{
+  font-family:var(--font-family);font-size:12.5px;color:var(--text-secondary);
+  background:transparent;border:1px solid transparent;border-radius:var(--radius-sm);
+  padding:5px 12px;cursor:pointer;transition:all .18s;display:flex;align-items:center;gap:6px;
+}
+.win-menubar button:hover{color:var(--text-primary);background:var(--bg-tertiary);border-color:var(--border-subtle)}
+.win-menubar button.primary{color:var(--accent-primary);border-color:var(--border-strong);background:var(--accent-soft)}
+.win-menubar .toggle{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:12px}
+.win-menubar .switch{width:32px;height:17px;border-radius:999px;background:var(--bg-tertiary);
+  border:1px solid var(--border-strong);position:relative;cursor:pointer;transition:all .2s}
+.win-menubar .switch::after{content:"";position:absolute;top:1px;left:1px;width:13px;height:13px;border-radius:50%;
+  background:var(--text-muted);transition:all .2s}
+.win-menubar .switch.on{background:var(--accent-soft);border-color:var(--accent-primary)}
+.win-menubar .switch.on::after{left:16px;background:var(--accent-primary)}
+
+.win-body{display:grid;grid-template-columns:260px 1fr;min-height:380px}
+.win-side{background:var(--bg-secondary);border-right:1px solid var(--border-subtle);padding:10px;overflow:auto}
+.win-side .side-h{font-size:11px;color:var(--text-muted);letter-spacing:1px;padding:6px 8px 10px}
+.tool-row{
+  display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:var(--radius-sm);
+  cursor:pointer;transition:background .15s;
+}
+.tool-row:hover{background:var(--bg-tertiary)}
+.tool-row .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--text-muted)}
+.tool-row.installed .dot{background:var(--success)}
+.tool-row .nm{font-size:12.5px;color:var(--text-primary);flex:1}
+.tool-row .st{font-size:10.5px;color:var(--text-muted)}
+.tool-row .scan-btn{
+  font-size:11px;color:var(--accent-secondary);border:1px solid var(--border-strong);
+  border-radius:var(--radius-sm);padding:2px 8px;background:transparent;cursor:pointer;opacity:0;transition:opacity .15s;
+}
+.tool-row:hover .scan-btn{opacity:1}
+.tool-row .scan-btn:hover{background:var(--accent-soft)}
+
+.win-main{display:flex;flex-direction:column;min-width:0}
+.win-table{border-bottom:1px solid var(--border-subtle)}
+.win-table .th,.win-table .tr{display:grid;grid-template-columns:1.7fr 90px 120px 120px 42px;gap:10px;align-items:center}
+.win-table .th{padding:9px 14px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;
+  background:var(--bg-tertiary);border-bottom:1px solid var(--border-subtle)}
+.win-table .tr{padding:10px 14px;border-bottom:1px solid var(--border-subtle);font-size:12.5px;transition:background .15s}
+.win-table .tr:hover{background:var(--bg-tertiary)}
+.win-table .tr:last-child{border-bottom:none}
+.win-table .path{font-family:var(--font-mono);font-size:11.5px;color:var(--text-primary);word-break:break-all}
+.win-table .path .seg{color:var(--text-muted)}
+.win-table .size{font-family:var(--font-mono);color:var(--text-secondary);text-align:right}
+.win-table .time{color:var(--text-muted);font-size:11.5px}
+.risk{font-size:11px;padding:3px 9px;border-radius:999px;display:inline-block;font-weight:600;letter-spacing:.3px}
+.risk.safe{color:var(--risk-safe);background:color-mix(in srgb,var(--risk-safe) 16%,transparent)}
+.risk.confirm{color:var(--risk-confirm);background:color-mix(in srgb,var(--risk-confirm) 16%,transparent)}
+.risk.notice{color:var(--risk-notice);background:color-mix(in srgb,var(--risk-notice) 16%,transparent)}
+.risk.danger{color:var(--risk-danger);background:color-mix(in srgb,var(--risk-danger) 16%,transparent)}
+.win-table .chk{display:grid;place-items:center}
+.win-table .chk input{accent-color:var(--accent-primary);width:15px;height:15px;cursor:pointer}
+.win-table .tr.locked{opacity:.65}
+.win-table .tr.locked .chk input{cursor:not-allowed}
+
+.win-detail{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--border-strong);background:var(--bg-tertiary)}
+.win-detail .col{padding:16px 18px}
+.win-detail .col+.col{border-left:1px solid var(--border-subtle)}
+.win-detail h4{font-size:12px;color:var(--text-muted);letter-spacing:1px;margin-bottom:12px}
+.win-detail .dpath{font-family:var(--font-mono);font-size:12px;color:var(--accent-secondary);margin-bottom:10px;word-break:break-all}
+.win-detail p{font-size:12.5px;color:var(--text-secondary);line-height:1.7}
+.win-detail .bar{margin-top:12px;display:flex;flex-direction:column;gap:7px}
+.win-detail .bar .row{display:flex;align-items:center;gap:10px;font-size:11.5px}
+.win-detail .bar .row span{width:88px;color:var(--text-muted);flex:none}
+.win-detail .bar .track{flex:1;height:8px;border-radius:4px;background:var(--bg-primary);overflow:hidden}
+.win-detail .bar .fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary))}
+.win-detail .bar .row em{font-style:normal;font-family:var(--font-mono);color:var(--text-secondary);width:64px;text-align:right}
+.win-detail .advice{margin-top:12px;padding:11px 13px;border-radius:var(--radius-sm);
+  background:var(--accent-soft);border-left:3px solid var(--accent-primary);font-size:12px;color:var(--text-secondary)}
+.win-detail .advice b{color:var(--text-primary)}
+
+.win-statusbar{
+  display:flex;align-items:center;gap:18px;padding:8px 14px;font-size:11.5px;color:var(--text-muted);
+  background:var(--bg-tertiary);border-top:1px solid var(--border-subtle);
+}
+.win-statusbar .s-item{display:flex;align-items:center;gap:6px}
+.win-statusbar .s-item b{color:var(--text-primary);font-family:var(--font-mono)}
+.win-statusbar .right{margin-left:auto;color:var(--accent-secondary);font-family:var(--font-mono)}
+
+/* ==========================================================
+   规范
+   ========================================================== */
+.spec-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.spec-card{background:var(--bg-secondary);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:22px}
+.spec-card .lab{font-size:11px;color:var(--text-muted);letter-spacing:1.5px;text-transform:uppercase}
+.spec-card .val{font-size:22px;font-weight:800;margin-top:8px;font-family:var(--font-mono)}
+.spec-card .sub{font-size:12px;color:var(--text-secondary);margin-top:6px}
+.type-row{display:flex;align-items:baseline;gap:18px;margin-top:14px;flex-wrap:wrap}
+.type-row .t{font-weight:800}
+.type-row .t.h1{font-size:34px}.type-row .t.h2{font-size:24px}.type-row .t.h3{font-size:17px}
+.type-row .t.p{font-size:13px;font-weight:400;color:var(--text-secondary)}
+.risk-legend{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+.risk-legend .lg{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--text-secondary)}
+.risk-legend .lg .risk{min-width:88px;text-align:center}
+
+/* ==========================================================
+   Footer
+   ========================================================== */
+footer{border-top:1px solid var(--border-subtle);padding:34px 0;color:var(--text-muted);font-size:12.5px}
+footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+footer .fm{font-family:var(--font-mono)}
+
+/* ==========================================================
+   响应式
+   ========================================================== */
+@media(max-width:980px){
+  .hero .wrap{grid-template-columns:1fr;text-align:center}
+  .hero .icon-hero{margin:0 auto}
+  .icon-grid{grid-template-columns:1fr}
+  .theme-cards{grid-template-columns:repeat(2,1fr)}
+  .spec-grid{grid-template-columns:repeat(2,1fr)}
+  .win-body{grid-template-columns:1fr}
+  .win-side{border-right:none;border-bottom:1px solid var(--border-subtle)}
+  .win-detail{grid-template-columns:1fr}
+  .win-detail .col+.col{border-left:none;border-top:1px solid var(--border-subtle)}
+  .win-table .th,.win-table .tr{grid-template-columns:1.4fr 80px 100px 100px 36px;font-size:11px}
+}
+@media(max-width:560px){
+  .topnav{display:none}
+  .theme-cards,.spec-grid{grid-template-columns:1fr}
+  .hero{padding:48px 0 36px}
+}
+</style>
+</head>
+<body>
+
+<!-- ===================== 顶栏 ===================== -->
+<div class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="bgGrad2" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#1B2A4A"/><stop offset="1" stop-color="#0A1228"/>
+            </linearGradient>
+            <linearGradient id="ringGrad2" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#00D4FF"/><stop offset="1" stop-color="#3B82F6"/>
+            </linearGradient>
+            <radialGradient id="coreGrad2" cx=".5" cy=".5" r=".5">
+              <stop offset="0" stop-color="#3B82F6" stop-opacity=".95"/>
+              <stop offset="1" stop-color="#1E3A8A" stop-opacity=".55"/>
+            </radialGradient>
+          </defs>
+          <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgGrad2)"/>
+          <path d="M23.13 76.87A38 38 0 1 1 76.87 76.87" fill="none" stroke="url(#ringGrad2)" stroke-width="5" stroke-linecap="round"/>
+          <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40" fill="url(#coreGrad2)" stroke="#60A5FA" stroke-width="1.5"/>
+          <circle cx="50" cy="48" r="4" fill="#00D4FF"/>
+          <circle cx="50" cy="32" r="3" fill="#00D4FF"/>
+          <circle cx="63.86" cy="40" r="3" fill="#7DD3FC"/>
+          <circle cx="63.86" cy="56" r="3" fill="#7DD3FC"/>
+          <circle cx="50" cy="64" r="3" fill="#7DD3FC"/>
+          <circle cx="36.14" cy="56" r="3" fill="#7DD3FC"/>
+          <circle cx="36.14" cy="40" r="3" fill="#7DD3FC"/>
+          <line x1="50" y1="48" x2="50" y2="32" stroke="#00D4FF" stroke-width="1.5" opacity=".85"/>
+          <line x1="50" y1="48" x2="63.86" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+          <line x1="50" y1="48" x2="63.86" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+          <line x1="50" y1="48" x2="50" y2="64" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+          <line x1="50" y1="48" x2="36.14" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+          <line x1="50" y1="48" x2="36.14" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+        </svg>
+      </div>
+      <div>AI SpaceKeeper<small> · AI 空间管家</small></div>
+    </div>
+    <nav class="topnav">
+      <a href="#icon">图标</a>
+      <a href="#themes">主题</a>
+      <a href="#preview">界面预览</a>
+      <a href="#specs">规范</a>
+    </nav>
+  </div>
+</div>
+
+<!-- ===================== Hero ===================== -->
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <h1>把 <span class="grad">AI 工具</span> 的<br>磁盘空间看得清清楚楚</h1>
+      <p class="lead">AI SpaceKeeper · 面向 Windows 的 AI 工具磁盘空间管理工具。18 款 AI 编程工具的缓存、日志、历史、会话数据——看得懂、评估得了、清得安全、挪得走。</p>
+      <div class="tags">
+        <span class="tag">PowerShell 5.1</span>
+        <span class="tag">WinForms</span>
+        <span class="tag">绿色免安装</span>
+        <span class="tag">4 级风险分级</span>
+        <span class="tag">目录联接转移</span>
+        <span class="tag">4 款皮肤</span>
+      </div>
+    </div>
+    <div class="icon-hero">
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bgGradH" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#1B2A4A"/><stop offset="1" stop-color="#0A1228"/>
+          </linearGradient>
+          <linearGradient id="ringGradH" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#00D4FF"/><stop offset="1" stop-color="#3B82F6"/>
+          </linearGradient>
+          <radialGradient id="coreGradH" cx=".5" cy=".5" r=".5">
+            <stop offset="0" stop-color="#3B82F6" stop-opacity=".95"/>
+            <stop offset="1" stop-color="#1E3A8A" stop-opacity=".55"/>
+          </radialGradient>
+        </defs>
+        <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgGradH)"/>
+        <path d="M23.13 76.87A38 38 0 1 1 76.87 76.87" fill="none" stroke="url(#ringGradH)" stroke-width="5" stroke-linecap="round"/>
+        <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40" fill="url(#coreGradH)" stroke="#60A5FA" stroke-width="1.5"/>
+        <circle cx="50" cy="48" r="4" fill="#00D4FF"/>
+        <circle cx="50" cy="32" r="3" fill="#00D4FF"/>
+        <circle cx="63.86" cy="40" r="3" fill="#7DD3FC"/>
+        <circle cx="63.86" cy="56" r="3" fill="#7DD3FC"/>
+        <circle cx="50" cy="64" r="3" fill="#7DD3FC"/>
+        <circle cx="36.14" cy="56" r="3" fill="#7DD3FC"/>
+        <circle cx="36.14" cy="40" r="3" fill="#7DD3FC"/>
+        <line x1="50" y1="48" x2="50" y2="32" stroke="#00D4FF" stroke-width="1.5" opacity=".85"/>
+        <line x1="50" y1="48" x2="63.86" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+        <line x1="50" y1="48" x2="63.86" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+        <line x1="50" y1="48" x2="50" y2="64" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+        <line x1="50" y1="48" x2="36.14" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+        <line x1="50" y1="48" x2="36.14" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 图标 ===================== -->
+<section id="icon">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">01</span>
+      <h2>应用图标</h2>
+      <span class="desc">SVG 矢量源 · 可导出 16/32/48/64/128/256 与 ICO</span>
+    </div>
+    <div class="icon-grid">
+      <div class="panel">
+        <div class="panel-title">主图标 · 256px</div>
+        <div class="icon-stage">
+          <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bgG1" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#1B2A4A"/><stop offset="1" stop-color="#0A1228"/>
+              </linearGradient>
+              <linearGradient id="ringG1" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#00D4FF"/><stop offset="1" stop-color="#3B82F6"/>
+              </linearGradient>
+              <radialGradient id="coreG1" cx=".5" cy=".5" r=".5">
+                <stop offset="0" stop-color="#3B82F6" stop-opacity=".95"/>
+                <stop offset="1" stop-color="#1E3A8A" stop-opacity=".55"/>
+              </radialGradient>
+            </defs>
+            <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgG1)"/>
+            <path d="M23.13 76.87A38 38 0 1 1 76.87 76.87" fill="none" stroke="url(#ringG1)" stroke-width="5" stroke-linecap="round"/>
+            <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40" fill="url(#coreG1)" stroke="#60A5FA" stroke-width="1.5"/>
+            <circle cx="50" cy="48" r="4" fill="#00D4FF"/>
+            <circle cx="50" cy="32" r="3" fill="#00D4FF"/>
+            <circle cx="63.86" cy="40" r="3" fill="#7DD3FC"/>
+            <circle cx="63.86" cy="56" r="3" fill="#7DD3FC"/>
+            <circle cx="50" cy="64" r="3" fill="#7DD3FC"/>
+            <circle cx="36.14" cy="56" r="3" fill="#7DD3FC"/>
+            <circle cx="36.14" cy="40" r="3" fill="#7DD3FC"/>
+            <line x1="50" y1="48" x2="50" y2="32" stroke="#00D4FF" stroke-width="1.5" opacity=".85"/>
+            <line x1="50" y1="48" x2="63.86" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+            <line x1="50" y1="48" x2="63.86" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+            <line x1="50" y1="48" x2="50" y2="64" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+            <line x1="50" y1="48" x2="36.14" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+            <line x1="50" y1="48" x2="36.14" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+          </svg>
+        </div>
+        <div class="icon-sizes">
+          <div class="sz"><svg viewBox="0 0 100 100" width="16" height="16">$icon16</svg><span>16</span></div>
+          <div class="sz"><svg viewBox="0 0 100 100" width="32" height="32">$icon32</svg><span>32</span></div>
+          <div class="sz"><svg viewBox="0 0 100 100" width="48" height="48">$icon48</svg><span>48</span></div>
+          <div class="sz"><svg viewBox="0 0 100 100" width="64" height="64">$icon64</svg><span>64</span></div>
+          <div class="sz"><svg viewBox="0 0 100 100" width="128" height="128">$icon128</svg><span>128</span></div>
+        </div>
+        <div class="icon-note">
+          <b>设计语义：</b>外层 <span class="k">C 形磁盘弧线</span> 开口朝下，代表磁盘空间与守护环；中心 <span class="k">六边形神经网络核心</span> 由 1 个中心节点 + 6 个环绕节点 + 连接线构成，代表 AI 引擎。整体传达「<b>AI 守护并管理磁盘空间</b>」。
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">多背景适配</div>
+        <div class="icon-bg-row" id="bgRow"></div>
+        <div class="panel-title" style="margin-top:26px">尺寸矩阵</div>
+        <div class="icon-sizes" id="sizeMatrix"></div>
+        <div class="icon-note">
+          <b>导出建议：</b>主图标用 <span class="k">design/icon.svg</span> 作为矢量源；打包 exe 图标时导出 <span class="k">256</span> 多尺寸 ICO（含 16/32/48/256）。浅色任务栏区域建议使用深底版本，深色任务栏使用标准版本。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 主题 ===================== -->
+<section id="themes">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">02</span>
+      <h2>四款皮肤主题</h2>
+      <span class="desc">点击卡片切换全局预览 · 即时记忆</span>
+    </div>
+    <div class="theme-cards" id="themeCards"></div>
+  </div>
+</section>
+
+<!-- ===================== 界面预览 ===================== -->
+<section id="preview">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">03</span>
+      <h2>WinForms 界面预览</h2>
+      <span class="desc" id="themeIndicator">当前主题：深邃蓝黑</span>
+    </div>
+    <div class="winframe">
+      <div class="win-titlebar">
+        <span class="ti"></span>
+        <span class="tt">AI SpaceKeeper · AI 空间管家</span>
+        <div class="win-btns"><i style="background:var(--warning)"></i><i style="background:var(--success)"></i><i style="background:var(--danger)"></i></div>
+      </div>
+      <div class="win-menubar">
+        <button class="primary">▶ 扫描全部</button>
+        <button>＋ 添加目录</button>
+        <button>↗ 转移目录</button>
+        <button>⟲ 占用检测</button>
+        <div class="toggle">
+          <span>只看已安装</span>
+          <span class="switch on" id="swInstalled"></span>
+        </div>
+        <div class="toggle">
+          <span>显示未安装</span>
+          <span class="switch" id="swUninstalled"></span>
+        </div>
+      </div>
+      <div class="win-body">
+        <div class="win-side">
+          <div class="side-h">AI 工具 (18)</div>
+          <div class="tool-row installed"><span class="dot"></span><span class="nm">Cursor</span><span class="st">已安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row installed"><span class="dot"></span><span class="nm">Trae</span><span class="st">已安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row installed"><span class="dot"></span><span class="nm">WorkBuddy</span><span class="st">已安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row installed"><span class="dot"></span><span class="nm">通义灵码</span><span class="st">已安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row installed"><span class="dot"></span><span class="nm">GitHub Copilot</span><span class="st">已安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row"><span class="dot"></span><span class="nm">Codeium</span><span class="st">未安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row"><span class="dot"></span><span class="nm">Amazon CodeWhisperer</span><span class="st">未安装</span><button class="scan-btn">扫描</button></div>
+          <div class="tool-row"><span class="dot"></span><span class="nm">Tabnine</span><span class="st">未安装</span><button class="scan-btn">扫描</button></div>
+        </div>
+        <div class="win-main">
+          <div class="win-table">
+            <div class="th"><span>数据目录路径</span><span style="text-align:right">体积</span><span>最后修改</span><span>风险分级</span><span>选</span></div>
+            <div class="tr"><span class="path">%APPDATA%\Cursor\<span class="seg">Workspace</span>\Storage</span><span class="size">1.20 GB</span><span class="time">2 小时前</span><span><span class="risk safe">可安全清理</span></span><span class="chk"><input type="checkbox" checked></span></div>
+            <div class="tr"><span class="path">%APPDATA%\Cursor\<span class="seg">History</span></span><span class="size">380 MB</span><span class="time">昨天</span><span><span class="risk confirm">建议确认</span></span><span class="chk"><input type="checkbox" checked></span></div>
+            <div class="tr"><span class="path">%LOCALAPPDATA%\Cursor\<span class="seg">sessions</span></span><span class="size">2.10 GB</span><span class="time">今天</span><span><span class="risk notice">需要留意</span></span><span class="chk"><input type="checkbox"></span></div>
+            <div class="tr locked"><span class="path">%APPDATA%\Cursor\<span class="seg">globalStorage</span></span><span class="size">856 MB</span><span class="time">3 天前</span><span><span class="risk danger">请勿删除</span></span><span class="chk"><input type="checkbox" disabled></span></div>
+            <div class="tr"><span class="path">%LOCALAPPDATA%\Trae\<span class="seg">blobs</span></span><span class="size">612 MB</span><span class="time">5 小时前</span><span><span class="risk safe">可安全清理</span></span><span class="chk"><input type="checkbox" checked></span></div>
+          </div>
+          <div class="win-detail">
+            <div class="col">
+              <h4>深度分析</h4>
+              <div class="dpath">%APPDATA%\Cursor\Workspace\Storage</div>
+              <p>该目录为 VS Code 系编辑器的工作区存储区，存放各项目窗口的状态、UI 布局与临时缓存。清理后编辑器会自动重建，不影响代码与配置。</p>
+              <div class="advice"><b>清理建议：</b>移入回收站可还原；已建立目录联接的路径自动跳过。</div>
+            </div>
+            <div class="col">
+              <h4>体积构成</h4>
+              <div class="bar">
+                <div class="row"><span>workspaceStorage</span><div class="track"><div class="fill" style="width:78%"></div></div><em>936 MB</em></div>
+                <div class="row"><span>History</span><div class="track"><div class="fill" style="width:22%"></div></div><em>264 MB</em></div>
+                <div class="row"><span>sessions</span><div class="track"><div class="fill" style="width:14%"></div></div><em>168 MB</em></div>
+                <div class="row"><span>blobs</span><div class="track"><div class="fill" style="width:9%"></div></div><em>108 MB</em></div>
+              </div>
+            </div>
+          </div>
+          <div class="win-statusbar">
+            <div class="s-item">已扫描 <b>4</b> 项</div>
+            <div class="s-item">可释放 <b>1.58 GB</b></div>
+            <div class="s-item">风险项 <b>2</b> 已锁定</div>
+            <div class="right">logs/operations.jsonl</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 规范 ===================== -->
+<section id="specs">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">04</span>
+      <h2>设计规范</h2>
+      <span class="desc">语义化命名 · 变量即文档</span>
+    </div>
+    <div class="spec-grid">
+      <div class="spec-card"><div class="lab">圆角</div><div class="val">4 / 8 / 12</div><div class="sub">--radius-sm / md / lg</div></div>
+      <div class="spec-card"><div class="lab">字体栈</div><div class="val" style="font-size:15px">微软雅黑</div><div class="sub">--font-family</div></div>
+      <div class="spec-card"><div class="lab">等宽</div><div class="val" style="font-size:15px">Cascadia</div><div class="sub">--font-mono · 路径/体积</div></div>
+      <div class="spec-card"><div class="lab">主题数</div><div class="val">4</div><div class="sub">深邃蓝黑 / 曜石琥珀 / 极光青 / 日光白</div></div>
+    </div>
+    <div class="panel" style="margin-top:18px">
+      <div class="panel-title">字号层级</div>
+      <div class="type-row">
+        <span class="t h1">Aa</span><span class="t h2">Aa</span><span class="t h3">Aa</span><span class="t p">正文 13px · 表格 12.5px · 标签 11px</span>
+      </div>
+      <div class="panel-title" style="margin-top:22px">风险分级色标</div>
+      <div class="risk-legend">
+        <div class="lg"><span class="risk safe">可安全清理</span><span>--risk-safe</span></div>
+        <div class="lg"><span class="risk confirm">建议确认</span><span>--risk-confirm</span></div>
+        <div class="lg"><span class="risk notice">需要留意</span><span>--risk-notice</span></div>
+        <div class="lg"><span class="risk danger">请勿删除</span><span>--risk-danger</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>AI SpaceKeeper · AI 空间管家 · 设计系统</span>
+    <span class="fm">design / icon.svg · theme.css · index.html</span>
+  </div>
+</footer>
+
+<script>
+/* ==========================================================
+   图标 SVG 片段（内嵌，供尺寸矩阵与多背景复用）
+   ========================================================== */
+const ICON_BODY = `
+  <defs>
+    <linearGradient id="bgG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B2A4A"/><stop offset="1" stop-color="#0A1228"/>
+    </linearGradient>
+    <linearGradient id="ringG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00D4FF"/><stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <radialGradient id="coreG" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#3B82F6" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#1E3A8A" stop-opacity=".55"/>
+    </radialGradient>
+  </defs>
+  <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgG)"/>
+  <path d="M23.13 76.87A38 38 0 1 1 76.87 76.87" fill="none" stroke="url(#ringG)" stroke-width="5" stroke-linecap="round"/>
+  <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40" fill="url(#coreG)" stroke="#60A5FA" stroke-width="1.5"/>
+  <circle cx="50" cy="48" r="4" fill="#00D4FF"/>
+  <circle cx="50" cy="32" r="3" fill="#00D4FF"/>
+  <circle cx="63.86" cy="40" r="3" fill="#7DD3FC"/>
+  <circle cx="63.86" cy="56" r="3" fill="#7DD3FC"/>
+  <circle cx="50" cy="64" r="3" fill="#7DD3FC"/>
+  <circle cx="36.14" cy="56" r="3" fill="#7DD3FC"/>
+  <circle cx="36.14" cy="40" r="3" fill="#7DD3FC"/>
+  <line x1="50" y1="48" x2="50" y2="32" stroke="#00D4FF" stroke-width="1.5" opacity=".85"/>
+  <line x1="50" y1="48" x2="63.86" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+  <line x1="50" y1="48" x2="63.86" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+  <line x1="50" y1="48" x2="50" y2="64" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+  <line x1="50" y1="48" x2="36.14" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+  <line x1="50" y1="48" x2="36.14" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+`;
+function iconSVG(){return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">${ICON_BODY}</svg>`}
+
+/* 填充尺寸矩阵 */
+document.querySelectorAll('.icon-sizes .sz svg').forEach(s=>s.innerHTML=ICON_BODY);
+const sizeMatrix=document.getElementById('sizeMatrix');
+[16,24,32,48,64,96,128].forEach(sz=>{
+  const d=document.createElement('div');d.className='sz';
+  d.innerHTML=`<svg viewBox="0 0 100 100" width="${sz}" height="${sz}">${ICON_BODY}</svg><span>${sz}</span>`;
+  sizeMatrix.appendChild(d);
+});
+
+/* 多背景适配 chips */
+const bgRow=document.getElementById('bgRow');
+const bgColors=[
+  {name:'深空',c1:'#0A1228',c2:'#1B2A4A'},
+  {name:'曜石',c1:'#14100A',c2:'#2B2214'},
+  {name:'极光',c1:'#050F0D',c2:'#122A22'},
+  {name:'日光',c1:'#F0F2F5',c2:'#FFFFFF'},
+  {name:'纯白',c1:'#FFFFFF',c2:'#E8EBF0'},
+  {name:'纯黑',c1:'#000000',c2:'#1A1A1A'},
+];
+bgColors.forEach(b=>{
+  const c=document.createElement('div');c.className='chip';c.title=b.name;
+  c.innerHTML=`<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="b${b.name}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${b.c1}"/><stop offset="1" stop-color="${b.c2}"/>
+    </linearGradient></defs>
+    <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#b${b.name})"/>
+    <path d="M23.13 76.87A38 38 0 1 1 76.87 76.87" fill="none" stroke="#00D4FF" stroke-width="5" stroke-linecap="round"/>
+    <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40" fill="#3B82F6" stroke="#60A5FA" stroke-width="1.5"/>
+    <circle cx="50" cy="48" r="4" fill="#00D4FF"/>
+    <circle cx="50" cy="32" r="3" fill="#00D4FF"/>
+    <circle cx="63.86" cy="40" r="3" fill="#7DD3FC"/>
+    <circle cx="63.86" cy="56" r="3" fill="#7DD3FC"/>
+    <circle cx="50" cy="64" r="3" fill="#7DD3FC"/>
+    <circle cx="36.14" cy="56" r="3" fill="#7DD3FC"/>
+    <circle cx="36.14" cy="40" r="3" fill="#7DD3FC"/>
+    <line x1="50" y1="48" x2="50" y2="32" stroke="#00D4FF" stroke-width="1.5" opacity=".85"/>
+    <line x1="50" y1="48" x2="63.86" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+    <line x1="50" y1="48" x2="63.86" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+    <line x1="50" y1="48" x2="50" y2="64" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+    <line x1="50" y1="48" x2="36.14" y2="56" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+    <line x1="50" y1="48" x2="36.14" y2="40" stroke="#7DD3FC" stroke-width="1.5" opacity=".6"/>
+  </svg>`;
+  bgRow.appendChild(c);
+});
+
+/* ==========================================================
+   主题定义
+   ========================================================== */
+const THEMES=[
+  {id:'deep-blue-black',name:'深邃蓝黑',en:'Deep Blue Black',bg:'#0A0E1A',bg2:'#1B2236',accent:'#3B82F6',accent2:'#00D4FF',text:'#E8EDF5',text2:'#94A3B8',
+    swatches:['#0A0E1A','#0F1420','#161C2C','#3B82F6','#00D4FF','#E8EDF5']},
+  {id:'obsidian-amber',name:'曜石琥珀',en:'Obsidian Amber',bg:'#14100A',bg2:'#2B2214',accent:'#F59E0B',accent2:'#FF8C42',text:'#F5E6D3',text2:'#B8A888',
+    swatches:['#14100A','#1A1408','#221A0E','#F59E0B','#FF8C42','#F5E6D3']},
+  {id:'aurora-cyan',name:'极光青',en:'Aurora Cyan',bg:'#050F0D',bg2:'#122A22',accent:'#10B981',accent2:'#14E8A0',text:'#D4F5E8',text2:'#7FBFA8',
+    swatches:['#050F0D','#0A1A16','#0E221C','#10B981','#14E8A0','#D4F5E8']},
+  {id:'daylight-white',name:'日光白浅色',en:'Daylight White',bg:'#F0F2F5',bg2:'#FFFFFF',accent:'#2563EB',accent2:'#06B6D4',text:'#1A2332',text2:'#475569',
+    swatches:['#F0F2F5','#FFFFFF','#E8EBF0','#2563EB','#06B6D4','#1A2332']},
+];
+
+/* 渲染主题卡片 */
+const themeCardsEl=document.getElementById('themeCards');
+THEMES.forEach(t=>{
+  const card=document.createElement('div');
+  card.className='tcard';card.dataset.theme=t.id;
+  card.innerHTML=`
+    <div class="preview" style="background:linear-gradient(135deg,${t.bg},${t.bg2})">
+      <div class="pv-ico"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="100" height="100" rx="22" fill="${t.bg}"/>
+        <path d="M23.13 76.87A38 38 0 1 1 76.87 76.87" fill="none" stroke="${t.accent2}" stroke-width="5" stroke-linecap="round"/>
+        <polygon points="50,32 63.86,40 63.86,56 50,64 36.14,56 36.14,40" fill="${t.accent}" stroke="${t.accent2}" stroke-width="1.5"/>
+        <circle cx="50" cy="48" r="4" fill="${t.accent2}"/>
+        <circle cx="50" cy="32" r="3" fill="${t.accent2}"/>
+        <circle cx="63.86" cy="40" r="3" fill="${t.accent2}" opacity=".8"/>
+        <circle cx="63.86" cy="56" r="3" fill="${t.accent2}" opacity=".8"/>
+        <circle cx="50" cy="64" r="3" fill="${t.accent2}" opacity=".8"/>
+        <circle cx="36.14" cy="56" r="3" fill="${t.accent2}" opacity=".8"/>
+        <circle cx="36.14" cy="40" r="3" fill="${t.accent2}" opacity=".8"/>
+      </svg></div>
+      <div class="pv-bar" style="background:${t.bg2}cc;backdrop-filter:blur(6px)">
+        ${t.swatches.map(c=>`<i style="background:${c}"></i>`).join('')}
+      </div>
+    </div>
+    <div class="body">
+      <h3 style="color:${t.text}">${t.name}</h3>
+      <div class="en">${t.en}</div>
+      <div class="swatches">${t.swatches.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
+    </div>
+    <div class="active-dot">✓</div>`;
+  card.addEventListener('click',()=>setTheme(t.id));
+  themeCardsEl.appendChild(card);
+});
+
+/* 主题切换 */
+function setTheme(id){
+  document.documentElement.dataset.theme=id;
+  THEMES.forEach(t=>{
+    const c=themeCardsEl.querySelector(`.tcard[data-theme="${t.id}"]`);
+    if(c)c.classList.toggle('active',t.id===id);
+  });
+  const cur=THEMES.find(t=>t.id===id);
+  document.getElementById('themeIndicator').textContent='当前主题：'+cur.name;
+  try{localStorage.setItem('aispacekeeper-theme',id)}catch(e){}
+}
+
+/* 初始化主题（优先本地记忆） */
+let saved='deep-blue-black';
+try{saved=localStorage.getItem('aispacekeeper-theme')||'deep-blue-black'}catch(e){}
+setTheme(THEMES.some(t=>t.id===saved)?saved:'deep-blue-black');
+
+/* 开关交互 */
+document.getElementById('swInstalled').addEventListener('click',function(){this.classList.toggle('on')});
+document.getElementById('swUninstalled').addEventListener('click',function(){this.classList.toggle('on')});
+</script>
+</body>
+</html>

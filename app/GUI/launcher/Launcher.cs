@@ -236,6 +236,18 @@ static class Program
             splash.Show();
             Application.DoEvents();
 
+            // 创建一个完全隐藏的常驻窗口 — 让启动器进程有主窗口标题（任务管理器可见），
+            // 同时保持 Application.Run 消息循环活着，直到 GUI 子进程退出
+            var host = new Form();
+            host.Text = "AI SpaceKeeper";
+            host.ShowInTaskbar = false;
+            host.WindowState = FormWindowState.Minimized;
+            host.FormBorderStyle = FormBorderStyle.None;
+            host.StartPosition = FormStartPosition.Manual;
+            host.Location = new Point(-32000, -32000);
+            host.Size = new Size(1, 1);
+            host.Show();
+
             string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                                      @"System32\WindowsPowerShell\v1.0\powershell.exe");
             if (!File.Exists(ps)) ps = "powershell.exe";
@@ -304,25 +316,34 @@ static class Program
                 if (foundMain != IntPtr.Zero)
                 {
                     poll.Stop();
+                    try { poll.Dispose(); } catch { }
+                    // Splash 彻底关闭，让 host 成为启动器进程的唯一主窗口
+                    // Application.Run() 无参会继续挂在 host 上（host Visible=false 但 Handle 存在）
                     splash.Close();
                 }
             };
             poll.Start();
 
-            // Splash 关闭后，启动器阻塞等待子进程退出 → 杀启动器 = 杀 GUI
+            // GUI 子进程退出时，启动器也自动退出（这样任务管理器里不会残留）
+            proc.EnableRaisingEvents = true;
+            proc.Exited += delegate
+            {
+                // Exited 在后台线程触发，用 host（常驻窗口）BeginInvoke 切回 UI 线程
+                try { host.BeginInvoke(new Action(() => { Application.Exit(); })); }
+                catch { Application.Exit(); }
+            };
+
+            // Splash 被关（启动失败场景）也要退出
             splash.FormClosed += delegate
             {
                 try { poll.Stop(); } catch { }
                 try { poll.Dispose(); } catch { }
+                // 但启动失败不立即退出 — 等 proc.Exited（如果 proc 还活着）
             };
-            Application.Run(splash);
 
-            // 此时 splash 已关，阻塞等子进程
-            if (proc != null)
-            {
-                try { proc.WaitForExit(); }
-                catch { }
-            }
+            // Application.Run(host) — 明确挂在常驻隐藏窗口上
+            // host 不 Close 就永远活着；proc.Exited 时 Application.Exit() 触发 finally 清理
+            Application.Run(host);
         }
         finally
         {
