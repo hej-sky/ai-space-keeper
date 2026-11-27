@@ -203,10 +203,12 @@ function New-Btn([string]$text, [string]$kind, [int]$width) {
     $b.UseVisualStyleBackColor = $false
     $b.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
     $b.Padding = New-Object System.Windows.Forms.Padding(6, 0, 6, 0)
+    $b.Tag = $kind   # 存 kind 标记，主题切换时强制重设视觉属性
     switch ($kind) {
         'primary' {
             $b.BackColor = $T.AccentBg
             $b.ForeColor = [System.Drawing.Color]::White
+            $b.FlatAppearance.BorderSize = 0
             $b.FlatAppearance.BorderColor = $T.Accent
             $b.FlatAppearance.MouseOverBackColor = $T.Hover1
             $b.FlatAppearance.MouseDownBackColor = $T.Hover2
@@ -214,6 +216,7 @@ function New-Btn([string]$text, [string]$kind, [int]$width) {
         'danger' {
             $b.BackColor = $T.DangerBg
             $b.ForeColor = [System.Drawing.Color]::White
+            $b.FlatAppearance.BorderSize = 0
             $b.FlatAppearance.BorderColor = $T.Danger
             $b.FlatAppearance.MouseOverBackColor = $T.HoverD1
             $b.FlatAppearance.MouseDownBackColor = $T.HoverD2
@@ -2667,28 +2670,70 @@ function Apply-Theme([string]$ThemeId) {
     $oldPal = $T   # 当前调色板（旧）
     $newPal = New-Palette $def
 
-    # 旧色 → 新色 映射表（按 ARGB）
+    # 旧色 → 新色 映射表（按 ARGB），用于非按钮控件的颜色重映射
     $map = @{}
     foreach ($k in $oldPal.Keys) {
         $ov = $oldPal[$k]; $nv = $newPal[$k]
         if ($nv -and $ov.ToArgb() -ne $nv.ToArgb()) { $map[$ov.ToArgb()] = $nv }
     }
 
+    # 先更新 $T（调色板），按钮按 kind 强制设置时需要读到新值
+    foreach ($k in $newPal.Keys) { $T[$k] = $newPal[$k] }
+    $script:ActiveTheme = $ThemeId
+    $script:DarkTitleValue = if ($def.DarkTitle) { [int]$def.DarkTitle } else { 1 }
+
+    # 递归刷控件：按钮按 Tag.kind 强制重设（最可靠），非按钮按 map 映射
     function Remap-Control([System.Windows.Forms.Control]$c) {
-        if ($map.ContainsKey($c.BackColor.ToArgb())) { $c.BackColor = $map[$c.BackColor.ToArgb()] }
-        if ($map.ContainsKey($c.ForeColor.ToArgb())) { $c.ForeColor = $map[$c.ForeColor.ToArgb()] }
-        if ($c -is [System.Windows.Forms.Button]) {
+        if ($c -is [System.Windows.Forms.Button] -and $c.Tag -is [string] -and $c.Tag) {
+            $kind = $c.Tag
             $fa = $c.FlatAppearance
-            if ($map.ContainsKey($fa.MouseOverBackColor.ToArgb())) { $fa.MouseOverBackColor = $map[$fa.MouseOverBackColor.ToArgb()] }
-            if ($map.ContainsKey($fa.MouseDownBackColor.ToArgb())) { $fa.MouseDownBackColor = $map[$fa.MouseDownBackColor.ToArgb()] }
-            if ($map.ContainsKey($fa.BorderColor.ToArgb())) { $fa.BorderColor = $map[$fa.BorderColor.ToArgb()] }
-        }
-        if ($c -is [System.Windows.Forms.LinkLabel]) {
-            if ($map.ContainsKey($c.LinkColor.ToArgb())) { $c.LinkColor = $map[$c.LinkColor.ToArgb()] }
+            switch ($kind) {
+                'primary' {
+                    $c.BackColor = $T.AccentBg
+                    $c.ForeColor = [System.Drawing.Color]::White
+                    $fa.BorderSize = 0; $fa.BorderColor = $T.Accent
+                    $fa.MouseOverBackColor = $T.Hover1; $fa.MouseDownBackColor = $T.Hover2
+                }
+                'danger' {
+                    $c.BackColor = $T.DangerBg
+                    $c.ForeColor = [System.Drawing.Color]::White
+                    $fa.BorderSize = 0; $fa.BorderColor = $T.Danger
+                    $fa.MouseOverBackColor = $T.HoverD1; $fa.MouseDownBackColor = $T.HoverD2
+                }
+                default {   # ghost
+                    $c.BackColor = $T.Surface2
+                    $c.ForeColor = $T.Text
+                    $fa.BorderSize = 1; $fa.BorderColor = $T.Border
+                    $fa.MouseOverBackColor = $T.HoverG1; $fa.MouseDownBackColor = $T.HoverG2
+                }
+            }
+            Log "Remap btn [$kind] '$($c.Text)' Back=$($c.BackColor.R),$($c.BackColor.G),$($c.BackColor.B) Fore=$($c.ForeColor.R),$($c.ForeColor.G),$($c.ForeColor.B)"
+        } else {
+            if ($map.ContainsKey($c.BackColor.ToArgb())) { $c.BackColor = $map[$c.BackColor.ToArgb()] }
+            if ($map.ContainsKey($c.ForeColor.ToArgb())) { $c.ForeColor = $map[$c.ForeColor.ToArgb()] }
+            if ($c -is [System.Windows.Forms.LinkLabel]) {
+                if ($map.ContainsKey($c.LinkColor.ToArgb())) { $c.LinkColor = $map[$c.LinkColor.ToArgb()] }
+            }
         }
         foreach ($child in $c.Controls) { Remap-Control $child }
     }
     foreach ($c in $form.Controls) { Remap-Control $c }
+
+    # 开关按钮：按当前激活状态强制设置（激活 = AccentBg+White+无边框，未激活 = ghost）
+    if ($script:onlyRelated) {
+        $btnOnlyRelated.BackColor = $T.AccentBg
+        $btnOnlyRelated.ForeColor = [System.Drawing.Color]::White
+        $btnOnlyRelated.FlatAppearance.BorderSize = 0
+        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = $T.Hover1
+        $btnOnlyRelated.FlatAppearance.MouseDownBackColor = $T.Hover2
+    }
+    if ($script:showUninstalled) {
+        $btnShowAll.BackColor = $T.AccentBg
+        $btnShowAll.ForeColor = [System.Drawing.Color]::White
+        $btnShowAll.FlatAppearance.BorderSize = 0
+        $btnShowAll.FlatAppearance.MouseOverBackColor = $T.Hover1
+        $btnShowAll.FlatAppearance.MouseDownBackColor = $T.Hover2
+    }
 
     # 树节点的 ForeColor（风险配色/已安装文字色）同样按映射刷新
     function Remap-NodeColors([System.Windows.Forms.TreeNodeCollection]$nodes) {
@@ -2700,10 +2745,6 @@ function Apply-Theme([string]$ThemeId) {
     Remap-NodeColors $lstTools.Nodes
     Remap-NodeColors $treeItems.Nodes
 
-    # 更新脚本作用域调色板（自绘/后续创建的控件使用）
-    foreach ($k in $newPal.Keys) { $T[$k] = $newPal[$k] }
-    $script:ActiveTheme = $ThemeId
-    $script:DarkTitleValue = if ($def.DarkTitle) { [int]$def.DarkTitle } else { 1 }
     try {
         $dv = $script:DarkTitleValue
         [void][Win32.DarkTitle]::DwmSetWindowAttribute($form.Handle, 20, [ref]$dv, 4)
