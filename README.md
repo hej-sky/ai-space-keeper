@@ -77,6 +77,10 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
+也可直接下载仓库内的预览版：
+
+https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/desktop/AI-SpaceKeeper-2.0.0-preview.exe
+
 **从源码构建 / 开发预览**：
 
 ```powershell
