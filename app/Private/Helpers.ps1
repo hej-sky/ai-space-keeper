@@ -912,6 +912,216 @@ function Move-ToLinkedLocation {
     }
 }
 
+function Get-FileLockProcesses {
+    <#
+    .SYNOPSIS
+    检测哪些进程正在占用给定路径（使用 Windows Restart Manager 官方 API）
+
+    .DESCRIPTION
+    返回 PSCustomObject 数组：{ ProcessId, ProcessName, AppName }。
+    检测不到占用或 API 失败时返回空数组。不影响目标进程，只做查询。
+    #>
+    param([string[]]$Paths)
+
+    $paths = @($Paths | Where-Object { $_ -and (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue) })
+    if ($paths.Count -eq 0) { return @() }
+
+    if (-not ('AIRestartManager' -as [type])) {
+        try {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class AIRestartManager
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RM_UNIQUE_PROCESS
+    {
+        public int dwProcessId;
+        public int ProcessStartTimeLow;
+        public int ProcessStartTimeHigh;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    public static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+
+    [DllImport("rstrtmgr.dll")]
+    public static extern int RmEndSession(uint pSessionHandle);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    public static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames,
+        uint nApplications, RM_UNIQUE_PROCESS[] rgApplications, uint nServices, string[] rgsServiceNames);
+
+    [DllImport("rstrtmgr.dll")]
+    public static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded,
+        ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[] rgAffectedApps, ref uint lpdwRebootReasons);
+}
+'@ -ErrorAction Stop
+        } catch { return @() }
+    }
+
+    $session = [uint32]0
+    $key = [Guid]::NewGuid().ToString()
+    try {
+        if ([AIRestartManager]::RmStartSession([ref]$session, 0, $key) -ne 0) { return @() }
+    } catch { return @() }
+
+    $result = @()
+    try {
+        $null = [AIRestartManager]::RmRegisterResources($session, [uint32]$paths.Count, [string[]]$paths, 0, $null, 0, $null)
+        $needed = [uint32]0
+        $count = [uint32]10
+        $reasons = [uint32]0
+        $info = New-Object 'AIRestartManager+RM_PROCESS_INFO[]' 10
+        $rc = [AIRestartManager]::RmGetList($session, [ref]$needed, [ref]$count, $info, [ref]$reasons)
+        if ($rc -eq 234) {
+            # ERROR_MORE_DATA：先取需要的数量再重取
+            $count = $needed
+            if ($count -le 0) { return @() }
+            $info = New-Object 'AIRestartManager+RM_PROCESS_INFO[]' $count
+            $rc = [AIRestartManager]::RmGetList($session, [ref]$needed, [ref]$count, $info, [ref]$reasons)
+        }
+        if ($rc -ne 0) { return @() }
+
+        for ($i = 0; $i -lt [Math]::Min($count, $info.Length); $i++) {
+            $pid2 = $info[$i].Process.dwProcessId
+            if ($pid2 -le 0) { continue }
+            $pname = ''
+            try { $pname = (Get-Process -Id $pid2 -ErrorAction Stop).ProcessName } catch { }
+            if (-not $pname) { $pname = $info[$i].strAppName }
+            $result += [PSCustomObject]@{
+                ProcessId   = $pid2
+                ProcessName = $pname
+                AppName     = $info[$i].strAppName
+            }
+        }
+    } catch { }
+    finally {
+        try { $null = [AIRestartManager]::RmEndSession($session) } catch { }
+    }
+    return @($result)
+}
+
+function Stop-LockProcess {
+    <#
+    .SYNOPSIS
+    关闭占用进程：先尝试礼貌关闭主窗口，超时未退出再强制结束
+    #>
+    param([int]$ProcessId)
+    try {
+        $p = Get-Process -Id $ProcessId -ErrorAction Stop
+        try { if ($p.CloseMainWindow()) { $null = $p.WaitForExit(5000) } } catch { }
+        try {
+            if (-not $p.HasExited) { $p.Kill(); $null = $p.WaitForExit(5000) }
+        } catch { }
+        return (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue))
+    } catch { return $false }
+}
+
+function Restore-TransferredDirectory {
+    <#
+    .SYNOPSIS
+    还原已转移的目录：删除目录联接，把真实数据从新位置移回原路径
+
+    .DESCRIPTION
+    流程（安全优先）：
+      1. 校验：原路径是目录联接、真实目录存在且不是链接、无循环
+      2. 空间检查：原路径所在卷剩余空间 ≥ 真实数据大小
+      3. 删除联接（只删链接本身，不动数据）
+      4. robocopy 全量复制回原路径（保留源，非移动——失败可无损回滚）
+      5. 复制成功后再删除新位置数据；个别被占用文件删不掉时保留并提示
+      6. 任一步失败：重新创建联接回滚，数据无损
+    #>
+    param([Parameter(Mandatory)][string]$LinkPath)
+
+    $link = $LinkPath.TrimEnd('\')
+    $real = $null
+    try {
+        $item = Get-Item -LiteralPath $link -Force -ErrorAction Stop
+        if (-not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            return [PSCustomObject]@{ ok = $false; link = $link; realTarget = ''; sizeBytes = [long]0; leftover = ''; error = '该目录不是目录联接，无需还原' }
+        }
+        if ("$($item.LinkType)" -ne 'Junction') {
+            return [PSCustomObject]@{ ok = $false; link = $link; realTarget = ''; sizeBytes = [long]0; leftover = ''; error = "不支持的链接类型：$($item.LinkType)" }
+        }
+        $real = "$($item.Target)"
+        if ($real) { $real = $real.TrimEnd('\') }
+        if (-not $real -or -not (Test-Path -LiteralPath $real -PathType Container)) {
+            return [PSCustomObject]@{ ok = $false; link = $link; realTarget = "$real"; sizeBytes = [long]0; leftover = ''; error = "联接指向的目录不存在：$real" }
+        }
+        $realItem = Get-Item -LiteralPath $real -Force -ErrorAction Stop
+        if ($realItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            return [PSCustomObject]@{ ok = $false; link = $link; realTarget = $real; sizeBytes = [long]0; leftover = ''; error = '联接指向的又是链接，数据异常，已取消' }
+        }
+        if ($real.StartsWith($link + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            return [PSCustomObject]@{ ok = $false; link = $link; realTarget = $real; sizeBytes = [long]0; leftover = ''; error = '联接指向自身内部，数据异常，已取消' }
+        }
+    } catch {
+        return [PSCustomObject]@{ ok = $false; link = $link; realTarget = ''; sizeBytes = [long]0; leftover = ''; error = "读取联接失败：$($_.Exception.Message)" }
+    }
+
+    $size = Get-PathSize -Path $real
+    try {
+        $driveRoot = [System.IO.Path]::GetPathRoot($link)
+        $drive = New-Object System.IO.DriveInfo($driveRoot)
+        if ($drive.AvailableFreeSpace -lt ($size + 64MB)) {
+            $needGB = [Math]::Round(($size + 64MB) / 1GB, 2)
+            $freeGB = [Math]::Round($drive.AvailableFreeSpace / 1GB, 2)
+            return [PSCustomObject]@{ ok = $false; link = $link; realTarget = $real; sizeBytes = [long]$size; leftover = ''; error = "原位置所在磁盘空间不足：需要约 ${needGB} GB，剩余 ${freeGB} GB" }
+        }
+    } catch {
+        return [PSCustomObject]@{ ok = $false; link = $link; realTarget = $real; sizeBytes = [long]$size; leftover = ''; error = "检查磁盘空间失败：$($_.Exception.Message)" }
+    }
+
+    # 删除联接本身（Directory.Delete 非递归对联接只删除链接，不跟进目标）
+    try {
+        [System.IO.Directory]::Delete($link, $false)
+    } catch {
+        return [PSCustomObject]@{ ok = $false; link = $link; realTarget = $real; sizeBytes = [long]$size; leftover = ''; error = "删除目录联接失败：$($_.Exception.Message)" }
+    }
+
+    # 全量复制回原路径（保留源，失败可无损回滚）
+    $robo = & robocopy.exe $real $link /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /NP 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ge 8) {
+        # 复制失败 → 回滚：重建联接，数据无损
+        try {
+            if (-not (Test-Path -LiteralPath $link)) { New-DirectoryJunction -LinkPath $link -TargetPath $real | Out-Null }
+        } catch { }
+        return [PSCustomObject]@{ ok = $false; link = $link; realTarget = $real; sizeBytes = [long]$size; leftover = ''; error = "复制数据回原位置失败（robocopy 代码 $code），已回滚，数据仍在 $real" }
+    }
+
+    # 复制成功 → 删除新位置数据；个别占用文件保留并提示
+    $leftover = ''
+    try {
+        Remove-Item -LiteralPath $real -Recurse -Force -ErrorAction Stop
+    } catch {
+        $rest = Get-ChildItem -LiteralPath $real -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object
+        if ($rest.Count -gt 0) { $leftover = "$real（$($rest.Count) 个被占用项）" }
+    }
+
+    return [PSCustomObject]@{
+        ok        = $true
+        link      = $link
+        realTarget = $real
+        sizeBytes = [long]$size
+        leftover  = $leftover
+        error     = ''
+    }
+}
+
 function Get-ToolTransferPlan {
     <#
     .SYNOPSIS

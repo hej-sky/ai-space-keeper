@@ -16,6 +16,9 @@ Export-ModuleMember -Function @(
     'Clear-AIToolCache',
     'Get-AIToolInsight',
     'Get-AIToolTransferPlan',
+    'Get-FileLockProcesses',
     'Get-PathLinkage',
-    'Move-ToLinkedLocation'
+    'Move-ToLinkedLocation',
+    'Restore-TransferredDirectory',
+    'Stop-LockProcess'
 )

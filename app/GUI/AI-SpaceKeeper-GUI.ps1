@@ -1395,24 +1395,79 @@ function Invoke-Inspect {
     Show-InsightDialog -Title "深度分析 — $($n.Tag.name)" -Body $body -Path $path
 }
 
-# 只有“目录 + 非危险项”才允许转移
+# 还原已转移目录：删除联接，把数据搬回原路径（后台 runspace）
+$script:restoreScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+$progress = $ctx.progress
+$progress.total = 1
+$progress.done = 0
+$progress.current = (Split-Path $ctx.link -Leaf)
+$r = Restore-TransferredDirectory -LinkPath $ctx.link
+$progress.done = 1
+$r
+'@
+
+# 占用检测 + 一键关闭进程；返回 $true 表示已关闭（调用方应重试原操作）
+function Show-LockRetry([string[]]$Paths) {
+    $paths = @($Paths | Where-Object { $_ })
+    if ($paths.Count -eq 0) { return $false }
+    $oldCursor = [System.Windows.Forms.Cursor]::Current
+    [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::AppStarting
+    $statusLbl.Text = "正在检测文件占用…"
+    [System.Windows.Forms.Application]::DoEvents()
+    $locks = @()
+    try { $locks = @(Get-FileLockProcesses -Paths $paths) } catch { }
+    [System.Windows.Forms.Cursor]::Current = $oldCursor
+    if ($locks.Count -eq 0) { $statusLbl.Text = ""; return $false }
+
+    $uniq = @($locks | Sort-Object ProcessId -Unique)
+    $lines = @($uniq | ForEach-Object { "  · $($_.ProcessName).exe（PID $($_.ProcessId)）" })
+    $msg = "这些文件正被以下程序占用：`n$($lines -join "`n")`n`n关闭这些程序后自动重试？`n注意：程序里未保存的数据会丢失。"
+    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "文件被占用",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { $statusLbl.Text = ""; return $false }
+
+    $closed = 0
+    foreach ($l in $uniq) {
+        if (Stop-LockProcess -ProcessId $l.ProcessId) { $closed++ }
+    }
+    Start-Sleep -Milliseconds 600
+    $statusLbl.Text = "已关闭 $closed/$($uniq.Count) 个占用程序"
+    return ($closed -gt 0)
+}
+
+# 选中目录联接 → 按钮变「还原位置」；普通目录 → 「转移目录」
+function Test-NodeIsJunction([string]$Path) {
+    try {
+        $it = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        return (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+    } catch { return $false }
+}
+
 function Update-MoveButton {
-    $ok = $false
+    $isDir = $false
+    $isJunction = $false
     $n = $treeItems.SelectedNode
     if ($n -and $n.Tag -is [PSCustomObject]) {
         $t = $n.Tag
-        $ok = ($t.PSObject.Properties['path'] -and $t.path -and
-               $t.PSObject.Properties['type'] -and $t.type -eq 'DIR' -and
-               $t.PSObject.Properties['assessment'] -and $t.assessment -and $t.assessment -ne 'danger')
+        $isDir = ($t.PSObject.Properties['path'] -and $t.path -and
+                  $t.PSObject.Properties['type'] -and $t.type -eq 'DIR' -and
+                  $t.PSObject.Properties['assessment'] -and $t.assessment)
+        if ($isDir) { $isJunction = Test-NodeIsJunction "$($t.path)" }
+        if ($isDir -and -not $isJunction) {
+            # 普通目录：危险项不允许转移
+            if ($t.assessment -eq 'danger') { $isDir = $false }
+        }
     }
-    if ($ok) {
-        # 已经是目录联接（转移过）就不再允许
-        try {
-            $it = Get-Item -LiteralPath "$($n.Tag.path)" -Force -ErrorAction Stop
-            if ($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $ok = $false }
-        } catch { $ok = $false }
+    if ($isJunction) {
+        $btnMove.Text = "还原位置"
+        $btnMove.Enabled = (-not $script:worker)
+    } else {
+        $btnMove.Text = "转移目录"
+        $btnMove.Enabled = ($isDir -and -not $script:worker)
     }
-    $btnMove.Enabled = ($ok -and -not $script:worker)
 }
 
 function Invoke-MoveDirectory {
@@ -1437,13 +1492,8 @@ function Invoke-MoveDirectory {
         [void][System.Windows.Forms.MessageBox]::Show("目录不存在或已不可访问：`n$src", "AI 空间管家", 'OK', 'Warning')
         return
     }
-    try {
-        $it = Get-Item -LiteralPath $src -Force -ErrorAction Stop
-        if ($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            [void][System.Windows.Forms.MessageBox]::Show("该目录已经是链接（之前转移过），无需再次转移。", "AI 空间管家", 'OK', 'Information')
-            return
-        }
-    } catch {}
+    # 目录联接 → 走还原流程
+    if (Test-NodeIsJunction $src) { Invoke-RestoreDirectory -LinkPath $src -ToolId "$($item.toolId)"; return }
 
     # 关联检查（环境变量 / 注册表）
     $oldCursor = [System.Windows.Forms.Cursor]::Current
@@ -1488,42 +1538,136 @@ function Invoke-MoveDirectory {
         [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
     if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
+    Start-MoveBatch -Sources @($src) -TargetParent $targetParent -ToolId "$($item.toolId)" -Label "正在转移目录"
+}
+
+# 批量转移（含失败后占用检测 + 关闭进程重试）
+function Start-MoveBatch([string[]]$Sources, [string]$TargetParent, [string]$ToolId, [string]$Label) {
+    if ($script:worker) { return $false }
     $ctx = @{
-        source       = $src
-        targetParent = $targetParent
-        sizeBytes    = [long]$item.sizeBytes
-        toolId       = "$($item.toolId)"
+        sources      = @($Sources)
+        targetParent = $TargetParent
+        toolId       = $ToolId
         modulePath   = $modulePath
         progress     = $script:progress
     }
 
-    $ok = Start-BgTask -Label "正在转移" -ScriptText $script:moveScript -ArgList @($ctx) -OnDone {
+    $ok = Start-BgTask -Label $Label -ScriptText $script:moveScript -ArgList @($ctx) -OnDone {
         param($out, $errText)
-        $res = $null
-        if ($out -and $out.Count -gt 0) { $res = $out[0] }
-        if (-not $res) {
+        $items = @($out)
+        if ($items.Count -eq 0) {
             [void][System.Windows.Forms.MessageBox]::Show("转移失败：$errText", "转移结果",
                 [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
             $statusLbl.Text = "转移失败"
             return
         }
+        foreach ($it in $items) {
+            $r = if ($it.ok) { 'ok' } else { 'fail' }
+            $det = if ($it.ok) { "已转移到 $($it.target)（原路径保留目录联接）" } else { "$($it.error)" }
+            Add-OpLog -Action 'move' -Target "$($it.source)" -SizeBytes ([long]$it.sizeBytes) -Result $r -Detail $det -ToolId $ctx.toolId
+        }
+        $okItems = @($items | Where-Object { $_.ok })
+        $failItems = @($items | Where-Object { -not $_.ok })
+        $lines = @($items | ForEach-Object {
+            if ($_.ok) { "成功  $($_.source)  →  $($_.target)" } else { "失败  $($_.source)：$($_.error)" }
+        })
+        $msg = "转移完成 $($okItems.Count)/$($items.Count)：`n`n$($lines -join "`n")"
+        $statusLbl.Text = "转移结束"
+
+        if ($failItems.Count -gt 0) {
+            $msg += "`n`n要检测占用这些文件的程序，关闭后自动重试失败项吗？"
+            $ans = [System.Windows.Forms.MessageBox]::Show($msg, "转移结果",
+                [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+            if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) {
+                $failedSources = @($failItems | ForEach-Object { "$($_.source)" })
+                if (Show-LockRetry $failedSources) {
+                    Start-MoveBatch -Sources $failedSources -TargetParent $TargetParent -ToolId $ctx.toolId -Label $Label
+                    return
+                }
+            }
+        } else {
+            [void][System.Windows.Forms.MessageBox]::Show($msg, "转移结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        }
+
+        $statusLbl.Text = "转移完成 · 正在刷新…"
+        if ($ctx.toolId) { Start-Scan -ToolIds @($ctx.toolId) } else { Start-Scan @() }
+    }
+    if ($ok) { $statusLbl.Text = "$Label…" }
+    return $ok
+}
+
+# 还原已转移的目录（目录联接 → 数据搬回原路径）
+function Invoke-RestoreDirectory([string]$LinkPath, [string]$ToolId) {
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+    $link = "$LinkPath".TrimEnd('\')
+
+    $real = ''
+    try {
+        $it = Get-Item -LiteralPath $link -Force -ErrorAction Stop
+        if ("$($it.LinkType)" -ne 'Junction' -or -not $it.Target) {
+            [void][System.Windows.Forms.MessageBox]::Show("该目录不是目录联接，无法用此功能还原。", "AI 空间管家",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+            return
+        }
+        $real = "$($it.Target)".TrimEnd('\')
+        if (-not ($real -and (Test-Path -LiteralPath $real -PathType Container))) {
+            [void][System.Windows.Forms.MessageBox]::Show("联接指向的目录不存在（$real），数据可能已被移动或删除。", "AI 空间管家",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+            return
+        }
+    } catch {
+        [void][System.Windows.Forms.MessageBox]::Show("读取目录信息失败：$($_.Exception.Message)", "AI 空间管家",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+        return
+    }
+
+    $msg = "该目录是之前转移生成的目录联接：`n`n$link`n  →  $real`n`n还原会把数据搬回原位置（复制完成后再删除新位置副本，中途失败自动回滚）。`n`n注意：还原前请先退出对应的 AI 程序；原位置所在磁盘需要足够空间。确认还原？"
+    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "还原确认",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+    $ctx = @{
+        link       = $link
+        toolId     = $ToolId
+        modulePath = $modulePath
+        progress   = $script:progress
+    }
+    $ok = Start-BgTask -Label "正在还原目录" -ScriptText $script:restoreScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $res = $null
+        if ($out -and $out.Count -gt 0) { $res = $out[0] }
+        if (-not $res) {
+            [void][System.Windows.Forms.MessageBox]::Show("还原失败：$errText", "还原结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+            $statusLbl.Text = "还原失败"
+            return
+        }
         if ($res.ok) {
-            Add-OpLog -Action 'move' -Target "$($res.source)" -SizeBytes ([long]$res.sizeBytes) -Result 'ok' `
-                -Detail "已转移到 $($res.target)（原路径保留目录联接）" -ToolId "$($ctx.toolId)"
-            [void][System.Windows.Forms.MessageBox]::Show(
-                "转移完成！`n`n原路径：$($res.source)`n新位置：$($res.target)`n`n原路径已变成目录联接，程序仍可正常使用。",
-                "转移结果", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
-            $statusLbl.Text = "转移完成 · 正在刷新…"
+            $det = "已还原到原位置 $link，新位置副本已删除"
+            if ($res.leftover) { $det += "；新位置残留被占用文件：$($res.leftover)" }
+            Add-OpLog -Action 'restore' -Target $link -SizeBytes ([long]$res.sizeBytes) -Result 'ok' -Detail $det -ToolId $ctx.toolId
+            $rmsg = "还原完成！`n`n数据已回到：$link`n新位置副本已删除。"
+            if ($res.leftover) { $rmsg += "`n`n注意：新位置有 $($res.leftover) 个被占用文件未能删除，可稍后手动清理。" }
+            [void][System.Windows.Forms.MessageBox]::Show($rmsg, "还原结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+            $statusLbl.Text = "还原完成 · 正在刷新…"
             if ($ctx.toolId) { Start-Scan -ToolIds @($ctx.toolId) } else { Start-Scan @() }
         } else {
-            Add-OpLog -Action 'move' -Target "$($res.source)" -SizeBytes 0 -Result 'fail' `
-                -Detail "$($res.error)" -ToolId "$($ctx.toolId)"
-            [void][System.Windows.Forms.MessageBox]::Show("转移失败：`n$($res.error)", "转移结果",
-                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
-            $statusLbl.Text = "转移失败"
+            Add-OpLog -Action 'restore' -Target $link -SizeBytes ([long]$res.sizeBytes) -Result 'fail' -Detail "$($res.error)" -ToolId $ctx.toolId
+            $rmsg = "还原失败：`n$($res.error)`n`n要检测占用程序，关闭后重试吗？"
+            $ans = [System.Windows.Forms.MessageBox]::Show($rmsg, "还原结果",
+                [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+            if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) {
+                if (Show-LockRetry @($link, "$($res.realTarget)")) {
+                    Invoke-RestoreDirectory -LinkPath $link -ToolId $ctx.toolId
+                    return
+                }
+            }
+            $statusLbl.Text = "还原失败"
         }
     }
-    if ($ok) { $statusLbl.Text = "正在转移目录…" }
+    if ($ok) { $statusLbl.Text = "正在还原目录…" }
 }
 
 function Start-ToolMove([string]$ToolId) {
@@ -1593,40 +1737,10 @@ function Start-ToolMove([string]$ToolId) {
         [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
     if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
-    $ctx = @{
-        sources      = @($plan.roots | ForEach-Object { $_.path })
-        targetParent = $targetParent
-        toolId       = $ToolId
-        modulePath   = $modulePath
-        progress     = $script:progress
-    }
-
-    $ok = Start-BgTask -Label "正在转移 $($plan.name)" -ScriptText $script:moveScript -ArgList @($ctx) -OnDone {
-        param($out, $errText)
-        $items = @($out)
-        if ($items.Count -eq 0) {
-            [void][System.Windows.Forms.MessageBox]::Show("转移失败：$errText", "转移结果",
-                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
-            $statusLbl.Text = "转移失败"
-            return
-        }
-        $okCount = @($items | Where-Object { $_.ok }).Count
-        foreach ($it in $items) {
-            $res = if ($it.ok) { 'ok' } else { 'fail' }
-            $det = if ($it.ok) { "已转移到 $($it.target)（原路径保留目录联接）" } else { "$($it.error)" }
-            Add-OpLog -Action 'move' -Target "$($it.source)" -SizeBytes ([long]$it.sizeBytes) -Result $res -Detail $det -ToolId "$($ctx.toolId)"
-        }
-        $report = ($items | ForEach-Object {
-            if ($_.ok) { "✔ $($_.source)  →  $($_.target)" } else { "✘ $($_.source)：$($_.error)" }
-        }) -join "`n"
-        [void][System.Windows.Forms.MessageBox]::Show("转移完成 $okCount/$($items.Count)：`n`n$report",
-            "转移结果", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
-        $statusLbl.Text = "转移完成 · 正在刷新…"
-        try { $script:toolPlans[$ctx.toolId] = Get-AIToolTransferPlan -ToolId $ctx.toolId } catch { }
-        $lstTools.Invalidate()
-        Start-Scan @($ctx.toolId)
-    }
-    if ($ok) { $statusLbl.Text = "正在转移应用目录…" }
+    Start-MoveBatch -Sources @($plan.roots | ForEach-Object { $_.path }) -TargetParent $targetParent -ToolId $ToolId -Label "正在转移 $($plan.name)"
+    # 工具行按钮状态可能变化，刷新方案并重绘
+    try { $script:toolPlans[$ToolId] = Get-AIToolTransferPlan -ToolId $ToolId } catch { }
+    $lstTools.Invalidate()
 }
 
 function Add-OpLog([string]$Action, [string]$Target, [long]$SizeBytes, [string]$Result, [string]$Detail, [string]$ToolId) {
@@ -1913,8 +2027,13 @@ function Start-Clean {
     if ($dr -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
     $affected = @($targets | ForEach-Object { $_.toolId } | Where-Object { $_ } | Select-Object -Unique)
+    Invoke-CleanBatch -BatchTargets $targets -AffectedTools $affected
+}
+
+# 执行一批清理（含失败后占用检测 + 关闭进程重试）
+function Invoke-CleanBatch([object[]]$BatchTargets, [string[]]$AffectedTools) {
     $ctx = @{
-        targets  = $targets
+        targets  = $BatchTargets
         progress = $script:progress
     }
 
@@ -1930,12 +2049,6 @@ function Start-Clean {
             return
         }
 
-        $rmsg = "清理完成！`n`n成功：$($res.ok) 项`n失败：$($res.fail) 项`n释放空间：$(Format-Sz ([long]$res.freed))"
-        $rmsg += "`n`n已移入回收站，可从回收站还原。"
-        if ($res.fail -gt 0) {
-            $lines = @($res.msgs | Select-Object -First 8) -join "`n"
-            $rmsg += "`n`n失败原因（通常是程序正在运行、文件被占用）：`n$lines"
-        }
         # 写入操作记录
         foreach ($it in @($res.items)) {
             if (-not $it) { continue }
@@ -1945,17 +2058,46 @@ function Start-Clean {
                 Add-OpLog -Action 'delete' -Target "$($it.path)" -SizeBytes ([long]$it.sizeBytes) -Result 'fail' -Detail "$($it.error)" -ToolId "$($it.toolId)"
             }
         }
-        $icon = if ($res.fail -eq 0) { [System.Windows.Forms.MessageBoxIcon]::Information } else { [System.Windows.Forms.MessageBoxIcon]::Warning }
-        [System.Windows.Forms.MessageBox]::Show($rmsg, "清理结果", [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+
+        $statusLbl.Text = "清理结束"
+        $icon = [System.Windows.Forms.MessageBoxIcon]::Information
+        $rmsg = "清理完成！`n`n成功：$($res.ok) 项`n失败：$($res.fail) 项`n释放空间：$(Format-Sz ([long]$res.freed))`n`n已移入回收站，可从回收站还原。"
+
+        if ($res.fail -gt 0) {
+            $icon = [System.Windows.Forms.MessageBoxIcon]::Warning
+            $lines = @($res.msgs | Select-Object -First 8) -join "`n"
+            $rmsg += "`n`n失败原因（通常是程序正在运行、文件被占用）：`n$lines"
+            $rmsg += "`n`n要检测占用程序，关闭后自动重试失败项吗？"
+
+            $failedItems = @($res.items | Where-Object { -not $_.ok })
+            $failedPaths = @($failedItems | ForEach-Object { "$($_.path)" })
+            $failedTargets = @($BatchTargets | Where-Object { $p = "$($_.path)"; $failedPaths -contains $p })
+
+            $ans = [System.Windows.Forms.MessageBox]::Show($rmsg, "清理结果",
+                [System.Windows.Forms.MessageBoxButtons]::YesNo, $icon)
+            if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) {
+                if (Show-LockRetry $failedPaths) {
+                    Invoke-CleanBatch -BatchTargets $failedTargets -AffectedTools $AffectedTools
+                    return
+                }
+                # 未检测到占用（如已转移目录等其它原因）→ 显示原始结果
+                [System.Windows.Forms.MessageBox]::Show($rmsg.Replace("`n`n要检测占用程序，关闭后自动重试失败项吗？", ""), "清理结果",
+                    [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+            }
+        } else {
+            [System.Windows.Forms.MessageBox]::Show($rmsg, "清理结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+        }
 
         $statusLbl.Text = "清理完成 · 正在刷新受影响工具…"
-        if ($affected -and $affected.Count -gt 0) {
-            Start-Scan -ToolIds $affected
+        if ($AffectedTools -and $AffectedTools.Count -gt 0) {
+            Start-Scan -ToolIds $AffectedTools
         } else {
             Start-Scan @()
         }
     }
     if ($ok) { $statusLbl.Text = "正在清理…" }
+    return $ok
 }
 
 function Populate-ToolList {
