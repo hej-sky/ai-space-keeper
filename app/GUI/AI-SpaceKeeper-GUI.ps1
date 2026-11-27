@@ -218,6 +218,14 @@ function New-Btn([string]$text, [string]$kind, [int]$width) {
             $b.FlatAppearance.MouseOverBackColor = $T.HoverD1
             $b.FlatAppearance.MouseDownBackColor = $T.HoverD2
         }
+        'ghost' {
+            $b.BackColor = $T.Surface2
+            $b.ForeColor = $T.Text
+            $b.FlatAppearance.BorderSize = 1
+            $b.FlatAppearance.BorderColor = $T.Border
+            $b.FlatAppearance.MouseOverBackColor = $T.HoverG1
+            $b.FlatAppearance.MouseDownBackColor = $T.HoverG2
+        }
         default {
             $b.BackColor = $T.Surface2
             $b.ForeColor = $T.Text
@@ -227,6 +235,39 @@ function New-Btn([string]$text, [string]$kind, [int]$width) {
             $b.FlatAppearance.MouseDownBackColor = $T.HoverG2
         }
     }
+    # WinForms FlatStyle Flat 按钮有两个渲染坑：
+    # 1) Enabled=$false 时强制用 SystemColors.GrayText 画文字，忽略 ForeColor
+    # 2) FlatStyle Flat 下 ForeColor 偶尔不被正确应用（系统视觉样式干扰）
+    # 解决：挂 Paint 事件用 TextRenderer 强制重绘文字，背景/边框仍交给系统（保留 hover 效果）
+    $b.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $r = $s.ClientRectangle
+        # 先画一层 BackColor 覆盖掉系统可能用错误颜色画的文字
+        # （FlatStyle Flat hover 时系统会临时改 BackColor 再触发 Paint，所以 $s.BackColor 是正确值）
+        $bgBrush = New-Object System.Drawing.SolidBrush($s.BackColor)
+        $g.FillRectangle($bgBrush, $r)
+        $bgBrush.Dispose()
+        # 重绘边框
+        if ($s.FlatAppearance.BorderSize -gt 0) {
+            $pen = New-Object System.Drawing.Pen($s.FlatAppearance.BorderColor, $s.FlatAppearance.BorderSize)
+            $g.DrawRectangle($pen, 0, 0, $r.Width - 1, $r.Height - 1)
+            $pen.Dispose()
+        }
+        # 确定文字颜色
+        if ($s.Enabled) {
+            $textColor = $s.ForeColor
+        } else {
+            # 禁用态：ForeColor × 0.65，比正常稍暗但远清晰于 GrayText
+            $fc = $s.ForeColor
+            $textColor = [System.Drawing.Color]::FromArgb(
+                [Math]::Min(255, [int]($fc.R * 0.65)),
+                [Math]::Min(255, [int]($fc.G * 0.65)),
+                [Math]::Min(255, [int]($fc.B * 0.65)))
+        }
+        $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter
+        [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $r, $textColor, $flags)
+    })
     return $b
 }
 
