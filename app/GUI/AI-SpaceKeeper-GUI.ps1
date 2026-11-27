@@ -850,37 +850,71 @@ $script:toolPlans = @{}
 $lstTools.Add_AfterSelect({
     if ([DateTime]::Now -lt $script:suppressSelectUntil) { return }
     $node = $lstTools.SelectedNode
-    if ($node -and $node.Tag -is [hashtable] -and $node.Tag.ContainsKey('toolId')) {
-        if ($script:worker) {
-            $statusLbl.Text = "正在处理中，请稍候…"
-            return
-        }
-        Start-Scan @($node.Tag.toolId)
-    }
+    if (-not $node -or $node.Tag -isnot [hashtable]) { return }
+    # 选节点只更新右侧详情，不自动扫描（扫描只在行内「扫描」按钮点击时触发）
+    # 原逻辑是这里直接调 Start-Scan @($node.Tag.toolId)
 })
-# 点击工具行右侧的「转移」按钮
-$lstTools.Add_MouseDown({
-    param($s, $e)
-    $hit = $lstTools.GetNodeAt($e.X, $e.Y)
-    if (-not $hit -or $hit.Tag -isnot [hashtable] -or -not $hit.Tag.installed) { return }
-    $plan = $script:toolPlans[$hit.Tag.toolId]
+
+# 计算行内「扫描/转移」按钮的矩形区域，给 MouseMove（手型光标）和 MouseDown（命中检测）共用
+function Get-LineBtnRect([System.Windows.Forms.TreeNode]$node) {
+    if (-not $node -or $node.Tag -isnot [hashtable]) { return $null }
+    $plan = $script:toolPlans[$node.Tag.toolId]
+    $installed = $node.Tag.installed
     $scanW = 34; $moveW = 42; $gap = 6; $padRight = 8
-    $hasMove = ($plan -and $plan.movable)
-    $hasBlock = ($plan -and -not $plan.movable)
+    $hasMove = ($installed -and $plan -and $plan.movable)
+    $hasBlock = ($installed -and $plan -and -not $plan.movable)
     $rightW = $scanW
     if ($hasMove) { $rightW += $gap + $moveW }
     elseif ($hasBlock) { $rightW += $gap + 58 }
     $scanX = $lstTools.ClientSize.Width - $padRight - $rightW
+    $top = $node.Bounds.Top
+    $h = $node.Bounds.Height
+    $scanRect = New-Object System.Drawing.Rectangle($scanX, $top, $scanW, $h)
+    $moveRect = $null
+    if ($hasMove) {
+        $moveRect = New-Object System.Drawing.Rectangle($scanX + $scanW + $gap, $top, $moveW, $h)
+    } elseif ($hasBlock) {
+        $moveRect = New-Object System.Drawing.Rectangle($scanX + $scanW + $gap, $top, 58, $h)
+    }
+    return @{ scan=$scanRect; move=$moveRect; hasMove=$hasMove; hasBlock=$hasBlock }
+}
 
-    # 点「扫描」：只扫描这个工具
-    if ($e.X -ge $scanX -and $e.X -lt ($scanX + $scanW)) {
+# 鼠标在行内按钮区域时显示手型光标
+$lstTools.Add_MouseMove({
+    param($s, $e)
+    $hit = $lstTools.GetNodeAt($e.X, $e.Y)
+    if (-not $hit -or $hit.Tag -isnot [hashtable]) {
+        if ($lstTools.Cursor -ne [System.Windows.Forms.Cursors]::Default) { $lstTools.Cursor = [System.Windows.Forms.Cursors]::Default }
+        return
+    }
+    $rects = Get-LineBtnRect $hit
+    $onBtn = ($rects -and (($rects.scan -and $rects.scan.Contains($e.X, $e.Y)) -or ($rects.move -and $rects.move.Contains($e.X, $e.Y))))
+    $target = if ($onBtn) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default }
+    if ($lstTools.Cursor -ne $target) { $lstTools.Cursor = $target }
+})
+
+# 鼠标离开列表时还原
+$lstTools.Add_MouseLeave({
+    if ($lstTools.Cursor -ne [System.Windows.Forms.Cursors]::Default) { $lstTools.Cursor = [System.Windows.Forms.Cursors]::Default }
+})
+
+# 点击工具行右侧的「扫描」/「转移」按钮
+$lstTools.Add_MouseDown({
+    param($s, $e)
+    $hit = $lstTools.GetNodeAt($e.X, $e.Y)
+    if (-not $hit -or $hit.Tag -isnot [hashtable]) { return }
+    $rects = Get-LineBtnRect $hit
+    if (-not $rects) { return }
+
+    # 点「扫描」
+    if ($rects.scan -and $rects.scan.Contains($e.X, $e.Y)) {
         $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
         if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…" }
         else { Start-Scan @($hit.Tag.toolId) }
         return
     }
     # 点「转移」
-    if ($hasMove -and $e.X -ge ($scanX + $scanW)) {
+    if ($rects.move -and $rects.move.Contains($e.X, $e.Y) -and $rects.hasMove) {
         $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
         Start-ToolMove $hit.Tag.toolId
     }
