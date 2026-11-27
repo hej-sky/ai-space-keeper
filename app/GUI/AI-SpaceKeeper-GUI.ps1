@@ -2996,13 +2996,14 @@ Log "Step 2: ShowDialog"
 # 自测钩子：强制主题（在 ShowDialog 前应用，截图模式也生效）
 if ($env:AI_CLEANER_THEME) { [void](Apply-Theme $env:AI_CLEANER_THEME) }
 # 正常启动钩子：按设置自动扫描 + 静默检测更新（自测模式由上面自己的 Shown 处理）
-if (-not $capPath) {
+if (-not $capPath -and -not $script:shownHookAttached) {
     $null = $form.Add_Shown({
         try {
             if ($script:Settings.autoScanOnStart -and -not $autoScan) { Start-Scan @() }
             elseif ($script:Settings.checkUpdateOnStart) { Invoke-UpdateCheck -Silent }
         } catch { }
     })
+    $script:shownHookAttached = $true
 }
 [void]$form.ShowDialog()
 Log "Step 3: ShowDialog returned"
