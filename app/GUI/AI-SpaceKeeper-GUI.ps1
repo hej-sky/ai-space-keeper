@@ -201,26 +201,30 @@ function New-Btn([string]$text, [string]$kind, [int]$width) {
     $b.Font = $fontBase
     $b.Cursor = [System.Windows.Forms.Cursors]::Hand
     $b.UseVisualStyleBackColor = $false
+    $b.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+    $b.Padding = New-Object System.Windows.Forms.Padding(6, 0, 6, 0)
     switch ($kind) {
         'primary' {
             $b.BackColor = $T.AccentBg
             $b.ForeColor = [System.Drawing.Color]::White
-            $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(72, 128, 210)
-            $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(46, 88, 152)
+            $b.FlatAppearance.BorderColor = $T.Accent
+            $b.FlatAppearance.MouseOverBackColor = $T.Hover1
+            $b.FlatAppearance.MouseDownBackColor = $T.Hover2
         }
         'danger' {
             $b.BackColor = $T.DangerBg
             $b.ForeColor = [System.Drawing.Color]::White
-            $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(176, 68, 72)
-            $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(122, 44, 48)
+            $b.FlatAppearance.BorderColor = $T.Danger
+            $b.FlatAppearance.MouseOverBackColor = $T.HoverD1
+            $b.FlatAppearance.MouseDownBackColor = $T.HoverD2
         }
         default {
             $b.BackColor = $T.Surface2
             $b.ForeColor = $T.Text
             $b.FlatAppearance.BorderSize = 1
             $b.FlatAppearance.BorderColor = $T.Border
-            $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(54, 54, 66)
-            $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(38, 38, 46)
+            $b.FlatAppearance.MouseOverBackColor = $T.HoverG1
+            $b.FlatAppearance.MouseDownBackColor = $T.HoverG2
         }
     }
     return $b
@@ -665,14 +669,14 @@ $btnOnlyRelated.Add_Click({
         $btnOnlyRelated.BackColor = $T.AccentBg
         $btnOnlyRelated.ForeColor = [System.Drawing.Color]::White
         $btnOnlyRelated.FlatAppearance.BorderSize = 0
-        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(72, 128, 210)
+        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = $T.Hover1
         $btnOnlyRelated.Text = "只看关联 ●"
     } else {
         $btnOnlyRelated.BackColor = $T.Surface2
         $btnOnlyRelated.ForeColor = $T.Text
         $btnOnlyRelated.FlatAppearance.BorderSize = 1
         $btnOnlyRelated.FlatAppearance.BorderColor = $T.Border
-        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(54, 54, 66)
+        $btnOnlyRelated.FlatAppearance.MouseOverBackColor = $T.HoverG1
         $btnOnlyRelated.Text = "只看关联"
     }
     if ($script:allScanItems) { Show-TreeNodes $script:allScanItems }
@@ -2637,6 +2641,9 @@ function Apply-Theme([string]$ThemeId) {
             if ($map.ContainsKey($fa.MouseOverBackColor.ToArgb())) { $fa.MouseOverBackColor = $map[$fa.MouseOverBackColor.ToArgb()] }
             if ($map.ContainsKey($fa.MouseDownBackColor.ToArgb())) { $fa.MouseDownBackColor = $map[$fa.MouseDownBackColor.ToArgb()] }
             if ($map.ContainsKey($fa.BorderColor.ToArgb())) { $fa.BorderColor = $map[$fa.BorderColor.ToArgb()] }
+        }
+        if ($c -is [System.Windows.Forms.LinkLabel]) {
+            if ($map.ContainsKey($c.LinkColor.ToArgb())) { $c.LinkColor = $map[$c.LinkColor.ToArgb()] }
         }
         foreach ($child in $c.Controls) { Remap-Control $child }
     }
