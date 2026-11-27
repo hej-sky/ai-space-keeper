@@ -839,6 +839,85 @@ $lstTools.Add_DrawNode({
 })
 $leftPanel.Controls.Add($lstTools)
 
+# --- 左侧工具行：添加自定义目录 + 显示未安装开关 ---
+$leftToolbar = New-Object System.Windows.Forms.Panel
+$leftToolbar.Dock = 'Top'
+$leftToolbar.Height = 40
+$leftToolbar.BackColor = $T.Surface
+$leftPanel.Controls.Add($leftToolbar)
+
+$btnAddDir = New-Btn "＋ 添加目录" 'ghost' 96
+$btnAddDir.Location = New-Object System.Drawing.Point(12, 7)
+$btnAddDir.Height = 27
+$btnAddDir.Font = $fontSmall
+$btnAddDir.Add_Click({ Add-CustomToolDialog })
+$leftToolbar.Controls.Add($btnAddDir)
+
+$script:showUninstalled = $false
+$btnShowAll = New-Btn "显示未安装" 'ghost' 92
+$btnShowAll.Location = New-Object System.Drawing.Point(114, 7)
+$btnShowAll.Height = 27
+$btnShowAll.Font = $fontSmall
+$btnShowAll.Add_Click({
+    $script:showUninstalled = -not $script:showUninstalled
+    if ($script:showUninstalled) {
+        $btnShowAll.BackColor = $T.AccentBg
+        $btnShowAll.ForeColor = [System.Drawing.Color]::White
+        $btnShowAll.FlatAppearance.BorderSize = 0
+        $btnShowAll.Text = "显示未安装 ●"
+    } else {
+        $btnShowAll.BackColor = $T.Surface2
+        $btnShowAll.ForeColor = $T.Text
+        $btnShowAll.FlatAppearance.BorderSize = 1
+        $btnShowAll.FlatAppearance.BorderColor = $T.Border
+        $btnShowAll.Text = "显示未安装"
+    }
+    Populate-ToolList
+})
+$leftToolbar.Controls.Add($btnShowAll)
+
+# 自定义工具右键菜单（移除）
+$menuTools = New-Object System.Windows.Forms.ContextMenuStrip
+$miRemoveCustom = New-Object System.Windows.Forms.ToolStripMenuItem "移除此自定义目录"
+$miRemoveCustom.Add_Click({
+    $n = $lstTools.SelectedNode
+    if ($n -and $n.Tag -is [hashtable] -and $n.Tag.custom) { Remove-CustomTool $n.Tag.toolId }
+})
+[void]$menuTools.Items.Add($miRemoveCustom)
+[void]$menuTools.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$miInspectTool = New-Object System.Windows.Forms.ToolStripMenuItem "深度分析该工具数据目录"
+$miInspectTool.Add_Click({
+    $n = $lstTools.SelectedNode
+    if (-not ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)) { return }
+    $t = Get-AIToolData -ToolId $n.Tag.toolId | Select-Object -First 1
+    if (-not $t) { return }
+    foreach ($p in @($t.paths)) {
+        try { $rp = Resolve-EnvironmentMacros $p.resolve } catch { continue }
+        if ($rp -and (Test-Path -LiteralPath $rp)) {
+            $oldCursor = [System.Windows.Forms.Cursor]::Current
+            [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
+            try { $r = Get-AIToolInsight -Path $rp } catch { $r = $null }
+            finally { [System.Windows.Forms.Cursor]::Current = $oldCursor }
+            if ($r) {
+                Show-InsightDialog -Title "深度分析 — $($t.name)" -Body "$($r.summary)`r`n`r`n$($r.detail)" -Path $rp
+            }
+            break
+        }
+    }
+})
+[void]$menuTools.Items.Add($miInspectTool)
+$lstTools.ContextMenuStrip = $menuTools
+$menuTools.Add_Opening({
+    param($s, $e)
+    $n = $lstTools.GetNodeAt($lstTools.PointToClient([System.Windows.Forms.Cursor]::Position))
+    if ($n) { $lstTools.SelectedNode = $n }
+    $isCustom = ($n -and $n.Tag -is [hashtable] -and $n.Tag.custom)
+    $hasTool = ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)
+    $miRemoveCustom.Visible = [bool]$isCustom
+    $miInspectTool.Visible = [bool]$hasTool
+    if (-not ($isCustom -or $hasTool)) { $e.Cancel = $true }
+})
+
 $leftHeader = New-Object System.Windows.Forms.Panel
 $leftHeader.Dock = 'Top'
 $leftHeader.Height = 58
@@ -1894,8 +1973,12 @@ function Populate-ToolList {
         @{ key = 'ai-editor';        label = "AI 代码编辑器" },
         @{ key = 'ai-cli';           label = "AI 命令行" },
         @{ key = 'ai-chat';          label = "AI 聊天" },
-        @{ key = 'ai-model-runtime'; label = "本地模型" }
+        @{ key = 'ai-model-runtime'; label = "本地模型" },
+        @{ key = 'ai-custom';        label = "自定义目录" }
     )
+
+    # 默认只显示已安装的工具，「显示未安装」开关打开后才显示全部
+    if (-not $script:showUninstalled) { $tools = @($tools | Where-Object { $_.installed }) }
 
     # 计算每个已安装工具的整体目录转移方案（决定行内显示「转移」还是「无法转移」）
     $script:toolPlans = @{}
@@ -1911,8 +1994,8 @@ function Populate-ToolList {
 
         foreach ($tool in @($tools | Where-Object { $_.category -eq $cat.key })) {
             $tn = New-Object System.Windows.Forms.TreeNode
-            $tn.Tag = @{ toolId = $tool.id; installed = $tool.installed }
-            $tn.Text = $tool.name
+            $tn.Tag = @{ toolId = $tool.id; installed = $tool.installed; custom = [bool]$tool.custom }
+            $tn.Text = if ($tool.custom) { "$($tool.name) ＊" } else { $tool.name }
             $tn.ForeColor = if ($tool.installed) { $T.Text } else { $T.TextDim }
             if ($tool.installed) {
                 $pl = $script:toolPlans[$tool.id]
@@ -1933,8 +2016,152 @@ function Populate-ToolList {
     $lstTools.EndUpdate()
 
     $installed = @($tools | Where-Object { $_.installed }).Count
-    $lblLeftCount.Text = "$($tools.Count) 个工具 · $installed 个已安装"
-    $statusLbl.Text = "已检测到 $installed 个已安装 AI 工具 · 点工具行「扫描」可单独扫描，或「扫描全部」"
+    $lblLeftCount.Text = "$installed 个已安装 · 共 $($tools.Count) 个"
+    if ($script:showUninstalled) {
+        $statusLbl.Text = "已检测到 $installed 个已安装 AI 工具（含未安装显示）· 点工具行「扫描」可单独扫描"
+    } else {
+        $statusLbl.Text = "已检测到 $installed 个 AI 工具 · 点工具行「扫描」可单独扫描，「＋添加目录」可扫描任意文件夹"
+    }
+}
+
+# ============ 自定义目录 ============
+function Get-CustomToolsPath {
+    return (Join-Path $script:AppRoot "Data\custom-tools.json")
+}
+
+function Add-CustomTool([string]$Name, [string]$DirPath) {
+    $file = Get-CustomToolsPath
+    $tools = @()
+    if (Test-Path -LiteralPath $file) {
+        try {
+            $obj = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($obj.tools) { $tools = @($obj.tools) }
+        } catch { }
+    }
+    # 去重：同一路径只保留一个
+    $norm = $DirPath.TrimEnd('\').ToLowerInvariant()
+    $tools = @($tools | Where-Object {
+        $p = "$($_.paths[0].resolve)".TrimEnd('\')
+        $p.ToLowerInvariant() -ne $norm
+    })
+    $entry = [PSCustomObject]@{
+        id             = "custom-$([DateTimeOffset]::Now.ToUnixTimeSeconds())"
+        name           = $Name
+        category       = 'ai-custom'
+        platforms      = @('windows')
+        custom         = $true
+        installChecks  = @(@{ type = 'directory'; path = $DirPath })
+        paths          = @(@{
+            name   = $Name
+            type   = 'directory'
+            resolve = $DirPath
+            risk   = 'warning'
+            note   = '自定义目录 - 清理前请自行确认内容'
+        })
+    }
+    $out = @{ version = '1.0.0'; tools = @($tools) + @($entry) }
+    $json = $out | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding($true)))
+    Populate-ToolList
+    return $entry.id
+}
+
+function Remove-CustomTool([string]$ToolId) {
+    $file = Get-CustomToolsPath
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    try {
+        $obj = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+        $remain = @($obj.tools | Where-Object { $_.id -ne $ToolId })
+        $json = @{ version = '1.0.0'; tools = $remain } | ConvertTo-Json -Depth 10
+        [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding($true)))
+    } catch { }
+    Populate-ToolList
+}
+
+function Add-CustomToolDialog {
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "添加自定义目录"
+    $dlg.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    $dlg.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
+    $dlg.ClientSize = New-Object System.Drawing.Size(440, 176)
+    $dlg.BackColor = $T.Surface
+    $dlg.Font = $fontBase
+
+    $lblN = New-Object System.Windows.Forms.Label
+    $lblN.Text = "显示名称："
+    $lblN.Location = New-Object System.Drawing.Point(16, 18)
+    $lblN.AutoSize = $true
+    $lblN.ForeColor = $T.Text
+    $dlg.Controls.Add($lblN)
+
+    $txtN = New-Object System.Windows.Forms.TextBox
+    $txtN.Location = New-Object System.Drawing.Point(96, 14)
+    $txtN.Size = New-Object System.Drawing.Size(324, 24)
+    $dlg.Controls.Add($txtN)
+
+    $lblP = New-Object System.Windows.Forms.Label
+    $lblP.Text = "目录路径："
+    $lblP.Location = New-Object System.Drawing.Point(16, 54)
+    $lblP.AutoSize = $true
+    $lblP.ForeColor = $T.Text
+    $dlg.Controls.Add($lblP)
+
+    $txtP = New-Object System.Windows.Forms.TextBox
+    $txtP.Location = New-Object System.Drawing.Point(96, 50)
+    $txtP.Size = New-Object System.Drawing.Size(250, 24)
+    $dlg.Controls.Add($txtP)
+
+    $btnBrowse = New-Btn "浏览…" 'ghost' 66
+    $btnBrowse.Location = New-Object System.Drawing.Point(354, 49)
+    $btnBrowse.Height = 26
+    $btnBrowse.Font = $fontSmall
+    $btnBrowse.Add_Click({
+        $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+        $fb.Description = "选择要纳入管理的目录"
+        if ($fb.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK) { $txtP.Text = $fb.SelectedPath }
+    })
+    $dlg.Controls.Add($btnBrowse)
+
+    $lblTip = New-Object System.Windows.Forms.Label
+    $lblTip.Text = "提示：会递归统计体积、评估可清理性，支持 %USERPROFILE% 等变量；右键可移除。"
+    $lblTip.Location = New-Object System.Drawing.Point(16, 88)
+    $lblTip.Size = New-Object System.Drawing.Size(408, 34)
+    $lblTip.ForeColor = $T.TextDim
+    $lblTip.Font = $fontSmall
+    $dlg.Controls.Add($lblTip)
+
+    $btnOk = New-Btn "添加并扫描" 'primary' 110
+    $btnOk.Location = New-Object System.Drawing.Point(222, 130)
+    $dlg.Controls.Add($btnOk)
+
+    $btnCancel = New-Btn "取消" 'ghost' 76
+    $btnCancel.Location = New-Object System.Drawing.Point(344, 130)
+    $dlg.CancelButton = $btnCancel
+    $dlg.Controls.Add($btnCancel)
+
+    $btnOk.Add_Click({
+        $name = $txtN.Text.Trim()
+        $path = $txtP.Text.Trim()
+        if (-not $name) { $name = Split-Path $path -Leaf }
+        if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Container)) {
+            [void][System.Windows.Forms.MessageBox]::Show("目录不存在，请检查路径。", "提示",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+            return
+        }
+        $dlg.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    })
+    $btnCancel.Add_Click({ $dlg.DialogResult = [System.Windows.Forms.DialogResult]::Cancel })
+
+    if ($dlg.ShowDialog($form) -ne [System.Windows.Forms.DialogResult]::OK) { $dlg.Dispose(); return }
+    $name = $txtN.Text.Trim(); if (-not $name) { $name = Split-Path $txtP.Text.Trim() -Leaf }
+    $path = $txtP.Text.Trim()
+    $dlg.Dispose()
+    $newId = Add-CustomTool -Name $name -DirPath $path
+    # 自动扫描新目录
+    if ($newId) { Start-Scan @($newId) }
 }
 
 # ============ 6. 事件 ============

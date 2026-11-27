@@ -221,11 +221,22 @@ function Get-AIToolData {
     if (-not (Test-Path -LiteralPath $jsonPath)) { Write-Error "tools.json not found"; return @() }
     try {
         $data = (Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8) | ConvertFrom-Json
+        $tools = @($data.tools)
+
+        # 合并用户自定义工具（custom-tools.json，GUI「添加目录」生成）
+        $customPath = Join-Path $PSScriptRoot "..\Data\custom-tools.json"
+        if (Test-Path -LiteralPath $customPath) {
+            try {
+                $custom = (Get-Content -LiteralPath $customPath -Raw -Encoding UTF8) | ConvertFrom-Json
+                if ($custom.tools) { $tools = @($tools) + @($custom.tools) }
+            } catch { }
+        }
+
         if ($ToolId) {
-            $t = $data.tools | Where-Object { $_.id -eq $ToolId }
+            $t = $tools | Where-Object { $_.id -eq $ToolId }
             return if ($t) { @($t) } else { @() }
         }
-        return @($data.tools)
+        return $tools
     } catch { Write-Error "Parse tools.json failed: $_"; return @() }
 }
 
