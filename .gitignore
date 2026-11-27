@@ -17,3 +17,4 @@ app/**/bin/
 # 个人本地目录
 .vscode/
 .idea/
+app/Data/settings.json
