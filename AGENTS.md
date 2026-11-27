@@ -15,7 +15,7 @@
 
 ## 2. 仓库里有两套实现（先搞清楚这一点）
 
-| | 旧版（稳定、已发布） | 新版（Tauri 桌面版，开发中） |
+| 对比项 | 旧版（稳定、已发布） | 新版（Tauri 桌面版，开发中） |
 |---|---|---|
 | 目录 | `app/` | `desktop/` |
 | 版本 | `0.4.1`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.0.0`（`desktop/app/package.json`、`tauri.conf.json`、`Cargo.toml`） |
