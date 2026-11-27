@@ -322,7 +322,25 @@ $form.MinimumSize = New-Object System.Drawing.Size([Math]::Min(1000, $fw), [Math
 # 窗口与任务栏图标
 try {
     $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"
-    if (Test-Path -LiteralPath $icoFile) { $form.Icon = New-Object System.Drawing.Icon($icoFile) }
+    if (Test-Path -LiteralPath $icoFile) {
+        $form.Icon = New-Object System.Drawing.Icon($icoFile)
+        # WinForms $form.Icon 只保证标题栏图标，Windows 10/11 任务栏可能显示进程 exe 默认图标
+        # 用 WM_SETICON 强制设置 ICON_SMALL（任务栏/标题栏）和 ICON_BIG（Alt+Tab）
+        try {
+            $null = $form.Handle   # 触发窗口句柄创建
+            Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class SetIco {
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    public const uint WM_SETICON = 0x0080;
+}
+"@
+            $big = [System.Drawing.Icon]::FromHandle($form.Icon.Handle)
+            $small = New-Object System.Drawing.Icon($big, 16, 16)
+            [void][SetIco]::SendMessage($form.Handle, [SetIco]::WM_SETICON, [IntPtr]0, $small.Handle)
+            [void][SetIco]::SendMessage($form.Handle, [SetIco]::WM_SETICON, [IntPtr]1, $big.Handle)
+        } catch { }
+    }
 } catch { }
 
 $clientW = $form.ClientSize.Width
