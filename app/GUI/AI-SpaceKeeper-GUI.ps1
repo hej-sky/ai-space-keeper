@@ -599,7 +599,7 @@ $flowLeftBtns = New-Object System.Windows.Forms.FlowLayoutPanel
 $flowLeftBtns.Dock = 'Fill'
 $flowLeftBtns.BackColor = $T.Surface
 $flowLeftBtns.WrapContents = $false
-$flowLeftBtns.Padding = New-Object System.Windows.Forms.Padding(16, 12, 0, 0)
+$flowLeftBtns.Padding = New-Object System.Windows.Forms.Padding(16, 11, 0, 12)
 $btnBar.Controls.Add($flowLeftBtns)
 
 $btnScanAll = New-Btn "扫描全部" 'primary' 100
@@ -2610,8 +2610,7 @@ function Invoke-UpdateCheck([switch]$Silent) {
             }
             $statusLbl.Text = "发现新版本 v$remote"
         } else {
-            if ($Silent) { $statusLbl.Text = "已是最新版本 v$script:AppVersion" }
-            else { [void][System.Windows.Forms.MessageBox]::Show("当前已是最新版本 v$script:AppVersion。", "检测更新", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) }
+            if (-not $Silent) { $statusLbl.Text = "已是最新版本 v$script:AppVersion" }
         }
     }
     if ($ok -and -not $Silent) { $statusLbl.Text = "正在检测更新…" }
@@ -2721,10 +2720,24 @@ function Show-SettingsDialog {
             [void](Apply-Theme $tid)
             $script:Settings.theme = $tid
             Save-AppSettings
-            # 主题切换后同步对话框自身配色
-            $dlg.BackColor = $T.Surface
-            $cboTheme.BackColor = $T.Surface2
-            $cboTheme.ForeColor = $T.Text
+            # 刷新设置对话框自身（Apply-Theme 只刷主窗口）
+            function RemapDlg([System.Windows.Forms.Control]$c) {
+                $c.BackColor = $T.Surface
+                if ($c -is [System.Windows.Forms.Label]) { $c.ForeColor = $T.Text; if ($c.Font -eq $fontH2) { $c.ForeColor = $T.Text } }
+                if ($c -is [System.Windows.Forms.Button]) {
+                    $c.BackColor = if ($c.Text -eq '完成') { $T.AccentBg } else { $T.Surface2 }
+                    $c.ForeColor = if ($c.Text -eq '完成') { [System.Drawing.Color]::White } else { $T.Text }
+                    $c.FlatAppearance.BorderColor = $T.Border
+                }
+                if ($c -is [System.Windows.Forms.ComboBox]) {
+                    $c.BackColor = $T.Surface2; $c.ForeColor = $T.Text
+                    try { $c.BorderColor = $T.Border } catch { }
+                }
+                if ($c -is [System.Windows.Forms.CheckBox]) { $c.ForeColor = $T.Text; $c.BackColor = $T.Surface }
+                foreach ($child in $c.Controls) { RemapDlg $child }
+            }
+            RemapDlg $dlg
+            $dlg.Invalidate($true)
         }
     })
 
