@@ -77,9 +77,9 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
-也可直接下载仓库内的预览版：
+也可直接下载仓库内的预览版压缩包（约 3.4 MB，解压后运行）：
 
-https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/desktop/AI-SpaceKeeper-2.0.0-preview.exe
+https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/desktop/AI-SpaceKeeper-2.0.0-preview.zip
 
 **从源码构建 / 开发预览**：
 
