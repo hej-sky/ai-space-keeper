@@ -1,5 +1,5 @@
 // AI SpaceKeeper · Tauri 后端
-// 负责：工具库加载、扫描调度、清理（回收站）、操作记录、设置持久化
+// 负责：工具库加载、扫描调度、清理（回收站）、操作记录、设置持久化、大文件夹搬家
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,6 +9,8 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use spacekeeper_core as core;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+mod transfer;
 
 /// 内置工具库：编译期嵌入，保证绿色版复制到任何机器都能用
 const BUILTIN_TOOLS: &str = include_str!("../../../../app/Data/tools.json");
@@ -415,6 +417,131 @@ fn add_custom_tool(
 }
 
 // ============================================================
+// 大文件夹搬家（搬移 + 目录联接）
+// ============================================================
+/// 弹出系统文件夹选择框（走 PowerShell 的 FolderBrowserDialog，不引入额外依赖）
+#[tauri::command]
+fn pick_folder(initial: Option<String>) -> Result<Option<String>, String> {
+    let out_file = std::env::temp_dir().join(format!(
+        "aisk-pick-{}.txt",
+        Utc::now().timestamp_millis()
+    ));
+    let script = r#"
+Add-Type -AssemblyName System.Windows.Forms | Out-Null
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = '选择文件夹'
+$d.ShowNewFolderButton = $true
+if ($env:AISK_PICK_INIT -and (Test-Path -LiteralPath $env:AISK_PICK_INIT)) { $d.SelectedPath = $env:AISK_PICK_INIT }
+if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+    [System.IO.File]::WriteAllText($env:AISK_PICK_OUT, $d.SelectedPath, (New-Object System.Text.UTF8Encoding($false)))
+}
+"#;
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .env("AISK_PICK_INIT", initial.unwrap_or_default())
+        .env("AISK_PICK_OUT", &out_file);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW：不弹黑色控制台
+    }
+    cmd.status().map_err(|e| format!("打开文件夹选择框失败：{e}"))?;
+    if out_file.is_file() {
+        let text = fs::read_to_string(&out_file).unwrap_or_default();
+        let _ = fs::remove_file(&out_file);
+        let picked = text.trim().to_string();
+        if !picked.is_empty() {
+            return Ok(Some(picked));
+        }
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+async fn inspect_path(path: String) -> Result<transfer::PathInspect, String> {
+    // 体积统计可能较慢，放到阻塞线程池，避免卡界面
+    tauri::async_runtime::spawn_blocking(move || transfer::inspect_path(&path))
+        .await
+        .map_err(|e| format!("检测线程异常：{e}"))?
+}
+
+#[tauri::command]
+async fn move_with_link(
+    app: AppHandle,
+    source: String,
+    target_parent: String,
+) -> Result<transfer::TransferResult, String> {
+    let handle = app.clone();
+    let src_label = source.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        transfer::move_with_link(&source, &target_parent, |p| {
+            let _ = handle.emit("transfer-progress", p);
+        })
+    })
+    .await
+    .map_err(|e| format!("搬移线程异常：{e}"))??;
+
+    append_log(
+        &app,
+        &LogEntry {
+            time: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            action: "搬家".to_string(),
+            target: src_label,
+            size_human: res.size_human.clone(),
+            result: "成功".to_string(),
+            detail: format!("已搬到 {}（原路径保留目录联接）", res.target),
+            tool_id: String::new(),
+        },
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+fn link_existing(app: AppHandle, source: String, target: String) -> Result<transfer::TransferResult, String> {
+    let res = transfer::link_existing(&source, &target)?;
+    append_log(
+        &app,
+        &LogEntry {
+            time: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            action: "建链".to_string(),
+            target: source,
+            size_human: res.size_human.clone(),
+            result: "成功".to_string(),
+            detail: format!("原路径已指向 {}", res.target),
+            tool_id: String::new(),
+        },
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+async fn restore_link(app: AppHandle, link: String) -> Result<transfer::TransferResult, String> {
+    let handle = app.clone();
+    let label = link.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        transfer::restore_link(&link, |p| {
+            let _ = handle.emit("transfer-progress", p);
+        })
+    })
+    .await
+    .map_err(|e| format!("还原线程异常：{e}"))??;
+
+    append_log(
+        &app,
+        &LogEntry {
+            time: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            action: "还原".to_string(),
+            target: label,
+            size_human: res.size_human.clone(),
+            result: "成功".to_string(),
+            detail: format!("数据已从 {} 搬回原位置", res.target),
+            tool_id: String::new(),
+        },
+    );
+    Ok(res)
+}
+
+// ============================================================
 // 入口
 // ============================================================
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -435,7 +562,12 @@ pub fn run() {
             clean_items,
             read_log,
             open_path,
-            add_custom_tool
+            add_custom_tool,
+            pick_folder,
+            inspect_path,
+            move_with_link,
+            link_existing,
+            restore_link
         ])
         .run(tauri::generate_context!())
         .expect("AI SpaceKeeper 启动失败");

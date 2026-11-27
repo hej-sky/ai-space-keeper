@@ -17,6 +17,7 @@
         <span class="st">AI SpaceKeeper · 智能安全分级</span>
       </div>
       <div class="titlebar-spacer"></div>
+      <button class="mbtn" id="btnTransfer" type="button" title="把大文件夹搬到其他盘并建立目录联接">⇄ 空间搬家</button>
       <button class="mbtn" id="btnSettings" type="button" title="打开设置">⚙ 设置</button>
     </header>
 
@@ -185,6 +186,107 @@
         <span class="sp"></span>
         <button class="mbtn" id="btnCancelAdd" type="button">取消</button>
         <button class="mbtn primary" id="btnConfirmAdd" type="button">添加</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 空间搬家：搬移 + 目录联接 -->
+  <div class="overlay" id="transferOverlay" hidden>
+    <section class="dialog transfer" role="dialog" aria-modal="true" aria-labelledby="transferTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="transferTitle">空间搬家 · 无损迁移大文件夹</b>
+        <button class="icon-btn" id="btnCloseTransfer" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <div class="tabs" role="tablist">
+          <button class="tab on" id="tabMove" type="button" role="tab" aria-selected="true">模式A · 搬家并建链接</button>
+          <button class="tab" id="tabLink" type="button" role="tab" aria-selected="false">模式B · 只建链接</button>
+          <button class="tab" id="tabRestore" type="button" role="tab" aria-selected="false">还原</button>
+        </div>
+
+        <!-- 模式A -->
+        <div class="tabpanel" id="panelMove">
+          <div class="field">
+            <label for="mvSource">源目录（要搬走的文件夹）</label>
+            <div class="pathrow">
+              <input id="mvSource" type="text" placeholder="例如：C:\Users\Administrator\AppData\Roaming\Tencent" />
+              <button class="mbtn" id="btnPickMvSource" type="button">浏览</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="mvTarget">目标父目录（会在其中创建同名子目录）</label>
+            <div class="pathrow">
+              <input id="mvTarget" type="text" placeholder="例如：D:\BigData" />
+              <button class="mbtn" id="btnPickMvTarget" type="button">浏览</button>
+            </div>
+          </div>
+          <div class="inspect" id="mvInspect" hidden></div>
+          <div class="tips">
+            · 搬家前请先完全退出对应软件，否则文件被占用会失败<br />
+            · 原位置会保留「目录联接」，软件与配置无需任何改动<br />
+            · 目标盘必须是 NTFS，且剩余空间要大于文件夹体积
+          </div>
+          <div class="confirm" id="mvConfirm" hidden></div>
+          <div class="actions">
+            <button class="mbtn primary" id="btnStartMove" type="button">开始搬家</button>
+          </div>
+        </div>
+
+        <!-- 模式B -->
+        <div class="tabpanel" id="panelLink" hidden>
+          <div class="field">
+            <label for="lkSource">原路径（软件读取的位置，需为空或不存在）</label>
+            <div class="pathrow">
+              <input id="lkSource" type="text" placeholder="例如：C:\Users\Administrator\AppData\Roaming\Tencent" />
+              <button class="mbtn" id="btnPickLkSource" type="button">浏览</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="lkTarget">真实数据目录（你已经手动搬到的位置）</label>
+            <div class="pathrow">
+              <input id="lkTarget" type="text" placeholder="例如：D:\BigData\Tencent" />
+              <button class="mbtn" id="btnPickLkTarget" type="button">浏览</button>
+            </div>
+          </div>
+          <div class="inspect" id="lkInspect" hidden></div>
+          <div class="tips">· 适合你已经手动把文件夹剪到 D 盘的情况：原位置已空，这里只负责补建链接。</div>
+          <div class="confirm" id="lkConfirm" hidden></div>
+          <div class="actions">
+            <button class="mbtn primary" id="btnStartLink" type="button">建立链接</button>
+          </div>
+        </div>
+
+        <!-- 还原 -->
+        <div class="tabpanel" id="panelRestore" hidden>
+          <div class="field">
+            <label for="rsLink">已搬家的目录（目录联接）</label>
+            <div class="pathrow">
+              <input id="rsLink" type="text" placeholder="例如：C:\Users\Administrator\AppData\Roaming\Tencent" />
+              <button class="mbtn" id="btnPickRsLink" type="button">浏览</button>
+            </div>
+          </div>
+          <div class="inspect" id="rsInspect" hidden></div>
+          <div class="tips">· 还原会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据。</div>
+          <div class="confirm" id="rsConfirm" hidden></div>
+          <div class="actions">
+            <button class="mbtn danger" id="btnStartRestore" type="button">还原到原位置</button>
+          </div>
+        </div>
+
+        <div class="tprog" id="tprog" hidden>
+          <div class="tprog-row">
+            <span id="tprogText">准备中…</span>
+            <span id="tprogPct">0%</span>
+          </div>
+          <span class="tprog-track"><i id="tprogFill"></i></span>
+        </div>
+        <div class="tlog" id="tlog" hidden></div>
+      </div>
+      <div class="dlg-foot">
+        <span class="log-hint">搬移与还原都会写入操作记录 · 目录联接无需管理员权限</span>
+        <span class="sp"></span>
+        <button class="mbtn primary" id="btnTransferDone" type="button">关闭</button>
       </div>
     </section>
   </div>

@@ -27,6 +27,7 @@ import {
   type TreeNode,
 } from "./tree";
 import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type LogEntry, type ScanItem, type ToolInfo } from "./types";
+import { closeTransfer, initTransfer } from "./transfer";
 
 // ============================================================
 // 主题定义（与 design/index.html 的 8 套皮肤一一对应）
@@ -836,6 +837,7 @@ function bindEvents(): void {
       scanAllTools();
     } else if (e.key === "Escape") {
       for (const overlay of [el.settingsOverlay, el.logOverlay, el.addOverlay]) overlay.hidden = true;
+      closeTransfer();
     }
   });
 }
@@ -897,6 +899,7 @@ function renderAll(): void {
 async function bootstrap(): Promise<void> {
   buildThemeControls();
   bindEvents();
+  initTransfer(() => setStatus("搬家结果已写入操作记录 · 可重新扫描查看最新占用"));
 
   try {
     const [settings, tools] = await Promise.all([getSettings(), getTools()]);

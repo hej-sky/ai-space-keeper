@@ -1,7 +1,7 @@
 // 后端桥接：Tauri 内走 invoke/事件；浏览器内走模拟数据（便于纯前端调试）
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type LogEntry, type ScanItem, type ScanProgress, type ToolInfo } from "./types";
+import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type LogEntry, type PathInspect, type ScanItem, type ScanProgress, type ToolInfo, type TransferProgress, type TransferResult } from "./types";
 import { MOCK_LOGS, MOCK_TOOLS, mockScanItems } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -101,4 +101,53 @@ export async function addCustomTool(name: string, path: string): Promise<ToolInf
     return { id: `custom-${Date.now()}`, name, category: "custom", platforms: ["windows"], installed: true, pathCount: 1 };
   }
   return invoke<ToolInfo>("add_custom_tool", { name, path });
+}
+
+// ============================================================
+// 空间搬家（仅桌面版可用）
+// ============================================================
+const DESKTOP_ONLY = "空间搬家需要桌面版才能执行（浏览器预览不支持）";
+
+export async function pickFolder(initial?: string): Promise<string | null> {
+  if (!isTauri) throw new Error(DESKTOP_ONLY);
+  return invoke<string | null>("pick_folder", { initial: initial || null });
+}
+
+export async function inspectPath(path: string): Promise<PathInspect> {
+  if (!isTauri) throw new Error(DESKTOP_ONLY);
+  return invoke<PathInspect>("inspect_path", { path });
+}
+
+/** 进度事件只在 Tauri 内存在；浏览器下直接执行（会抛错） */
+async function withTransferProgress<T>(run: () => Promise<T>, onProgress?: (p: TransferProgress) => void): Promise<T> {
+  if (!isTauri) throw new Error(DESKTOP_ONLY);
+  let off: (() => void) | null = null;
+  if (onProgress) {
+    off = await listen<TransferProgress>("transfer-progress", (e) => onProgress(e.payload));
+  }
+  try {
+    return await run();
+  } finally {
+    off?.();
+  }
+}
+
+export async function moveWithLink(
+  source: string,
+  targetParent: string,
+  onProgress?: (p: TransferProgress) => void,
+): Promise<TransferResult> {
+  return withTransferProgress(
+    () => invoke<TransferResult>("move_with_link", { source, targetParent }),
+    onProgress,
+  );
+}
+
+export async function linkExisting(source: string, target: string): Promise<TransferResult> {
+  if (!isTauri) throw new Error(DESKTOP_ONLY);
+  return invoke<TransferResult>("link_existing", { source, target });
+}
+
+export async function restoreLink(link: string, onProgress?: (p: TransferProgress) => void): Promise<TransferResult> {
+  return withTransferProgress(() => invoke<TransferResult>("restore_link", { link }), onProgress);
 }

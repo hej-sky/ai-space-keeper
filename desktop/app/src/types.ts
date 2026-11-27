@@ -68,6 +68,39 @@ export const DEFAULT_SETTINGS: AppSettings = {
   checkUpdateOnStart: true,
 };
 
+// ============================================================
+// 空间搬家（搬移 + 目录联接）
+// ============================================================
+export interface PathInspect {
+  exists: boolean;
+  isDir: boolean;
+  isLink: boolean;
+  linkTarget: string;
+  sizeBytes: number;
+  sizeHuman: string;
+  volume: string;
+  volumeFormat: string;
+  freeBytes: number;
+  freeHuman: string;
+}
+
+export interface TransferProgress {
+  phase: "scan" | "move" | "link" | "done";
+  percent: number;
+  copiedBytes: number;
+  totalBytes: number;
+  speed: number;
+}
+
+export interface TransferResult {
+  ok: boolean;
+  source: string;
+  target: string;
+  sizeBytes: number;
+  sizeHuman: string;
+  error: string;
+}
+
 // 评估等级 → 界面文案 / 样式
 export const RISK_META: Record<Assessment, { label: string; cls: string }> = {
   safe: { label: "可安全清理", cls: "safe" },
