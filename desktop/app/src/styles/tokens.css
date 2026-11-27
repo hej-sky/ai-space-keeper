@@ -1,0 +1,228 @@
+/* ==========================================================
+   AI SpaceKeeper · 设计令牌
+   与 design/index.html 保持同源：8 套主题 = 经典 4 + 设计 4
+   ========================================================== */
+
+:root {
+  --font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Consolas", monospace;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+/* 1 星海（标准） */
+[data-theme="deep-blue-black"] {
+  --bg-primary: #0a0e1a;
+  --bg-secondary: #0f1420;
+  --bg-tertiary: #161c2c;
+  --bg-elevated: #1b2236;
+  --border-subtle: #1e2638;
+  --border-strong: #2a3550;
+  --text-primary: #e8edf5;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-primary: #3b82f6;
+  --accent-secondary: #00d4ff;
+  --accent-soft: rgba(59, 130, 246, 0.15);
+  --accent-glow: rgba(59, 130, 246, 0.45);
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --risk-safe: #10b981;
+  --risk-confirm: #f59e0b;
+  --risk-notice: #f97316;
+  --risk-danger: #ef4444;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --overlay: rgba(4, 7, 14, 0.66);
+  --scheme: dark;
+}
+
+/* 2 琥珀（标准） */
+[data-theme="obsidian-amber"] {
+  --bg-primary: #14100a;
+  --bg-secondary: #1a1408;
+  --bg-tertiary: #221a0e;
+  --bg-elevated: #2b2214;
+  --border-subtle: #2a2014;
+  --border-strong: #3d2e1a;
+  --text-primary: #f5e6d3;
+  --text-secondary: #b8a888;
+  --text-muted: #7a6e58;
+  --accent-primary: #f59e0b;
+  --accent-secondary: #ff8c42;
+  --accent-soft: rgba(245, 158, 11, 0.15);
+  --accent-glow: rgba(245, 158, 11, 0.45);
+  --success: #84cc16;
+  --warning: #f59e0b;
+  --danger: #dc2626;
+  --risk-safe: #84cc16;
+  --risk-confirm: #f59e0b;
+  --risk-notice: #ff8c42;
+  --risk-danger: #dc2626;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --overlay: rgba(12, 9, 5, 0.7);
+  --scheme: dark;
+}
+
+/* 3 极光（标准） */
+[data-theme="aurora-cyan"] {
+  --bg-primary: #050f0d;
+  --bg-secondary: #0a1a16;
+  --bg-tertiary: #0e221c;
+  --bg-elevated: #122a22;
+  --border-subtle: #132a22;
+  --border-strong: #1e4035;
+  --text-primary: #d4f5e8;
+  --text-secondary: #7fbfa8;
+  --text-muted: #4a7a68;
+  --accent-primary: #10b981;
+  --accent-secondary: #14e8a0;
+  --accent-soft: rgba(16, 185, 129, 0.15);
+  --accent-glow: rgba(16, 185, 129, 0.45);
+  --success: #10b981;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --risk-safe: #10b981;
+  --risk-confirm: #fbbf24;
+  --risk-notice: #14e8a0;
+  --risk-danger: #f87171;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --overlay: rgba(2, 8, 7, 0.68);
+  --scheme: dark;
+}
+
+/* 4 晴空（标准） */
+[data-theme="daylight-white"] {
+  --bg-primary: #f0f2f5;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #e8ebf0;
+  --bg-elevated: #ffffff;
+  --border-subtle: #d8dde6;
+  --border-strong: #b8c0cc;
+  --text-primary: #1a2332;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --accent-primary: #2563eb;
+  --accent-secondary: #06b6d4;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+  --accent-glow: rgba(37, 99, 235, 0.25);
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --risk-safe: #059669;
+  --risk-confirm: #d97706;
+  --risk-notice: #0891b2;
+  --risk-danger: #dc2626;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --overlay: rgba(15, 23, 42, 0.28);
+  --scheme: light;
+}
+
+/* 护眼 · 墨夜 */
+[data-theme="deep-classic"] {
+  --bg-primary: #18181e;
+  --bg-secondary: #202027;
+  --bg-tertiary: #2b2b34;
+  --bg-elevated: #33333d;
+  --border-subtle: #2a2a32;
+  --border-strong: #363642;
+  --text-primary: #e8e8ee;
+  --text-secondary: #8a8a98;
+  --text-muted: #666670;
+  --accent-primary: #5ca6ff;
+  --accent-secondary: #8ac0ff;
+  --accent-soft: rgba(92, 166, 255, 0.15);
+  --accent-glow: rgba(92, 166, 255, 0.4);
+  --success: #54c87c;
+  --warning: #ea8e5c;
+  --danger: #ec5858;
+  --risk-safe: #54c87c;
+  --risk-confirm: #e2c05c;
+  --risk-notice: #ea8e5c;
+  --risk-danger: #ec5858;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --overlay: rgba(10, 10, 14, 0.66);
+  --scheme: dark;
+}
+
+/* 护眼 · 暖檀 */
+[data-theme="obsidian-classic"] {
+  --bg-primary: #121213;
+  --bg-secondary: #1a1a1b;
+  --bg-tertiary: #252527;
+  --bg-elevated: #2e2e30;
+  --border-subtle: #242426;
+  --border-strong: #333336;
+  --text-primary: #ece9e2;
+  --text-secondary: #88847c;
+  --text-muted: #605c54;
+  --accent-primary: #eca858;
+  --accent-secondary: #f5c77e;
+  --accent-soft: rgba(236, 168, 88, 0.15);
+  --accent-glow: rgba(236, 168, 88, 0.4);
+  --success: #76ca8c;
+  --warning: #ea8e5c;
+  --danger: #f05e5e;
+  --risk-safe: #76ca8c;
+  --risk-confirm: #e2c05c;
+  --risk-notice: #ea8e5c;
+  --risk-danger: #f05e5e;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --overlay: rgba(8, 8, 8, 0.68);
+  --scheme: dark;
+}
+
+/* 护眼 · 苔青 */
+[data-theme="aurora-classic"] {
+  --bg-primary: #0f181b;
+  --bg-secondary: #172326;
+  --bg-tertiary: #213034;
+  --bg-elevated: #28393d;
+  --border-subtle: #1f2c2f;
+  --border-strong: #2e4044;
+  --text-primary: #e0f0f0;
+  --text-secondary: #7c989a;
+  --text-muted: #526e70;
+  --accent-primary: #52d2c4;
+  --accent-secondary: #7fe8dc;
+  --accent-soft: rgba(82, 210, 196, 0.15);
+  --accent-glow: rgba(82, 210, 196, 0.4);
+  --success: #60ce96;
+  --warning: #ec9660;
+  --danger: #f06060;
+  --risk-safe: #60ce96;
+  --risk-confirm: #e2c460;
+  --risk-notice: #ec9660;
+  --risk-danger: #f06060;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --overlay: rgba(5, 12, 14, 0.68);
+  --scheme: dark;
+}
+
+/* 护眼 · 素白 */
+[data-theme="daylight-classic"] {
+  --bg-primary: #f5f6f8;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f0f2f5;
+  --bg-elevated: #ffffff;
+  --border-subtle: #e2e5ea;
+  --border-strong: #d6dae0;
+  --text-primary: #20242a;
+  --text-secondary: #7a808a;
+  --text-muted: #a0a6b0;
+  --accent-primary: #1c76da;
+  --accent-secondary: #4c9be8;
+  --accent-soft: rgba(28, 118, 218, 0.12);
+  --accent-glow: rgba(28, 118, 218, 0.22);
+  --success: #168656;
+  --warning: #c2641e;
+  --danger: #ce3232;
+  --risk-safe: #168656;
+  --risk-confirm: #ac7c10;
+  --risk-notice: #c2641e;
+  --risk-danger: #ce3232;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --overlay: rgba(15, 23, 42, 0.26);
+  --scheme: light;
+}

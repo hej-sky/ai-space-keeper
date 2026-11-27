@@ -1,0 +1,442 @@
+// AI SpaceKeeper · Tauri 后端
+// 负责：工具库加载、扫描调度、清理（回收站）、操作记录、设置持久化
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use spacekeeper_core as core;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// 内置工具库：编译期嵌入，保证绿色版复制到任何机器都能用
+const BUILTIN_TOOLS: &str = include_str!("../../../../app/Data/tools.json");
+
+struct AppState {
+    db: Mutex<core::ToolDatabase>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl AppState {
+    fn new(app: &AppHandle) -> Result<Self, String> {
+        let db = load_database(app)?;
+        Ok(Self {
+            db: Mutex::new(db),
+            cancel: Arc::new(AtomicBool::new(false)),
+        })
+    }
+}
+
+// ============================================================
+// 路径与持久化
+// ============================================================
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法定位应用数据目录：{e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
+    Ok(dir)
+}
+
+fn custom_tools_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("custom-tools.json"))
+}
+
+fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("settings.json"))
+}
+
+fn log_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = data_dir(app)?.join("logs");
+    fs::create_dir_all(&dir).map_err(|e| format!("创建日志目录失败：{e}"))?;
+    Ok(dir.join("operations.jsonl"))
+}
+
+fn load_database(app: &AppHandle) -> Result<core::ToolDatabase, String> {
+    let mut db = core::parse_database(BUILTIN_TOOLS)?;
+    let custom = custom_tools_path(app)?;
+    if custom.is_file() {
+        match core::load_database(&custom) {
+            Ok(extra) => core::merge_database(&mut db, extra),
+            Err(e) => eprintln!("自定义工具库加载失败（已跳过）：{e}"),
+        }
+    }
+    Ok(db)
+}
+
+// ============================================================
+// 设置
+// ============================================================
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AppSettings {
+    theme: String,
+    auto_scan_on_start: bool,
+    check_update_on_start: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: "deep-blue-black".to_string(),
+            auto_scan_on_start: false,
+            check_update_on_start: true,
+        }
+    }
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle) -> AppSettings {
+    let path = match settings_path(&app) {
+        Ok(p) => p,
+        Err(_) => return AppSettings::default(),
+    };
+    let raw = match fs::read_to_string(path) {
+        Ok(r) => r,
+        Err(_) => return AppSettings::default(),
+    };
+    serde_json::from_str(raw.trim_start_matches('\u{feff}')).unwrap_or_default()
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
+    let path = settings_path(&app)?;
+    let raw = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    fs::write(path, raw).map_err(|e| format!("保存设置失败：{e}"))
+}
+
+// ============================================================
+// 工具列表 / 扫描
+// ============================================================
+#[tauri::command]
+fn get_tools(state: State<'_, AppState>) -> Result<Vec<core::ToolSummary>, String> {
+    let db = state.db.lock().map_err(|_| "工具库锁定失败")?;
+    Ok(core::list_tools(&db))
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanProgress {
+    tool_id: String,
+    tool_name: String,
+    done: usize,
+    total: usize,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanToolDone {
+    tool_id: String,
+    items: Vec<core::ScanItem>,
+}
+
+#[tauri::command]
+async fn scan_tools(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    tool_ids: Vec<String>,
+) -> Result<Vec<core::ScanItem>, String> {
+    let db = {
+        let guard = state.db.lock().map_err(|_| "工具库锁定失败")?;
+        guard.clone()
+    };
+    let cancel = state.cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+
+    let total = if tool_ids.is_empty() {
+        db.tools.len()
+    } else {
+        tool_ids.len()
+    };
+    let handle = app.clone();
+    let ids = tool_ids.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut done = 0usize;
+        core::scan_selected(&db, &ids, &cancel, |tool, items| {
+            done += 1;
+            let _ = handle.emit(
+                "scan-progress",
+                ScanProgress {
+                    tool_id: tool.id.clone(),
+                    tool_name: tool.name.clone(),
+                    done,
+                    total,
+                },
+            );
+            // 单个工具扫完即推给前端，长扫描也能逐步看到结果
+            let _ = handle.emit(
+                "scan-tool-done",
+                ScanToolDone {
+                    tool_id: tool.id.clone(),
+                    items: items.to_vec(),
+                },
+            );
+        })
+    })
+    .await
+    .map_err(|e| format!("扫描线程异常：{e}"))
+}
+
+#[tauri::command]
+fn cancel_scan(state: State<'_, AppState>) {
+    state.cancel.store(true, Ordering::Relaxed);
+}
+
+// ============================================================
+// 清理 / 操作记录 / 打开目录
+// ============================================================
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CleanResult {
+    cleaned: usize,
+    failed: usize,
+    freed_bytes: u64,
+    freed_human: String,
+    errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LogEntry {
+    time: String,
+    action: String,
+    target: String,
+    size_human: String,
+    result: String,
+    detail: String,
+    tool_id: String,
+}
+
+fn append_log(app: &AppHandle, entry: &LogEntry) {
+    let path = match log_path(app) {
+        Ok(p) => p,
+        Err(_) => return,
+    };
+    let line = match serde_json::to_string(entry) {
+        Ok(l) => l,
+        Err(_) => return,
+    };
+    use std::io::Write;
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+#[tauri::command]
+fn clean_items(app: AppHandle, paths: Vec<String>) -> Result<CleanResult, String> {
+    let mut cleaned = 0usize;
+    let mut failed = 0usize;
+    let mut freed: u64 = 0;
+    let mut errors: Vec<String> = Vec::new();
+    let mut first_target = String::new();
+
+    for raw in &paths {
+        let path = PathBuf::from(raw);
+        if !path.exists() {
+            failed += 1;
+            errors.push(format!("路径不存在：{raw}"));
+            continue;
+        }
+        if first_target.is_empty() {
+            first_target = raw.clone();
+        }
+        let size = core::path_size(&path);
+        match trash::delete(&path) {
+            Ok(()) => {
+                cleaned += 1;
+                freed += size;
+            }
+            Err(e) => {
+                failed += 1;
+                errors.push(format!("{raw}：{e}"));
+            }
+        }
+    }
+
+    let freed_human = core::format_size(freed);
+    let detail = if failed == 0 {
+        "已移入回收站".to_string()
+    } else {
+        errors.join("；")
+    };
+    append_log(
+        &app,
+        &LogEntry {
+            time: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            action: "清理".to_string(),
+            target: if cleaned > 1 {
+                format!("{first_target} 等 {cleaned} 项")
+            } else {
+                first_target.clone()
+            },
+            size_human: freed_human.clone(),
+            result: if failed == 0 { "成功" } else { "部分失败" }.to_string(),
+            detail,
+            tool_id: String::new(),
+        },
+    );
+
+    Ok(CleanResult {
+        cleaned,
+        failed,
+        freed_bytes: freed,
+        freed_human,
+        errors,
+    })
+}
+
+#[tauri::command]
+fn read_log(app: AppHandle, limit: usize) -> Result<Vec<LogEntry>, String> {
+    let path = log_path(&app)?;
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| format!("读取操作记录失败：{e}"))?;
+    let mut entries: Vec<LogEntry> = raw
+        .lines()
+        .rev()
+        .take(limit)
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    entries.reverse();
+    Ok(entries)
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    let dir = if target.is_dir() {
+        target.clone()
+    } else {
+        target.parent().map(|p| p.to_path_buf()).unwrap_or(target.clone())
+    };
+    if !dir.exists() {
+        return Err(format!("目录不存在：{}", dir.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("打开资源管理器失败：{e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("打开 Finder 失败：{e}"))?;
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("打开文件管理器失败：{e}"))?;
+    }
+    Ok(())
+}
+
+// ============================================================
+// 自定义工具
+// ============================================================
+fn normalize_path(raw: &str) -> String {
+    let trimmed = raw.trim().trim_matches('"');
+    let path = Path::new(trimmed);
+    path.to_string_lossy().to_string()
+}
+
+#[tauri::command]
+fn add_custom_tool(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    path: String,
+) -> Result<core::ToolSummary, String> {
+    let name = name.trim().to_string();
+    let path = normalize_path(&path);
+    if name.is_empty() || path.is_empty() {
+        return Err("名称与路径不能为空".to_string());
+    }
+    let dir = PathBuf::from(&path);
+    if !dir.is_dir() {
+        return Err(format!("目录不存在：{path}"));
+    }
+
+    let id = format!(
+        "custom-{}",
+        Utc::now().timestamp_millis()
+    );
+    let tool = core::ToolDef {
+        id: id.clone(),
+        name: name.clone(),
+        category: "custom".to_string(),
+        platforms: vec![std::env::consts::OS.to_string()],
+        install_checks: vec![core::InstallCheck {
+            kind: "directory".to_string(),
+            path: path.clone(),
+        }],
+        paths: vec![core::PathDef {
+            name: name.clone(),
+            kind: "directory".to_string(),
+            resolve: path.clone(),
+            risk: "danger".to_string(),
+            note: "用户自定义目录：请确认内容后再清理".to_string(),
+        }],
+    };
+
+    let custom_path = custom_tools_path(&app)?;
+    let mut custom = if custom_path.is_file() {
+        core::load_database(&custom_path).unwrap_or(core::ToolDatabase { tools: Vec::new() })
+    } else {
+        core::ToolDatabase { tools: Vec::new() }
+    };
+    custom.tools.push(tool.clone());
+    let raw = serde_json::to_string_pretty(&custom).map_err(|e| e.to_string())?;
+    fs::write(&custom_path, raw).map_err(|e| format!("保存自定义工具失败：{e}"))?;
+
+    {
+        let mut db = state.db.lock().map_err(|_| "工具库锁定失败")?;
+        db.tools.push(tool);
+    }
+
+    Ok(core::ToolSummary {
+        id,
+        name,
+        category: "custom".to_string(),
+        platforms: vec![std::env::consts::OS.to_string()],
+        installed: true,
+        path_count: 1,
+    })
+}
+
+// ============================================================
+// 入口
+// ============================================================
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let state = AppState::new(&handle)?;
+            app.manage(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_tools,
+            scan_tools,
+            cancel_scan,
+            get_settings,
+            save_settings,
+            clean_items,
+            read_log,
+            open_path,
+            add_custom_tool
+        ])
+        .run(tauri::generate_context!())
+        .expect("AI SpaceKeeper 启动失败");
+}

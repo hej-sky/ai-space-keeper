@@ -1,0 +1,9 @@
+[package]
+name = "scan-probe"
+version = "0.1.0"
+edition = "2021"
+description = "AI SpaceKeeper 扫描探针 CLI：调用 spacekeeper-core，输出 JSON 供与 PowerShell 版比对"
+
+[dependencies]
+spacekeeper-core = { path = "../core" }
+serde_json = "1"

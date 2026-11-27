@@ -1,0 +1,15 @@
+[package]
+name = "spacekeeper-core"
+version = "0.1.0"
+edition = "2021"
+description = "AI SpaceKeeper 扫描核心：工具路径解析、体积统计、风险评估与关联识别（跨平台）"
+
+[lib]
+name = "spacekeeper_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

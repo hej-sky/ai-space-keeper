@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="deep-blue-black">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI SpaceKeeper · AI 空间管家</title>
+  <link rel="stylesheet" href="/src/styles/tokens.css" />
+  <link rel="stylesheet" href="/src/styles/app.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- 标题栏 -->
+    <header class="titlebar">
+      <span class="titlebar-bar"></span>
+      <div class="titlebar-text">
+        <span class="tt">AI 空间管家</span>
+        <span class="st">AI SpaceKeeper · 智能安全分级</span>
+      </div>
+      <div class="titlebar-spacer"></div>
+      <button class="mbtn" id="btnSettings" type="button" title="打开设置">⚙ 设置</button>
+    </header>
+
+    <div class="workspace">
+      <!-- 左侧工具列表 -->
+      <aside class="sidebar">
+        <div class="side-head">
+          <b>AI 工具</b>
+          <span id="installCount">已安装 — / —</span>
+        </div>
+        <div class="side-tools">
+          <button class="mbtn" id="btnAddTool" type="button" title="添加自定义扫描目录">＋ 添加目录</button>
+          <button class="mbtn" id="btnShowUninstalled" type="button" aria-pressed="false">显示未安装</button>
+        </div>
+        <div class="tool-list" id="toolList" role="listbox" aria-label="AI 工具列表"></div>
+      </aside>
+
+      <!-- 右侧主区 -->
+      <main class="main">
+        <div class="statbar" id="statbar">
+          <span>已扫描 <b id="statTools">0</b> 项</span>
+          <span>可释放 <b id="statReclaim">0 B</b></span>
+          <span>风险项 <b id="statRisk">0</b></span>
+          <span class="ok">已锁定 <b class="ok" id="statLocked">0</b></span>
+          <span class="statbar-right" id="statTime"></span>
+        </div>
+
+        <div class="actionbar">
+          <div class="grp">
+            <button class="mbtn primary" id="btnScanAll" type="button">▶ 扫描全部</button>
+            <button class="mbtn danger" id="btnStop" type="button" disabled>■ 停止</button>
+            <button class="mbtn" id="btnOnlyCleanable" type="button" aria-pressed="false">仅选可清理</button>
+            <button class="mbtn" id="btnCheckAll" type="button">全选 / 反选</button>
+            <button class="mbtn" id="btnExpandAll" type="button" aria-pressed="false">展开全部</button>
+            <button class="mbtn" id="btnOnlyRelated" type="button" aria-pressed="false">只看关联</button>
+          </div>
+          <span class="sp"></span>
+          <div class="grp">
+            <button class="mbtn" id="btnLog" type="button">操作记录</button>
+            <button class="mbtn danger" id="btnClean" type="button" disabled>清理选中</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="tableWrap">
+          <table class="treegrid">
+            <thead>
+              <tr>
+                <th class="col-check">选</th>
+                <th>路径 / 名称</th>
+                <th class="num col-size">体积</th>
+                <th class="col-time">修改</th>
+                <th class="col-risk">风险</th>
+              </tr>
+            </thead>
+            <tbody id="treeBody"></tbody>
+          </table>
+          <div class="empty" id="emptyState">
+            <div class="empty-mark" aria-hidden="true"></div>
+            <h3>还没有扫描结果</h3>
+            <p>点击「扫描全部」或左侧某个工具的「扫描」，查看缓存、日志、历史与会话占用的空间。</p>
+          </div>
+        </div>
+
+        <div class="detailbar" id="detailBar" hidden>
+          <span class="dot"></span>
+          <span class="detailbar-text" id="detailBarText"></span>
+          <span class="expand" id="detailToggle">双击展开详情 ▾</span>
+        </div>
+
+        <div class="detail-open" id="detailPanel" hidden></div>
+      </main>
+    </div>
+
+    <footer class="statusbar">
+      <div class="s-item" id="statusText">就绪 · F5 快速扫描</div>
+      <div class="s-item progress" id="progress" hidden>
+        <span class="progress-track"><i id="progressFill"></i></span>
+        <span id="progressText">扫描中 0/0</span>
+      </div>
+      <div class="right" id="logPath">Data\logs\operations.jsonl</div>
+    </footer>
+  </div>
+
+  <!-- 设置对话框 -->
+  <div class="overlay" id="settingsOverlay" hidden>
+    <section class="dialog settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="settingsTitle">设置</b>
+        <button class="icon-btn" id="btnCloseSettings" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <div class="dlg-sec">
+          <h4>外观 · 皮肤主题</h4>
+          <div class="row">
+            <label for="themeSelect">主题</label>
+            <select id="themeSelect"></select>
+          </div>
+          <div class="swrow" id="themeSwatches"></div>
+          <div class="swhint">标准模式：鲜明高对比；护眼模式：低饱和柔光，久看不累</div>
+        </div>
+        <div class="dlg-sec">
+          <h4>启动</h4>
+          <label><input type="checkbox" id="optAutoScan" /> 启动后自动扫描全部已安装工具</label>
+          <label><input type="checkbox" id="optSilentUpdate" /> 启动时静默检测更新（仅提示，不自动下载）</label>
+        </div>
+        <div class="dlg-sec">
+          <h4>数据与安全</h4>
+          <div class="safe">
+            · 清理默认移入回收站，可随时还原<br />
+            · 全部数据仅在本机处理，不联网上传<br />
+            · 操作记录保存在 Data\logs\operations.jsonl
+          </div>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button class="mbtn" id="btnCheckUpdate" type="button">检测更新</button>
+        <button class="mbtn" id="btnAbout" type="button">关于我们</button>
+        <span class="sp"></span>
+        <button class="mbtn primary" id="btnSettingsDone" type="button">完成</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 操作记录 -->
+  <div class="overlay" id="logOverlay" hidden>
+    <section class="dialog log" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="logTitle">操作记录</b>
+        <button class="icon-btn" id="btnCloseLog" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="log-body" id="logBody"></div>
+      <div class="dlg-foot">
+        <span class="log-hint">记录文件：Data\logs\operations.jsonl</span>
+        <span class="sp"></span>
+        <button class="mbtn" id="btnRefreshLog" type="button">刷新</button>
+        <button class="mbtn primary" id="btnLogDone" type="button">关闭</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 添加自定义目录 -->
+  <div class="overlay" id="addOverlay" hidden>
+    <section class="dialog add" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="addTitle">添加自定义目录</b>
+        <button class="icon-btn" id="btnCloseAdd" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <div class="dlg-sec">
+          <h4>目录信息</h4>
+          <div class="field">
+            <label for="addName">名称</label>
+            <input id="addName" type="text" placeholder="例如：我的 AI 项目缓存" />
+          </div>
+          <div class="field">
+            <label for="addPath">路径</label>
+            <input id="addPath" type="text" placeholder="例如：D:\cache\my-ai-tool" />
+          </div>
+          <div class="swhint">添加后作为独立工具出现在左侧列表，可单独扫描。</div>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <span class="sp"></span>
+        <button class="mbtn" id="btnCancelAdd" type="button">取消</button>
+        <button class="mbtn primary" id="btnConfirmAdd" type="button">添加</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
