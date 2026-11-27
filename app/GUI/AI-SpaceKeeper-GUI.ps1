@@ -87,22 +87,84 @@ foreach ($fn in @('Get-AIToolDatabase', 'Scan-AIToolStorage', 'Clear-AIToolCache
     }
 }
 
-# ============ 2. 主题 / 字体 / 工具函数 ============
-$T = @{
-    Bg       = [System.Drawing.Color]::FromArgb(24, 24, 30)
-    Surface  = [System.Drawing.Color]::FromArgb(32, 32, 39)
-    Surface2 = [System.Drawing.Color]::FromArgb(43, 43, 52)
-    Border   = [System.Drawing.Color]::FromArgb(54, 54, 66)
-    Text     = [System.Drawing.Color]::FromArgb(232, 232, 238)
-    TextDim  = [System.Drawing.Color]::FromArgb(138, 138, 152)
-    Accent   = [System.Drawing.Color]::FromArgb(92, 166, 255)
-    AccentBg = [System.Drawing.Color]::FromArgb(56, 104, 178)
-    Safe     = [System.Drawing.Color]::FromArgb(84, 200, 124)
-    Check    = [System.Drawing.Color]::FromArgb(226, 192, 92)
-    Warn     = [System.Drawing.Color]::FromArgb(234, 142, 92)
-    Danger   = [System.Drawing.Color]::FromArgb(236, 88, 88)
-    DangerBg = [System.Drawing.Color]::FromArgb(148, 56, 60)
+# ============ 1.5 应用设置 ============
+$script:SettingsPath = Join-Path $script:AppRoot "Data\settings.json"
+$script:Settings = @{ theme = 'deep'; autoScanOnStart = $false; checkUpdateOnStart = $true }
+if (Test-Path -LiteralPath $script:SettingsPath) {
+    try {
+        $s = Get-Content -LiteralPath $script:SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($s.PSObject.Properties['theme'] -and $s.theme) { $script:Settings.theme = [string]$s.theme }
+        if ($s.PSObject.Properties['autoScanOnStart']) { $script:Settings.autoScanOnStart = [bool]$s.autoScanOnStart }
+        if ($s.PSObject.Properties['checkUpdateOnStart']) { $script:Settings.checkUpdateOnStart = [bool]$s.checkUpdateOnStart }
+    } catch { }
 }
+function Save-AppSettings {
+    try {
+        $json = $script:Settings | ConvertTo-Json -Depth 4
+        [System.IO.File]::WriteAllText($script:SettingsPath, $json, (New-Object System.Text.UTF8Encoding($true)))
+    } catch { }
+}
+
+# ============ 2. 主题（皮肤）/ 字体 / 工具函数 ============
+# 每个主题定义完整调色板；切换时通过颜色映射刷新全部控件
+$script:ThemeDefs = @{
+    deep = @{
+        name = '深邃蓝黑（默认）'
+        Bg = 24, 24, 30;       Surface = 32, 32, 39;    Surface2 = 43, 43, 52;  Border = 54, 54, 66
+        Text = 232, 232, 238;  TextDim = 138, 138, 152
+        Accent = 92, 166, 255; AccentBg = 56, 104, 178
+        Safe = 84, 200, 124;   Check = 226, 192, 92;    Warn = 234, 142, 92
+        Danger = 236, 88, 88;  DangerBg = 148, 56, 60
+        SelBg = 44, 72, 116;   ScanBg = 58, 58, 70;     Tri = 150, 156, 172
+        CkFill = 52, 52, 64;   CkBorder = 124, 124, 144
+        CkFill2 = 46, 46, 56;  CkBorder2 = 80, 80, 94;  CkDash = 120, 120, 138
+        Hover1 = 72, 128, 210; Hover2 = 46, 88, 152
+        HoverD1 = 176, 68, 72; HoverD2 = 122, 44, 48
+        HoverG1 = 54, 54, 66;  HoverG2 = 38, 38, 46
+    }
+    obsidian = @{
+        name = '曜石琥珀'
+        Bg = 18, 18, 19;       Surface = 26, 26, 27;    Surface2 = 37, 37, 39;  Border = 51, 51, 54
+        Text = 236, 233, 226;  TextDim = 136, 132, 124
+        Accent = 236, 168, 88; AccentBg = 156, 106, 40
+        Safe = 118, 202, 140;  Check = 226, 192, 92;    Warn = 234, 142, 92
+        Danger = 240, 94, 94;  DangerBg = 150, 58, 58
+        SelBg = 94, 64, 26;    ScanBg = 50, 50, 52;     Tri = 148, 142, 130
+        CkFill = 48, 48, 50;   CkBorder = 122, 118, 110
+        CkFill2 = 42, 42, 44;  CkBorder2 = 78, 76, 72;  CkDash = 116, 112, 104
+        Hover1 = 190, 130, 58; Hover2 = 126, 84, 34
+        HoverD1 = 182, 66, 68; HoverD2 = 126, 44, 46
+        HoverG1 = 50, 50, 52;  HoverG2 = 34, 34, 36
+    }
+    aurora = @{
+        name = '极光青'
+        Bg = 15, 24, 27;       Surface = 23, 35, 38;    Surface2 = 33, 48, 52;  Border = 46, 64, 68
+        Text = 224, 240, 240;  TextDim = 124, 152, 154
+        Accent = 82, 210, 196; AccentBg = 36, 122, 114
+        Safe = 96, 206, 150;   Check = 226, 196, 96;    Warn = 236, 150, 96
+        Danger = 240, 96, 96;  DangerBg = 146, 58, 58
+        SelBg = 26, 92, 86;    ScanBg = 42, 60, 64;     Tri = 148, 174, 174
+        CkFill = 40, 58, 62;   CkBorder = 116, 152, 154
+        CkFill2 = 34, 50, 54;  CkBorder2 = 72, 100, 104; CkDash = 106, 142, 144
+        Hover1 = 52, 172, 160; Hover2 = 30, 112, 104
+        HoverD1 = 182, 66, 68; HoverD2 = 126, 44, 46
+        HoverG1 = 46, 64, 68;  HoverG2 = 31, 45, 48
+    }
+}
+
+function New-Palette($def) {
+    $p = @{}
+    foreach ($k in $def.Keys) {
+        if ($k -eq 'name') { continue }
+        $rgb = $def[$k]
+        $p[$k] = [System.Drawing.Color]::FromArgb([int]$rgb[0], [int]$rgb[1], [int]$rgb[2])
+    }
+    return $p
+}
+
+$T = New-Palette $script:ThemeDefs[$script:Settings.theme]
+if (-not $T) { $T = New-Palette $script:ThemeDefs['deep'] }
+$script:ActiveTheme = if ($script:ThemeDefs[$script:Settings.theme]) { $script:Settings.theme } else { 'deep' }
 
 $fontBase  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9)
 $fontSmall = New-Object System.Drawing.Font("Microsoft YaHei UI", 8.5)
@@ -260,17 +322,17 @@ function New-CheckStateBitmap([int]$state) {
             $pen.Dispose(); $fill.Dispose()
         }
         2 {
-            $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(46, 46, 56))
-            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(80, 80, 94), 1.3)
+            $fill = New-Object System.Drawing.SolidBrush($T.CkFill2)
+            $pen = New-Object System.Drawing.Pen($T.CkBorder2, 1.3)
             $g.FillPath($fill, $path)
             $g.DrawPath($pen, $path)
-            $dash = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(120, 120, 138), 1.8)
+            $dash = New-Object System.Drawing.Pen($T.CkDash, 1.8)
             $g.DrawLine($dash, 6, 9, 12, 9)
             $dash.Dispose(); $pen.Dispose(); $fill.Dispose()
         }
         default {
-            $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(52, 52, 64))
-            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(124, 124, 144), 1.4)
+            $fill = New-Object System.Drawing.SolidBrush($T.CkFill)
+            $pen = New-Object System.Drawing.Pen($T.CkBorder, 1.4)
             $g.FillPath($fill, $path)
             $g.DrawPath($pen, $path)
             $pen.Dispose(); $fill.Dispose()
@@ -319,7 +381,7 @@ $treeItems.Add_DrawNode({
 
     # 行背景：选中为深蓝，其余为树背景色
     $isSel = (($e.State -band [System.Windows.Forms.TreeNodeStates]::Selected) -ne 0)
-    $bgColor = if ($isSel) { [System.Drawing.Color]::FromArgb(44, 72, 116) } else { $treeItems.BackColor }
+    $bgColor = if ($isSel) { $T.SelBg } else { $treeItems.BackColor }
     $bgBrush = New-Object System.Drawing.SolidBrush($bgColor)
     $g.FillRectangle($bgBrush, 0, $rowTop, $clientW, $rowH)
     $bgBrush.Dispose()
@@ -342,7 +404,7 @@ $treeItems.Add_DrawNode({
                 [System.Drawing.Point]::new(($baseLeft + 7), ($gy + 4))
             )
         }
-        $triBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 156, 172))
+        $triBrush = New-Object System.Drawing.SolidBrush($T.Tri)
         $g.FillPolygon($triBrush, $pts)
         $triBrush.Dispose()
     }
@@ -748,7 +810,7 @@ $lstTools.Add_DrawNode({
     if ($rb.Height -le 0) { return }
     $clientW = $lstTools.ClientSize.Width
     $isSel = (($e.State -band [System.Windows.Forms.TreeNodeStates]::Selected) -ne 0)
-    $bg = if ($isSel) { [System.Drawing.Color]::FromArgb(44, 72, 116) } else { $T.Surface }
+    $bg = if ($isSel) { $T.SelBg } else { $T.Surface }
     $b = New-Object System.Drawing.SolidBrush($bg)
     $g.FillRectangle($b, 0, $rb.Top, $clientW, $rb.Height)
     $b.Dispose()
@@ -772,7 +834,7 @@ $lstTools.Add_DrawNode({
                     [System.Drawing.Point]::new(($x + 7), $midY)
                 )
             }
-            $tb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 156, 172))
+            $tb = New-Object System.Drawing.SolidBrush($T.Tri)
             $g.FillPolygon($tb, $tri)
             $tb.Dispose()
         }
@@ -784,7 +846,7 @@ $lstTools.Add_DrawNode({
 
     # 工具节点：状态圆点
     $installed = [bool]$n.Tag.installed
-    $dotColor = if ($installed) { $T.Accent } else { [System.Drawing.Color]::FromArgb(90, 90, 104) }
+    $dotColor = if ($installed) { $T.Accent } else { $T.CkBorder2 }
     $db = New-Object System.Drawing.SolidBrush($dotColor)
     $g.FillEllipse($db, $x, ($midY - 3), 6, 6)
     $db.Dispose()
@@ -818,7 +880,7 @@ $lstTools.Add_DrawNode({
 
     # 扫描按钮：只扫描该工具
     $sr = New-Object System.Drawing.Rectangle($scanX, $by, $scanW, $bh)
-    $sb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(58, 58, 70))
+    $sb = New-Object System.Drawing.SolidBrush($T.ScanBg)
     $g.FillRectangle($sb, $sr)
     $sb.Dispose()
     [System.Windows.Forms.TextRenderer]::DrawText($g, "扫描", $fontSmall, $sr, $T.Text,
@@ -826,7 +888,7 @@ $lstTools.Add_DrawNode({
 
     if ($hasMove) {
         $br = New-Object System.Drawing.Rectangle(($scanX + $scanW + $gap), $by, $moveW, $bh)
-        $bb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(56, 104, 178))
+        $bb = New-Object System.Drawing.SolidBrush($T.AccentBg)
         $g.FillRectangle($bb, $br)
         $bb.Dispose()
         [System.Windows.Forms.TextRenderer]::DrawText($g, "转移", $fontSmall, $br, [System.Drawing.Color]::White,
@@ -2419,6 +2481,310 @@ Populate-ToolList
 Update-Stats @()
 Show-Detail $null
 
+# ============ 设置 / 关于 / 检测更新 ============
+$script:UpdateUrl = 'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/version.json'
+$script:HomePage = 'https://gitee.com/hejsky/ai-space-keeper'
+$script:updateScript = @'
+param($ctx)
+try {
+    return Invoke-RestMethod -Uri $ctx.url -TimeoutSec 8
+} catch {
+    return "ERROR:$($_.Exception.Message)"
+}
+'@
+
+function Show-AboutDialog {
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "关于我们"
+    $dlg.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+    $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
+    $dlg.ClientSize = New-Object System.Drawing.Size(480, 330)
+    $dlg.BackColor = $T.Surface
+    $dlg.Font = $fontBase
+    try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
+
+    $logo = New-Object System.Windows.Forms.PictureBox
+    $logo.Location = New-Object System.Drawing.Point(24, 24)
+    $logo.Size = New-Object System.Drawing.Size(48, 48)
+    try { $logo.Image = [System.Drawing.Image]::FromFile((Join-Path $script:AppRoot "AI-SpaceKeeper.ico")) } catch { }
+    $dlg.Controls.Add($logo)
+
+    $lblName = New-Object System.Windows.Forms.Label
+    $lblName.Text = "AI SpaceKeeper · AI 空间管家"
+    $lblName.Font = $fontTitle
+    $lblName.AutoSize = $true
+    $lblName.ForeColor = $T.Text
+    $lblName.Location = New-Object System.Drawing.Point(88, 30)
+    $dlg.Controls.Add($lblName)
+
+    $lblVer = New-Object System.Windows.Forms.Label
+    $lblVer.Text = "版本 v$script:AppVersion（绿色免安装版）"
+    $lblVer.ForeColor = $T.TextDim
+    $lblVer.AutoSize = $true
+    $lblVer.Location = New-Object System.Drawing.Point(90, 62)
+    $dlg.Controls.Add($lblVer)
+
+    $lblDesc = New-Object System.Windows.Forms.Label
+    $lblDesc.Text = "面向 Windows 的 AI 工具数据空间管家：看得懂、清得安全、挪得放心。`n智能识别 18+ 款 AI 工具的数据目录，中文解释用途、关联项目与会话，`n支持风险分级、回收站可还原、目录转移（目录联接）与占用检测重试。"
+    $lblDesc.ForeColor = $T.Text
+    $lblDesc.Location = New-Object System.Drawing.Point(24, 100)
+    $lblDesc.Size = New-Object System.Drawing.Size(436, 66)
+    $dlg.Controls.Add($lblDesc)
+
+    $lnk = New-Object System.Windows.Forms.LinkLabel
+    $lnk.Text = $script:HomePage
+    $lnk.LinkColor = $T.Accent
+    $lnk.AutoSize = $true
+    $lnk.Location = New-Object System.Drawing.Point(24, 176)
+    $lnk.Add_Click({ Start-Process $script:HomePage })
+    $dlg.Controls.Add($lnk)
+
+    $lblInfo = New-Object System.Windows.Forms.Label
+    $lblInfo.Text = "作者：hejsky    ·    技术栈：PowerShell + WinForms（绿色单目录，无后台服务）`n数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。"
+    $lblInfo.ForeColor = $T.TextDim
+    $lblInfo.Font = $fontSmall
+    $lblInfo.Location = New-Object System.Drawing.Point(24, 204)
+    $lblInfo.Size = New-Object System.Drawing.Size(436, 46)
+    $dlg.Controls.Add($lblInfo)
+
+    $btnOk = New-Btn "关闭" 'ghost' 88
+    $btnOk.Location = New-Object System.Drawing.Point(372, 282)
+    $dlg.Controls.Add($btnOk)
+    $dlg.CancelButton = $btnOk
+    $btnOk.Add_Click({ $dlg.Close() })
+
+    $dlg.Add_Shown({ $dlg.Activate() })
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+}
+
+function Invoke-UpdateCheck([switch]$Silent) {
+    if ($script:worker) { if (-not $Silent) { $statusLbl.Text = "正在处理中，请稍候…" }; return }
+    $ctx = @{ url = $script:UpdateUrl; progress = $script:progress }
+    $ok = Start-BgTask -Label "正在检测更新" -ScriptText $script:updateScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $raw = if ($out -and $out.Count -gt 0) { $out[0] } else { $null }
+        $script:Settings.lastUpdateCheck = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Save-AppSettings
+
+        if ("$raw" -like 'ERROR:*') {
+            $msg = "检查更新失败：$(("$raw" -replace '^ERROR:', ''))`n请确认网络连接后重试。"
+            if ($Silent) { $statusLbl.Text = "检查更新失败（网络不可用）" }
+            else { [void][System.Windows.Forms.MessageBox]::Show($msg, "检测更新", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) }
+            return
+        }
+        $remote = $null
+        try { $remote = [version]"$($raw.version)" } catch { }
+        $local = $null
+        try { $local = [version]$script:AppVersion } catch { }
+        if ($remote -and $local -and $remote -gt $local) {
+            $notes = "$($raw.notes)".Trim()
+            $msg = "发现新版本 v$remote（当前 v$script:AppVersion）"
+            if ($notes) { $msg += "`n`n更新内容：`n$notes" }
+            $msg += "`n`n要打开下载页面吗？"
+            $ans = [System.Windows.Forms.MessageBox]::Show($msg, "发现新版本",
+                [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Information)
+            if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) {
+                $u = "$($raw.url)"; if (-not $u) { $u = $script:HomePage }
+                try { Start-Process $u } catch { }
+            }
+            $statusLbl.Text = "发现新版本 v$remote"
+        } else {
+            if ($Silent) { $statusLbl.Text = "已是最新版本 v$script:AppVersion" }
+            else { [void][System.Windows.Forms.MessageBox]::Show("当前已是最新版本 v$script:AppVersion。", "检测更新", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) }
+        }
+    }
+    if ($ok -and -not $Silent) { $statusLbl.Text = "正在检测更新…" }
+}
+
+function Apply-Theme([string]$ThemeId) {
+    $def = $script:ThemeDefs[$ThemeId]
+    if (-not $def) { return $false }
+    $oldPal = $T   # 当前调色板（旧）
+    $newPal = New-Palette $def
+
+    # 旧色 → 新色 映射表（按 ARGB）
+    $map = @{}
+    foreach ($k in $oldPal.Keys) {
+        $ov = $oldPal[$k]; $nv = $newPal[$k]
+        if ($nv -and $ov.ToArgb() -ne $nv.ToArgb()) { $map[$ov.ToArgb()] = $nv }
+    }
+
+    function Remap-Control([System.Windows.Forms.Control]$c) {
+        if ($map.ContainsKey($c.BackColor.ToArgb())) { $c.BackColor = $map[$c.BackColor.ToArgb()] }
+        if ($map.ContainsKey($c.ForeColor.ToArgb())) { $c.ForeColor = $map[$c.ForeColor.ToArgb()] }
+        if ($c -is [System.Windows.Forms.Button]) {
+            $fa = $c.FlatAppearance
+            if ($map.ContainsKey($fa.MouseOverBackColor.ToArgb())) { $fa.MouseOverBackColor = $map[$fa.MouseOverBackColor.ToArgb()] }
+            if ($map.ContainsKey($fa.MouseDownBackColor.ToArgb())) { $fa.MouseDownBackColor = $map[$fa.MouseDownBackColor.ToArgb()] }
+            if ($map.ContainsKey($fa.BorderColor.ToArgb())) { $fa.BorderColor = $map[$fa.BorderColor.ToArgb()] }
+        }
+        foreach ($child in $c.Controls) { Remap-Control $child }
+    }
+    foreach ($c in $form.Controls) { Remap-Control $c }
+
+    # 更新脚本作用域调色板（自绘/后续创建的控件使用）
+    foreach ($k in $newPal.Keys) { $T[$k] = $newPal[$k] }
+    $script:ActiveTheme = $ThemeId
+
+    # 重新生成复选框三态位图并重绘两棵自绘树
+    try {
+        $script:checkImages.Images.Clear()
+        foreach ($st in 0..2) { [void]$script:checkImages.Images.Add((New-CheckStateBitmap $st)) }
+    } catch { }
+    $lstTools.Invalidate()
+    $treeItems.Invalidate()
+    $form.Invalidate($true)
+    return $true
+}
+
+function Show-SettingsDialog {
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "设置"
+    $dlg.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+    $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
+    $dlg.ClientSize = New-Object System.Drawing.Size(480, 400)
+    $dlg.BackColor = $T.Surface
+    $dlg.Font = $fontBase
+    try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
+
+    # --- 皮肤主题 ---
+    $lblTheme = New-Object System.Windows.Forms.Label
+    $lblTheme.Text = "皮肤主题"
+    $lblTheme.Font = $fontH2
+    $lblTheme.ForeColor = $T.Text
+    $lblTheme.AutoSize = $true
+    $lblTheme.Location = New-Object System.Drawing.Point(24, 20)
+    $dlg.Controls.Add($lblTheme)
+
+    $lblThemeTip = New-Object System.Windows.Forms.Label
+    $lblThemeTip.Text = "选择后立即生效，并会在下次启动时记住。"
+    $lblThemeTip.ForeColor = $T.TextDim
+    $lblThemeTip.Font = $fontSmall
+    $lblThemeTip.AutoSize = $true
+    $lblThemeTip.Location = New-Object System.Drawing.Point(24, 46)
+    $dlg.Controls.Add($lblThemeTip)
+
+    $cboTheme = New-Object System.Windows.Forms.ComboBox
+    $cboTheme.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+    $cboTheme.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $cboTheme.BackColor = $T.Surface2
+    $cboTheme.ForeColor = $T.Text
+    $cboTheme.Location = New-Object System.Drawing.Point(24, 72)
+    $cboTheme.Size = New-Object System.Drawing.Size(240, 26)
+    $themeIds = @('deep', 'obsidian', 'aurora')
+    foreach ($tid in $themeIds) { [void]$cboTheme.Items.Add($script:ThemeDefs[$tid].name) }
+    $curIdx = [Array]::IndexOf($themeIds, $script:ActiveTheme)
+    if ($curIdx -ge 0) { $cboTheme.SelectedIndex = $curIdx }
+    $dlg.Controls.Add($cboTheme)
+    $cboTheme.Add_SelectedIndexChanged({
+        $tid = $themeIds[$cboTheme.SelectedIndex]
+        if ($tid -and $tid -ne $script:ActiveTheme) {
+            [void](Apply-Theme $tid)
+            $script:Settings.theme = $tid
+            Save-AppSettings
+            # 主题切换后同步对话框自身配色
+            $dlg.BackColor = $T.Surface
+            $cboTheme.BackColor = $T.Surface2
+            $cboTheme.ForeColor = $T.Text
+        }
+    })
+
+    # --- 启动行为 ---
+    $lblStart = New-Object System.Windows.Forms.Label
+    $lblStart.Text = "启动"
+    $lblStart.Font = $fontH2
+    $lblStart.ForeColor = $T.Text
+    $lblStart.AutoSize = $true
+    $lblStart.Location = New-Object System.Drawing.Point(24, 126)
+    $dlg.Controls.Add($lblStart)
+
+    $chkAutoScan = New-Object System.Windows.Forms.CheckBox
+    $chkAutoScan.Text = "启动后自动扫描全部已安装工具"
+    $chkAutoScan.AutoSize = $true
+    $chkAutoScan.ForeColor = $T.Text
+    $chkAutoScan.BackColor = $T.Surface
+    $chkAutoScan.Checked = [bool]$script:Settings.autoScanOnStart
+    $chkAutoScan.Location = New-Object System.Drawing.Point(24, 152)
+    $dlg.Controls.Add($chkAutoScan)
+
+    $chkUpdOnStart = New-Object System.Windows.Forms.CheckBox
+    $chkUpdOnStart.Text = "启动时静默检测更新（仅提示，不自动下载）"
+    $chkUpdOnStart.AutoSize = $true
+    $chkUpdOnStart.ForeColor = $T.Text
+    $chkUpdOnStart.BackColor = $T.Surface
+    $chkUpdOnStart.Checked = [bool]$script:Settings.checkUpdateOnStart
+    $chkUpdOnStart.Location = New-Object System.Drawing.Point(24, 178)
+    $dlg.Controls.Add($chkUpdOnStart)
+
+    # --- 数据与安全说明 ---
+    $lblSafe = New-Object System.Windows.Forms.Label
+    $lblSafe.Text = "数据与安全"
+    $lblSafe.Font = $fontH2
+    $lblSafe.ForeColor = $T.Text
+    $lblSafe.AutoSize = $true
+    $lblSafe.Location = New-Object System.Drawing.Point(24, 224)
+    $dlg.Controls.Add($lblSafe)
+
+    $lblSafeBody = New-Object System.Windows.Forms.Label
+    $lblSafeBody.Text = "· 清理默认移入回收站，可随时还原`n· 全部数据仅在本机处理，不联网上传`n· 操作记录保存在 Data\logs\operations.jsonl"
+    $lblSafeBody.ForeColor = $T.TextDim
+    $lblSafeBody.Location = New-Object System.Drawing.Point(24, 250)
+    $lblSafeBody.Size = New-Object System.Drawing.Size(436, 54)
+    $dlg.Controls.Add($lblSafeBody)
+
+    # --- 底部按钮 ---
+    $btnUpdate = New-Btn "检测更新" 'ghost' 96
+    $btnUpdate.Location = New-Object System.Drawing.Point(24, 356)
+    $btnUpdate.Add_Click({ Invoke-UpdateCheck })
+    $dlg.Controls.Add($btnUpdate)
+
+    $btnAbout = New-Btn "关于我们" 'ghost' 96
+    $btnAbout.Location = New-Object System.Drawing.Point(128, 356)
+    $btnAbout.Add_Click({ Show-AboutDialog })
+    $dlg.Controls.Add($btnAbout)
+
+    $btnOk = New-Btn "完成" 'primary' 88
+    $btnOk.Location = New-Object System.Drawing.Point(372, 356)
+    $dlg.Controls.Add($btnOk)
+    $dlg.CancelButton = $btnOk
+
+    $btnOk.Add_Click({
+        $script:Settings.autoScanOnStart = [bool]$chkAutoScan.Checked
+        $script:Settings.checkUpdateOnStart = [bool]$chkUpdOnStart.Checked
+        Save-AppSettings
+        $dlg.Close()
+    })
+    $dlg.Add_FormClosed({
+        $script:Settings.autoScanOnStart = [bool]$chkAutoScan.Checked
+        $script:Settings.checkUpdateOnStart = [bool]$chkUpdOnStart.Checked
+        Save-AppSettings
+    })
+
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+}
+
+# 标题栏右侧「设置」按钮
+$btnSettings = New-Btn "⚙ 设置" 'ghost' 84
+$btnSettings.Dock = 'Right'
+$btnSettings.Margin = New-Object System.Windows.Forms.Padding(0, 0, 12, 0)
+$btnSettings.Add_Click({ Show-SettingsDialog })
+if ($titleBar -is [System.Windows.Forms.Panel]) {
+    # 用容器承载以避免 Dock Right 占满整行高度
+    $settingsHost = New-Object System.Windows.Forms.Panel
+    $settingsHost.Dock = 'Right'
+    $settingsHost.Width = 100
+    $settingsHost.BackColor = $T.Surface
+    $settingsHost.Controls.Add($btnSettings)
+    $btnSettings.Location = New-Object System.Drawing.Point(6, 15)
+    $btnSettings.Dock = 'None'
+    $titleBar.Controls.Add($settingsHost)
+    $settingsHost.BringToFront()
+}
+
 # 调试自测：AI_CLEANER_CAPTURE=<png> 会自动截两张图（扫描中 / 扫描后）并退出
 $capPath = $env:AI_CLEANER_CAPTURE
 $autoScan = $env:AI_CLEANER_AUTOSCAN
@@ -2578,6 +2944,17 @@ public class GuiCap {
 }
 
 Log "Step 2: ShowDialog"
+# 自测钩子：强制主题（在 ShowDialog 前应用，截图模式也生效）
+if ($env:AI_CLEANER_THEME) { [void](Apply-Theme $env:AI_CLEANER_THEME) }
+# 正常启动钩子：按设置自动扫描 + 静默检测更新（自测模式由上面自己的 Shown 处理）
+if (-not $capPath) {
+    $null = $form.Add_Shown({
+        try {
+            if ($script:Settings.autoScanOnStart -and -not $autoScan) { Start-Scan @() }
+            elseif ($script:Settings.checkUpdateOnStart) { Invoke-UpdateCheck -Silent }
+        } catch { }
+    })
+}
 [void]$form.ShowDialog()
 Log "Step 3: ShowDialog returned"
 
