@@ -797,9 +797,17 @@ function bindEvents(): void {
     void saveSettings(state.settings);
   });
   $("btnCheckUpdate").addEventListener("click", () => toast("已是最新版本（2.0.0）"));
-  $("btnAbout").addEventListener("click", () =>
-    toast("AI SpaceKeeper · AI 空间管家 · Tauri 2 桌面版"),
-  );
+  $("btnAbout").addEventListener("click", () => {
+    $("aboutOverlay").hidden = false;
+  });
+  for (const id of ["btnCloseAbout", "btnAboutDone"]) {
+    $(id).addEventListener("click", () => {
+      $("aboutOverlay").hidden = true;
+    });
+  }
+  $("aboutOverlay").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).id === "aboutOverlay") $("aboutOverlay").hidden = true;
+  });
 
   // 操作记录
   el.btnLog.addEventListener("click", () => void showLog());

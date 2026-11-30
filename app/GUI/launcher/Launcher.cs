@@ -217,7 +217,8 @@ class SplashForm : Form
 static class Program
 {
     static IntPtr foundMain = IntPtr.Zero;
-    const string MutexName = "AI_SpaceKeeper_SingleInstance_v1";
+    // 全局唯一互斥量名：旧版/新版 Tauri 共用，保证整个产品任意时刻只允许一个实例
+    const string MutexName = "Global\\AI_SpaceKeeper_SingleInstance_v2";
 
     [STAThread]
     static void Main()
@@ -235,6 +236,15 @@ static class Program
             {
                 Native.ShowWindow(hwnd, 9);          // SW_RESTORE
                 Native.SetForegroundWindow(hwnd);
+            }
+            else
+            {
+                // Mutex 被占但找不到可见窗口：多半是残留实例的窗口在屏幕外/不可见
+                MessageBox.Show(
+                    "AI SpaceKeeper 已有一个实例在运行，但其窗口不可见。\n\n" +
+                    "请结束已运行的实例后再启动：\n" +
+                    "任务管理器 → 找到 AI-SpaceKeeper / Windows PowerShell 进程 → 结束任务",
+                    "AI SpaceKeeper", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             mutex.Dispose();
             return;
@@ -259,7 +269,10 @@ static class Program
             // 创建一个完全隐藏的常驻窗口 — 让启动器进程有主窗口标题（任务管理器可见），
             // 同时保持 Application.Run 消息循环活着，直到 GUI 子进程退出
             var host = new Form();
-            host.Text = "AI SpaceKeeper";
+            // 标题【不能】以 "AI SpaceKeeper" 开头：FindExistingMainWindow 按
+            // StartsWith("AI SpaceKeeper") 找已运行的主窗口，若 host 同名，
+            // 第二实例会去"激活"这个藏在屏幕外的 1x1 隐形窗口 → 用户什么都看不到
+            host.Text = "aisk-host-bg";
             host.ShowInTaskbar = false;
             host.WindowState = FormWindowState.Minimized;
             host.FormBorderStyle = FormBorderStyle.None;
@@ -376,13 +389,17 @@ static class Program
         }
     }
 
-    /// <summary>枚举所有窗口，找标题以 "AI SpaceKeeper" 开头的可见主窗口（任何进程）</summary>
+    /// <summary>枚举所有窗口，找标题以 "AI SpaceKeeper" 开头的可见主窗口（任何进程）
+    /// 且必须有合理尺寸（宽高 >= 300），排除隐形/占位窗口</summary>
     static IntPtr FindExistingMainWindow()
     {
         IntPtr result = IntPtr.Zero;
         Native.EnumWindows(delegate(IntPtr h, IntPtr l)
         {
             if (!Native.IsWindowVisible(h)) return true;
+            Native.RECT wr;
+            Native.GetWindowRect(h, out wr);
+            if (wr.Right - wr.Left < 300 || wr.Bottom - wr.Top < 200) return true;  // 太小 = 隐形占位窗口
             var sb = new StringBuilder(512);
             Native.GetWindowText(h, sb, sb.Capacity);
             string t = sb.ToString();

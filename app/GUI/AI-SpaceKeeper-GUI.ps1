@@ -65,6 +65,39 @@ try {
     })
 } catch { }
 
+# ============ 0.5 单实例检测 ============
+# 注意：单实例互斥由 Launcher.exe 的全局 Mutex 全权负责！
+# 这里【绝对不能】检测 "AI-SpaceKeeper" 进程名 —— GUI 就是被它启动的，
+# 检测它必然命中 Launcher 自己 → 误判"已在运行" → 主窗口永远无法启动（血泪教训）
+# 只兜底"用户直接跑 GUI.ps1 且已有一个 GUI 窗口"的场景
+try {
+    $guiProc = Get-Process -Name "powershell" -ErrorAction SilentlyContinue |
+                Where-Object { $_.MainWindowTitle -match "AI SpaceKeeper" -and $_.Id -ne $PID }
+    if ($guiProc) {
+        Log "单实例：检测到已有 GUI 实例（PID=$($guiProc.Id -join ','))，激活它并退出"
+        # 尝试把已有窗口拉到前台，而不是弹窗
+        try {
+            Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class AISKActivate {
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+}
+'@ -ErrorAction SilentlyContinue
+            foreach ($gp in $guiProc) {
+                if ($gp.MainWindowHandle -ne 0) {
+                    [void][AISKActivate]::ShowWindow($gp.MainWindowHandle, 9)  # SW_RESTORE
+                    [void][AISKActivate]::SetForegroundWindow($gp.MainWindowHandle)
+                }
+            }
+        } catch { }
+        return
+    }
+    Log "单实例：启动干净（无其他 GUI 实例）"
+} catch {
+    Log "单实例检测异常（放开门槛）：$($_.Exception.Message)"
+}
+
 # ============ 1. 加载后端模块 ============
 Log "PSScriptRoot = $PSScriptRoot"
 $modulePath = Join-Path (Split-Path $PSScriptRoot -Parent) "SpaceKeeper.psd1"
@@ -1839,6 +1872,111 @@ function Invoke-MoveDirectory {
     Start-MoveBatch -Sources @($src) -TargetParent $targetParent -ToolId "$($item.toolId)" -Label "正在转移目录"
 }
 
+function Invoke-LinkExisting {
+    <# 模式B：原路径已空或不存在，真实数据目录已手动搬走 → 只建链接 #>
+    param([string]$LinkPath = '', [string]$TargetPath = '')
+
+    # --- 原路径 ---
+    if (-not $LinkPath) {
+        $n = $treeItems.SelectedNode
+        if (-not $n -or -not ($n.Tag -is [PSCustomObject]) -or -not $n.Tag.path) {
+            # 没有选中项且没传参数 → 让用户选
+            $d = New-Object System.Windows.Forms.FolderBrowserDialog
+            $d.Description = "选择原路径（软件读取的位置）"
+            if ($d.ShowDialog($form) -ne 'OK') { $d.Dispose(); return }
+            $LinkPath = $d.SelectedPath; $d.Dispose()
+        } else {
+            $LinkPath = "$($n.Tag.path)"
+        }
+    }
+    $LinkPath = $LinkPath.TrimEnd('\')
+
+    # --- 校验原路径 ---
+    $srcExists = Test-Path -LiteralPath $LinkPath -ErrorAction SilentlyContinue
+    $srcInfo = if ($srcExists) { Get-Item -LiteralPath $LinkPath -Force -ErrorAction SilentlyContinue } else { $null }
+    if ($srcInfo -and ($srcInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        [void][System.Windows.Forms.MessageBox]::Show("该路径已经是链接/目录联接，无需重复创建。", "AI 空间管家", 'OK', 'Information')
+        return
+    }
+    if ($srcExists -and $srcInfo -and -not $srcInfo.PSIsContainer) {
+        [void][System.Windows.Forms.MessageBox]::Show("原路径上是一个文件，无法创建目录联接。", "AI 空间管家", 'OK', 'Warning')
+        return
+    }
+    $children = if ($srcExists) { Get-ChildItem -LiteralPath $LinkPath -Force -ErrorAction SilentlyContinue } else { @() }
+    if ($children -and $children.Count -gt 0) {
+        $msg = "原路径 $LinkPath`n目前仍有 $($children.Count) 个条目（目录非空）。`n`n模式B 要求原路径已经是空的（你已手动把数据搬走）。`n`n如果你希望工具自动帮你搬移 → 请用「空间搬家 → 模式A」。"
+        [void][System.Windows.Forms.MessageBox]::Show($msg, "原路径非空", 'OK', 'Warning')
+        return
+    }
+
+    # --- 真实数据目录 ---
+    if (-not $TargetPath) {
+        [void][System.Windows.Forms.MessageBox]::Show(
+            "接下来请选择你已手动把数据搬到的「真实数据目录」。`n原路径 $LinkPath 会变成指向它的目录联接。",
+            "模式B · 只建链接", 'OK', 'Information')
+        $d = New-Object System.Windows.Forms.FolderBrowserDialog
+        $d.Description = "选择真实数据目录（你已经手动搬到的位置）"
+        $d.ShowNewFolderButton = $false
+        if ($d.ShowDialog($form) -ne 'OK') { $d.Dispose(); return }
+        $TargetPath = $d.SelectedPath; $d.Dispose()
+    }
+    $TargetPath = "$TargetPath".TrimEnd('\')
+    if ($TargetPath -ieq $LinkPath) {
+        [void][System.Windows.Forms.MessageBox]::Show("真实目录与原路径相同，无需建链接。", "AI 空间管家", 'OK', 'Information')
+        return
+    }
+    if (-not (Test-Path -LiteralPath $TargetPath -PathType Container)) {
+        [void][System.Windows.Forms.MessageBox]::Show("真实数据目录不存在：$TargetPath", "AI 空间管家", 'OK', 'Warning')
+        return
+    }
+    $ti = Get-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
+    if ($ti -and ($ti.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        [void][System.Windows.Forms.MessageBox]::Show("真实数据目录本身是链接，请选择实际存放数据的位置。", "AI 空间管家", 'OK', 'Warning')
+        return
+    }
+
+    # --- 确认 + 执行 ---
+    $sizeStr = Format-FileSize (Get-PathSize -Path $TargetPath)
+    $msg = "即将在原路径创建目录联接：`n`n原路径：$LinkPath`n真实目录：$TargetPath`n数据大小：$sizeStr`n`n创建后程序仍会找到这份数据，就像没搬过一样。`n`n确认创建联接？"
+    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "模式B · 确认建联接",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question)
+    if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+    $linkScript = @'
+param($ctx)
+$ErrorActionPreference = 'SilentlyContinue'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+try {
+    $null = New-LinkFromExisting -LinkPath $ctx.src -TargetPath $ctx.target
+    Write-Output (ConvertTo-Json ([PSCustomObject]@{ ok = $true; link = $ctx.src; target = $ctx.target }))
+} catch {
+    Write-Output (ConvertTo-Json ([PSCustomObject]@{ ok = $false; error = $_.Exception.Message }))
+}
+'@
+    $ctx = @{ src = $LinkPath; target = $TargetPath; modulePath = $modulePath }
+
+    $statusLbl.Text = "正在创建目录联接…"
+    Start-BgTask -Label "正在创建目录联接" -ScriptText $linkScript -ArgList @($ctx) -OnDone ({
+        param($out)
+        try {
+            $json = ($out | Out-String).Trim()
+            $res = $json | ConvertFrom-Json
+            if ($res.ok) {
+                [void][System.Windows.Forms.MessageBox]::Show(
+                    "目录联接已创建：`n  $($res.link)`n  → $($res.target)`n`n原路径现在指向这份数据，程序照常运行。",
+                    "模式B · 完成", 'OK', 'Information')
+                $statusLbl.Text = "已创建目录联接 · 刷新查看"
+                Invoke-Scan
+            } else {
+                [void][System.Windows.Forms.MessageBox]::Show("创建联接失败：$($res.error)", "AI 空间管家", 'OK', 'Error')
+                $statusLbl.Text = "创建联接失败"
+            }
+        } catch {
+            [void][System.Windows.Forms.MessageBox]::Show("创建联接失败：$($_.Exception.Message)", "AI 空间管家", 'OK', 'Error')
+        }
+    })
+}
+
 # 批量转移（含失败后占用检测 + 关闭进程重试）
 function Start-MoveBatch([string[]]$Sources, [string]$TargetParent, [string]$ToolId, [string]$Label) {
     if ($script:worker) { return $false }
@@ -2057,6 +2195,238 @@ function Add-OpLog([string]$Action, [string]$Target, [long]$SizeBytes, [string]$
         }
         Add-Content -LiteralPath (Join-Path $logDir 'operations.jsonl') -Value ($rec | ConvertTo-Json -Compress) -Encoding UTF8
     } catch {}
+}
+
+# ============ 全局「空间搬家」对话框 ============
+function Show-TransferDialog {
+    param([string]$InitialMode = 'move')
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "空间搬家 · 无损迁移大文件夹"
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.Size = New-Object System.Drawing.Size(620, 520)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(560, 460)
+    $dlg.BackColor = $T.Surface
+    $dlg.ForeColor = $T.Text
+    $dlg.Font = $fontBase
+    $dlg.FormBorderStyle = 'FixedDialog'
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+
+    # --- 顶部标签 ---
+    $tabMove = New-Btn "模式A · 搬家并建链接" 'ghost' 160
+    $tabMove.Location = New-Object System.Drawing.Point(16, 12)
+    $tabMove.Tag = 'mode'
+    $tabMove.Add_Click({ Switch-TransferTab 'move' })
+    $dlg.Controls.Add($tabMove)
+
+    $tabLink = New-Btn "模式B · 只建链接" 'ghost' 140
+    $tabLink.Location = New-Object System.Drawing.Point(178, 12)
+    $tabLink.Tag = 'mode'
+    $tabLink.Add_Click({ Switch-TransferTab 'link' })
+    $dlg.Controls.Add($tabLink)
+
+    $tabRestore = New-Btn "还原" 'ghost' 80
+    $tabRestore.Location = New-Object System.Drawing.Point(320, 12)
+    $tabRestore.Tag = 'mode'
+    $tabRestore.Add_Click({ Switch-TransferTab 'restore' })
+    $dlg.Controls.Add($tabRestore)
+
+    # --- 三个模式面板（同一位置重叠，Visible 切换） ---
+    $panelY = 52; $panelH = 380
+    function Build-ModeA {
+        $p = New-Object System.Windows.Forms.Panel
+        $p.Location = New-Object System.Drawing.Point(16, $panelY)
+        $p.Size = New-Object System.Drawing.Size(572, $panelH)
+        $p.BackColor = $T.Surface
+        return $p
+    }
+    function Build-ModeB {
+        $p = New-Object System.Windows.Forms.Panel
+        $p.Location = New-Object System.Drawing.Point(16, $panelY)
+        $p.Size = New-Object System.Drawing.Size(572, $panelH)
+        $p.BackColor = $T.Surface
+        return $p
+    }
+    function Build-Restore {
+        $p = New-Object System.Windows.Forms.Panel
+        $p.Location = New-Object System.Drawing.Point(16, $panelY)
+        $p.Size = New-Object System.Drawing.Size(572, $panelH)
+        $p.BackColor = $T.Surface
+        return $p
+    }
+
+    # 模式A
+    $panelMove = Build-ModeA
+    $lblMA1 = New-Object System.Windows.Forms.Label
+    $lblMA1.Text = "源目录（要搬走的文件夹）："
+    $lblMA1.AutoSize = $true; $lblMA1.Location = New-Object System.Drawing.Point(0, 0)
+    $panelMove.Controls.Add($lblMA1)
+    $txtMASrc = New-Object System.Windows.Forms.TextBox
+    $txtMASrc.Location = New-Object System.Drawing.Point(0, 22)
+    $txtMASrc.Width = 460; $txtMASrc.Height = 24; $txtMASrc.BorderStyle = 'FixedSingle'
+    $txtMASrc.BackColor = $T.Bg; $txtMASrc.ForeColor = $T.Text
+    $panelMove.Controls.Add($txtMASrc)
+    $btnMASrc = New-Btn "浏览" 'ghost' 80
+    $btnMASrc.Location = New-Object System.Drawing.Point(470, 21)
+    $panelMove.Controls.Add($btnMASrc)
+    $btnMASrc.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择要搬走的源目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtMASrc.Text = $d.SelectedPath }; $d.Dispose() })
+
+    $lblMA2 = New-Object System.Windows.Forms.Label
+    $lblMA2.Text = "目标父目录（会在其中创建同名子目录）："
+    $lblMA2.AutoSize = $true; $lblMA2.Location = New-Object System.Drawing.Point(0, 56)
+    $panelMove.Controls.Add($lblMA2)
+    $txtMATarget = New-Object System.Windows.Forms.TextBox
+    $txtMATarget.Location = New-Object System.Drawing.Point(0, 78)
+    $txtMATarget.Width = 460; $txtMATarget.Height = 24; $txtMATarget.BorderStyle = 'FixedSingle'
+    $txtMATarget.BackColor = $T.Bg; $txtMATarget.ForeColor = $T.Text
+    $panelMove.Controls.Add($txtMATarget)
+    $btnMATarget = New-Btn "浏览" 'ghost' 80
+    $btnMATarget.Location = New-Object System.Drawing.Point(470, 77)
+    $panelMove.Controls.Add($btnMATarget)
+    $btnMATarget.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择目标父目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtMATarget.Text = $d.SelectedPath }; $d.Dispose() })
+
+    $tipsMA = New-Object System.Windows.Forms.Label
+    $tipsMA.Text = "· 搬家前请先完全退出对应软件，否则文件被占用会失败`n· 原位置会保留目录联接，软件与配置无需任何改动`n· 两个盘都必须是 NTFS，目标剩余空间 > 源体积"
+    $tipsMA.AutoSize = $false; $tipsMA.Size = New-Object System.Drawing.Size(572, 70)
+    $tipsMA.Location = New-Object System.Drawing.Point(0, 116)
+    $tipsMA.Font = $fontSmall; $tipsMA.ForeColor = $T.TextDim
+    $panelMove.Controls.Add($tipsMA)
+
+    $dlg.Controls.Add($panelMove)
+
+    # 模式B
+    $panelLink = Build-ModeB
+    $lblMB1 = New-Object System.Windows.Forms.Label
+    $lblMB1.Text = "原路径（软件读取的位置，需为空或不存在）："
+    $lblMB1.AutoSize = $true; $lblMB1.Location = New-Object System.Drawing.Point(0, 0)
+    $panelLink.Controls.Add($lblMB1)
+    $txtLkSrc = New-Object System.Windows.Forms.TextBox
+    $txtLkSrc.Location = New-Object System.Drawing.Point(0, 22)
+    $txtLkSrc.Width = 460; $txtLkSrc.Height = 24; $txtLkSrc.BorderStyle = 'FixedSingle'
+    $txtLkSrc.BackColor = $T.Bg; $txtLkSrc.ForeColor = $T.Text
+    $panelLink.Controls.Add($txtLkSrc)
+    $btnLkSrc = New-Btn "浏览" 'ghost' 80
+    $btnLkSrc.Location = New-Object System.Drawing.Point(470, 21)
+    $panelLink.Controls.Add($btnLkSrc)
+    $btnLkSrc.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择原路径（可能是空目录）"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtLkSrc.Text = $d.SelectedPath }; $d.Dispose() })
+
+    $lblMB2 = New-Object System.Windows.Forms.Label
+    $lblMB2.Text = "真实数据目录（你已经手动搬到的位置）："
+    $lblMB2.AutoSize = $true; $lblMB2.Location = New-Object System.Drawing.Point(0, 56)
+    $panelLink.Controls.Add($lblMB2)
+    $txtLkTarget = New-Object System.Windows.Forms.TextBox
+    $txtLkTarget.Location = New-Object System.Drawing.Point(0, 78)
+    $txtLkTarget.Width = 460; $txtLkTarget.Height = 24; $txtLkTarget.BorderStyle = 'FixedSingle'
+    $txtLkTarget.BackColor = $T.Bg; $txtLkTarget.ForeColor = $T.Text
+    $panelLink.Controls.Add($txtLkTarget)
+    $btnLkTarget = New-Btn "浏览" 'ghost' 80
+    $btnLkTarget.Location = New-Object System.Drawing.Point(470, 77)
+    $panelLink.Controls.Add($btnLkTarget)
+    $btnLkTarget.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择真实数据目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtLkTarget.Text = $d.SelectedPath }; $d.Dispose() })
+
+    $tipsMB = New-Object System.Windows.Forms.Label
+    $tipsMB.Text = "· 适合你已经手动把文件夹搬到其他盘的情况：原位置已空，这里只负责补建链接"
+    $tipsMB.AutoSize = $false; $tipsMB.Size = New-Object System.Drawing.Size(572, 40)
+    $tipsMB.Location = New-Object System.Drawing.Point(0, 116)
+    $tipsMB.Font = $fontSmall; $tipsMB.ForeColor = $T.TextDim
+    $panelLink.Controls.Add($tipsMB)
+
+    $dlg.Controls.Add($panelLink)
+
+    # 还原
+    $panelRestore = Build-Restore
+    $lblRS1 = New-Object System.Windows.Forms.Label
+    $lblRS1.Text = "已搬家的目录（目录联接）："
+    $lblRS1.AutoSize = $true; $lblRS1.Location = New-Object System.Drawing.Point(0, 0)
+    $panelRestore.Controls.Add($lblRS1)
+    $txtRsLink = New-Object System.Windows.Forms.TextBox
+    $txtRsLink.Location = New-Object System.Drawing.Point(0, 22)
+    $txtRsLink.Width = 460; $txtRsLink.Height = 24; $txtRsLink.BorderStyle = 'FixedSingle'
+    $txtRsLink.BackColor = $T.Bg; $txtRsLink.ForeColor = $T.Text
+    $panelRestore.Controls.Add($txtRsLink)
+    $btnRsLink = New-Btn "浏览" 'ghost' 80
+    $btnRsLink.Location = New-Object System.Drawing.Point(470, 21)
+    $panelRestore.Controls.Add($btnRsLink)
+    $btnRsLink.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择已搬家的目录联接"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtRsLink.Text = $d.SelectedPath }; $d.Dispose() })
+
+    $tipsRS = New-Object System.Windows.Forms.Label
+    $tipsRS.Text = "· 还原会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据"
+    $tipsRS.AutoSize = $false; $tipsRS.Size = New-Object System.Drawing.Size(572, 40)
+    $tipsRS.Location = New-Object System.Drawing.Point(0, 60)
+    $tipsRS.Font = $fontSmall; $tipsRS.ForeColor = $T.TextDim
+    $panelRestore.Controls.Add($tipsRS)
+
+    $dlg.Controls.Add($panelRestore)
+
+    # --- 底部按钮区（统一在对话框底部右对齐，三个模式面板复用） ---
+    # 对话框尺寸 620×520，底部区从 y=448 开始
+    # 右边距 20px、底边距 16px，按 ClientSize 动态计算（DPI 缩放时也保持间距）
+    $dlgBtnY = $dlg.ClientSize.Height - 48
+    $btnClose = New-Btn "取消" 'ghost' 80
+    $btnClose.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80), $dlgBtnY)
+    $btnClose.Add_Click({ $dlg.Close() })
+    $dlg.Controls.Add($btnClose)
+
+    $btnDoMove = New-Btn "开始搬家" 'primary' 130
+    $btnDoMove.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80 - 10 - 130), $dlgBtnY)
+    $dlg.Controls.Add($btnDoMove)
+    $btnDoMove.Add_Click({
+        $src = $txtMASrc.Text.Trim(); $dst = $txtMATarget.Text.Trim()
+        if (-not $src -or -not $dst) { [void][System.Windows.Forms.MessageBox]::Show("请先填写源目录和目标目录。", "空间搬家", 'OK', 'Warning'); return }
+        if ($script:worker) { [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务，请稍候…", "空间搬家", 'OK', 'Information'); return }
+        Start-MoveBatch -Sources @($src) -TargetParent $dst -ToolId 'transfer-dlg' -Label "正在搬移目录"
+        $dlg.Close()
+    })
+
+    $btnDoLink = New-Btn "建立链接" 'primary' 130
+    $btnDoLink.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80 - 10 - 130), $dlgBtnY)
+    $dlg.Controls.Add($btnDoLink)
+    $btnDoLink.Add_Click({
+        $src = $txtLkSrc.Text.Trim(); $target = $txtLkTarget.Text.Trim()
+        if (-not $src -or -not $target) { [void][System.Windows.Forms.MessageBox]::Show("请先填写原路径和真实目录。", "空间搬家", 'OK', 'Warning'); return }
+        Invoke-LinkExisting -LinkPath $src -TargetPath $target
+        $dlg.Close()
+    })
+
+    $btnDoRestore = New-Btn "还原到原位置" 'danger' 140
+    $btnDoRestore.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80 - 10 - 140), $dlgBtnY)
+    $dlg.Controls.Add($btnDoRestore)
+    $btnDoRestore.Add_Click({
+        $link = $txtRsLink.Text.Trim()
+        if (-not $link) { [void][System.Windows.Forms.MessageBox]::Show("请先选择要还原的目录联接。", "空间搬家", 'OK', 'Warning'); return }
+        Invoke-RestoreDirectory -LinkPath $link -ToolId 'transfer-dlg'
+        $dlg.Close()
+    })
+
+    # --- 切换标签（同时切换底部按钮可见性） ---
+    function Switch-TransferTab($mode) {
+        foreach ($c in $dlg.Controls) {
+            if ($c.Tag -eq 'mode') {
+                $c.BackColor = [System.Drawing.Color]::Empty
+                $c.ForeColor = $T.Text
+            }
+        }
+        if ($mode -eq 'move') { $tabMove.BackColor = $T.Accent; $tabMove.ForeColor = [System.Drawing.Color]::White }
+        elseif ($mode -eq 'link') { $tabLink.BackColor = $T.Accent; $tabLink.ForeColor = [System.Drawing.Color]::White }
+        else { $tabRestore.BackColor = $T.Accent; $tabRestore.ForeColor = [System.Drawing.Color]::White }
+        $panelMove.Visible = ($mode -eq 'move')
+        $panelLink.Visible = ($mode -eq 'link')
+        $panelRestore.Visible = ($mode -eq 'restore')
+        $btnDoMove.Visible  = ($mode -eq 'move')
+        $btnDoLink.Visible  = ($mode -eq 'link')
+        $btnDoRestore.Visible = ($mode -eq 'restore')
+    }
+
+    # 按钮初始全部隐藏，Switch 会显示对应那个
+    $btnDoMove.Visible = $false
+    $btnDoLink.Visible = $false
+    $btnDoRestore.Visible = $false
+
+    Switch-TransferTab $InitialMode
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
 }
 
 function Show-OperationLog([switch]$Modeless) {
@@ -2649,6 +3019,9 @@ $miOpenDir.Add_Click({
 $miMove = New-Object System.Windows.Forms.ToolStripMenuItem("转移此目录到…")
 $miMove.Add_Click({ Invoke-MoveDirectory })
 [void]$ctxMenu.Items.Add($miMove)
+$miLink = New-Object System.Windows.Forms.ToolStripMenuItem("只建链接（数据已手动搬走）…")
+$miLink.Add_Click({ Invoke-LinkExisting })
+[void]$ctxMenu.Items.Add($miLink)
 $treeItems.ContextMenuStrip = $ctxMenu
 # 自绘复选框：点击左侧状态图区域切换勾选
 function Toggle-NodeCheck($node) {
@@ -2743,7 +3116,19 @@ function Show-AboutDialog {
     $logo = New-Object System.Windows.Forms.PictureBox
     $logo.Location = New-Object System.Drawing.Point(24, 24)
     $logo.Size = New-Object System.Drawing.Size(48, 48)
-    try { $logo.Image = [System.Drawing.Image]::FromFile((Join-Path $script:AppRoot "AI-SpaceKeeper.ico")) } catch { }
+    # 关键：必须 Zoom 等比缩放——PictureBox 默认 Normal 模式会按左上角原样裁切，
+    # 512px 图在 48px 框里只露出深蓝背景一角，中央的芯片图案全部被裁掉
+    $logo.SizeMode = 'Zoom'
+    # 品牌图加载：优先 512x512 高清 PNG（Image.FromFile 对 PNG 解码完整、清晰）
+    # 退回 Icon(path,48,48)——ico 小帧量化质量差，直接 FromFile ico 只取 16px 首帧会糊成一角
+    try {
+        $pngPath = Join-Path $script:AppRoot "AI-SpaceKeeper.png"
+        if (Test-Path -LiteralPath $pngPath) {
+            $logo.Image = [System.Drawing.Image]::FromFile($pngPath)
+        } else {
+            $logo.Image = (New-Object System.Drawing.Icon((Join-Path $script:AppRoot "AI-SpaceKeeper.ico"), 48, 48)).ToBitmap()
+        }
+    } catch { }
     $dlg.Controls.Add($logo)
 
     $lblName = New-Object System.Windows.Forms.Label
@@ -2762,7 +3147,7 @@ function Show-AboutDialog {
     $dlg.Controls.Add($lblVer)
 
     $lblDesc = New-Object System.Windows.Forms.Label
-    $lblDesc.Text = "面向 Windows 的 AI 工具数据空间管家：看得懂、清得安全、挪得放心。`n智能识别 18+ 款 AI 工具的数据目录，中文解释用途、关联项目与会话，`n支持风险分级、回收站可还原、目录转移（目录联接）与占用检测重试。"
+    $lblDesc.Text = "面向多平台的 AI 应用数据空间管家：看得懂、清得安全、挪得放心。`n智能识别 18+ 款 AI 工具的数据目录，中文解释用途、关联项目与会话，`n支持风险分级、回收站可还原、目录转移（目录联接）与占用检测重试。"
     $lblDesc.ForeColor = $T.Text
     $lblDesc.Location = New-Object System.Drawing.Point(24, 100)
     $lblDesc.Size = New-Object System.Drawing.Size(436, 66)
@@ -3075,23 +3460,27 @@ function Show-SettingsDialog {
     $dlg.Dispose()
 }
 
-# 标题栏右侧「设置」按钮
+# 标题栏右侧：空间搬家 + 设置（Dock Right 自动靠右）
+$btnSettingsHost = New-Object System.Windows.Forms.Panel
+$btnSettingsHost.Dock = 'Right'
+# Host 宽度 = 按钮(4+112+8+84=208) + 右边距 16 → 设置按钮距窗口右边缘 16px
+$btnSettingsHost.Width = 224
+$btnSettingsHost.BackColor = $T.Surface
+$titleBar.Controls.Add($btnSettingsHost)
+
+# --- 空间搬家按钮 ---
+$btnTransfer = New-Btn "⇄ 空间搬家" 'primary' 112
+$btnTransfer.Location = New-Object System.Drawing.Point(4, 15)
+$btnTransfer.Dock = 'None'
+$btnTransfer.Add_Click({ Show-TransferDialog })
+$btnSettingsHost.Controls.Add($btnTransfer)
+
+# --- 设置按钮（叠在空间搬家右边）---
 $btnSettings = New-Btn "⚙ 设置" 'ghost' 84
-$btnSettings.Dock = 'Right'
-$btnSettings.Margin = New-Object System.Windows.Forms.Padding(0, 0, 12, 0)
+$btnSettings.Location = New-Object System.Drawing.Point(124, 15)
+$btnSettings.Dock = 'None'
 $btnSettings.Add_Click({ Show-SettingsDialog })
-if ($titleBar -is [System.Windows.Forms.Panel]) {
-    # 用容器承载以避免 Dock Right 占满整行高度
-    $settingsHost = New-Object System.Windows.Forms.Panel
-    $settingsHost.Dock = 'Right'
-    $settingsHost.Width = 100
-    $settingsHost.BackColor = $T.Surface
-    $settingsHost.Controls.Add($btnSettings)
-    $btnSettings.Location = New-Object System.Drawing.Point(6, 15)
-    $btnSettings.Dock = 'None'
-    $titleBar.Controls.Add($settingsHost)
-    $settingsHost.BringToFront()
-}
+$btnSettingsHost.Controls.Add($btnSettings)
 
 # 调试自测：AI_CLEANER_CAPTURE=<png> 会自动截两张图（扫描中 / 扫描后）并退出
 $capPath = $env:AI_CLEANER_CAPTURE
@@ -3264,6 +3653,43 @@ if (-not $capPath -and -not $script:shownHookAttached) {
     })
     $script:shownHookAttached = $true
 }
+
+# --- 最后一道保险：强制归位到主屏中心（防止上次关在屏幕外/最小化） ---
+$form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+if ($form.WindowState -ne [System.Windows.Forms.FormWindowState]::Normal) {
+    $form.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+}
+# 额外防止：如果窗口左上角在负坐标或超出所有屏幕边界 → 强制归位
+try {
+    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    if ($form.Left -lt -$form.Width -or $form.Top -lt -$form.Height -or
+        $form.Left -gt ($wa.Right + $form.Width) -or $form.Top -gt ($wa.Bottom + $form.Height)) {
+        $form.Location = New-Object System.Drawing.Point(
+            [Math]::Max(0, ($wa.Width - $form.Width) / 2 + $wa.Left),
+            [Math]::Max(0, ($wa.Height - $form.Height) / 2 + $wa.Top))
+        Log "窗口位置异常（可能在屏幕外），已强制归位"
+    }
+} catch { }
+
+# --- FormClosing：彻底清理后台 Worker / Timer ---
+# 注意：Mutex 由 C# Launcher 全程持有并负责跨版本互斥，GUI 不持有 Mutex
+$form.Add_FormClosing({
+    Log "FormClosing 开始清理…"
+    try {
+        # 1. 停后台 Worker（扫描/清理/转移）
+        if ($script:worker) {
+            $script:workerCanceled = $true
+            try { [void]$script:worker.PS.BeginStop($null, $null) }
+            catch { try { $script:worker.PS.Stop() } catch { } }
+            try { $script:worker.PS.Dispose() } catch { }
+            $script:worker = $null
+        }
+        # 2. 停 Timer
+        if ($script:workerTimer) { $script:workerTimer.Stop() }
+    } catch { }
+    Log "FormClosing 清理完成"
+})
+
 [void]$form.ShowDialog()
 Log "Step 3: ShowDialog returned"
 

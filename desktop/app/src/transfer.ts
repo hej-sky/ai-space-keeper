@@ -427,11 +427,18 @@ function switchTab(tab: TabId): void {
     link: dom.panelLink(),
     restore: dom.panelRestore(),
   };
+  // 执行按钮统一放在对话框底部，切换标签页时同步显隐
+  const actions: Record<TabId, HTMLButtonElement> = {
+    move: dom.btnStartMove(),
+    link: dom.btnStartLink(),
+    restore: dom.btnStartRestore(),
+  };
   for (const id of ["move", "link", "restore"] as TabId[]) {
     const on = id === tab;
     map[id].classList.toggle("on", on);
     map[id].setAttribute("aria-selected", String(on));
     panels[id].hidden = !on;
+    actions[id].hidden = !on;
   }
 }
 

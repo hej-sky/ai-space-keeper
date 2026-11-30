@@ -1122,6 +1122,91 @@ function Restore-TransferredDirectory {
     }
 }
 
+function New-LinkFromExisting {
+    <#
+    .SYNOPSIS
+    模式B：原路径已空/不存在，真实数据目录已手动搬走 → 只建一个目录联接指向真实位置
+
+    .DESCRIPTION
+    流程：
+      1. 校验真实目录存在、不是链接、路径互不包含
+      2. 原路径：不存在或为空目录（非链接），非空则报错让用户先搬数据
+      3. 清理原空目录（如果存在）
+      4. 两个卷都必须是 NTFS
+      5. 在原位置创建目录联接
+
+    典型场景：你手动把 C:\...\Tencent 搬到了 D:\BigData\Tencent，
+    现在需要在 C:\...\Tencent 重建联接指回去 —— 用模式B一步完成。
+    #>
+    param(
+        [Parameter(Mandatory)][string]$LinkPath,
+        [Parameter(Mandatory)][string]$TargetPath
+    )
+
+    $link = $LinkPath.TrimEnd('\')
+    $target = $TargetPath.TrimEnd('\')
+
+    if (-not (Test-Path -LiteralPath $target -PathType Container)) {
+        throw "真实数据目录不存在：$target"
+    }
+    $tItem = Get-Item -LiteralPath $target -Force -ErrorAction Stop
+    if ($tItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "真实数据目录本身是链接，请选择实际存放数据的位置"
+    }
+    if ($link -ieq $target -or $link.StartsWith($target + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "原路径与真实目录不能相同，也不能互相包含"
+    }
+    if ($target.StartsWith($link + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "原路径与真实目录不能相同，也不能互相包含"
+    }
+
+    if (-not (Test-Path -LiteralPath (Split-Path $link -Parent) -PathType Container)) {
+        throw "原路径的上级目录不存在：$(Split-Path $link -Parent)"
+    }
+
+    # 原路径存在时的校验：必须是空目录，不是链接/文件
+    if (Test-Path -LiteralPath $link -ErrorAction SilentlyContinue) {
+        $lItem = Get-Item -LiteralPath $link -Force -ErrorAction Stop
+        if ($lItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "原路径已经是链接/目录联接，无需重复创建"
+        }
+        if (-not $lItem.PSIsContainer) {
+            throw "原路径上已存在同名文件，无法创建联接：$link"
+        }
+        $children = Get-ChildItem -LiteralPath $link -Force -ErrorAction SilentlyContinue
+        if ($children -and $children.Count -gt 0) {
+            throw "原路径仍是非空目录，请先把数据搬到真实目录，或用「自动搬移」模式"
+        }
+        # 清理空目录
+        Remove-Item -LiteralPath $link -Force -ErrorAction Stop
+    }
+
+    # 两个卷都必须 NTFS
+    foreach ($r in @(
+        [System.IO.Path]::GetPathRoot($link),
+        [System.IO.Path]::GetPathRoot($target)
+    )) {
+        try {
+            $fmt = (New-Object System.IO.DriveInfo($r)).DriveFormat
+            if ($fmt -ne 'NTFS') { throw "目录联接需要 NTFS 卷，$r 当前格式为 $fmt" }
+        } catch [System.ArgumentException] {
+            throw "无法识别磁盘：$r"
+        }
+    }
+
+    New-DirectoryJunction -LinkPath $link -TargetPath $target | Out-Null
+
+    $size = Get-PathSize -Path $target
+    return [PSCustomObject]@{
+        ok        = $true
+        link      = $link
+        target    = $target
+        sizeBytes = $size
+        sizeHuman = Format-FileSize $size
+        error     = ''
+    }
+}
+
 function Get-ToolTransferPlan {
     <#
     .SYNOPSIS

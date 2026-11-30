@@ -1,6 +1,6 @@
 # AI SpaceKeeper · AI 空间管家
 
-> 面向 Windows 的 AI 工具磁盘空间管理工具：把 Cursor、Trae、WorkBuddy、通义灵码、Claude Code、Ollama 等 **18 款 AI 工具**产生的缓存、日志、历史、会话数据**看得懂、评估得了、清得安全、挪得走**。
+> 面向多平台（Windows 已发布，Linux/macOS 构建中）的 AI 应用数据空间管家：把 Cursor、Trae、WorkBuddy、通义灵码、Claude Code、Ollama 等 **18 款 AI 工具**产生的缓存、日志、历史、会话数据**看得懂、评估得了、清得安全、挪得走**。
 
 仓库内置两套实现：**绿色免安装的 PowerShell 版**（开箱即用）与 **Tauri 2 桌面版**（现代界面，开发中）。
 

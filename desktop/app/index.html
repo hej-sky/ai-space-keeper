@@ -142,6 +142,41 @@
     </section>
   </div>
 
+  <!-- 关于我们 -->
+  <div class="overlay" id="aboutOverlay" hidden>
+    <section class="dialog about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="aboutTitle">关于我们</b>
+        <button class="icon-btn" id="btnCloseAbout" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <div class="about-head">
+          <span class="about-logo"></span>
+          <div>
+            <b class="about-name">AI SpaceKeeper · AI 空间管家</b>
+            <div class="about-ver">版本 v2.0.0（桌面版）</div>
+          </div>
+        </div>
+        <p class="about-desc">
+          面向多平台的 AI 应用数据空间管家：看得懂、清得安全、挪得放心。<br />
+          智能识别 18+ 款 AI 工具的数据目录，中文解释用途、关联项目与会话，<br />
+          支持风险分级、回收站可还原、目录转移（目录联接）与占用检测重试。
+        </p>
+        <a class="about-link" href="https://gitee.com/hejsky/ai-space-keeper" target="_blank" rel="noopener">https://gitee.com/hejsky/ai-space-keeper</a>
+        <div class="about-info">
+          作者：何必再健<br />
+          技术栈：Tauri 2 + Rust + TypeScript（跨平台桌面版）<br />
+          数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <span class="sp"></span>
+        <button class="mbtn" id="btnAboutDone" type="button">关闭</button>
+      </div>
+    </section>
+  </div>
+
   <!-- 操作记录 -->
   <div class="overlay" id="logOverlay" hidden>
     <section class="dialog log" role="dialog" aria-modal="true" aria-labelledby="logTitle">
@@ -228,9 +263,6 @@
             · 目标盘必须是 NTFS，且剩余空间要大于文件夹体积
           </div>
           <div class="confirm" id="mvConfirm" hidden></div>
-          <div class="actions">
-            <button class="mbtn primary" id="btnStartMove" type="button">开始搬家</button>
-          </div>
         </div>
 
         <!-- 模式B -->
@@ -252,9 +284,6 @@
           <div class="inspect" id="lkInspect" hidden></div>
           <div class="tips">· 适合你已经手动把文件夹剪到 D 盘的情况：原位置已空，这里只负责补建链接。</div>
           <div class="confirm" id="lkConfirm" hidden></div>
-          <div class="actions">
-            <button class="mbtn primary" id="btnStartLink" type="button">建立链接</button>
-          </div>
         </div>
 
         <!-- 还原 -->
@@ -269,9 +298,6 @@
           <div class="inspect" id="rsInspect" hidden></div>
           <div class="tips">· 还原会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据。</div>
           <div class="confirm" id="rsConfirm" hidden></div>
-          <div class="actions">
-            <button class="mbtn danger" id="btnStartRestore" type="button">还原到原位置</button>
-          </div>
         </div>
 
         <div class="tprog" id="tprog" hidden>
@@ -286,7 +312,10 @@
       <div class="dlg-foot">
         <span class="log-hint">搬移与还原都会写入操作记录 · 目录联接无需管理员权限</span>
         <span class="sp"></span>
-        <button class="mbtn primary" id="btnTransferDone" type="button">关闭</button>
+        <button class="mbtn primary tfact" id="btnStartMove" type="button">开始搬家</button>
+        <button class="mbtn primary tfact" id="btnStartLink" type="button" hidden>建立链接</button>
+        <button class="mbtn danger tfact" id="btnStartRestore" type="button" hidden>还原到原位置</button>
+        <button class="mbtn" id="btnTransferDone" type="button">关闭</button>
       </div>
     </section>
   </div>

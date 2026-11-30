@@ -19,7 +19,7 @@ body {
   font-family: var(--font-family);
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   transition: background 0.3s ease, color 0.3s ease;
@@ -109,13 +109,13 @@ button:disabled {
 }
 
 .titlebar-text .tt {
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.2;
 }
 
 .titlebar-text .st {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-muted);
   margin-top: 1px;
 }
@@ -151,11 +151,11 @@ button:disabled {
 }
 
 .side-head b {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .side-head span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -179,7 +179,7 @@ button:disabled {
   gap: 7px;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   border: 1px solid transparent;
   transition: background 0.15s, border-color 0.15s;
@@ -221,7 +221,7 @@ button:disabled {
 }
 
 .tool-row .tag2 {
-  font-size: 9.5px;
+  font-size: 12px;
   color: var(--text-muted);
   flex: none;
 }
@@ -231,7 +231,7 @@ button:disabled {
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--accent-secondary);
   opacity: 0;
   border: 1px solid var(--border-strong);
@@ -259,7 +259,7 @@ button:disabled {
 
 .side-empty {
   padding: 14px 10px;
-  font-size: 11px;
+  font-size: 14px;
   color: var(--text-muted);
   text-align: center;
 }
@@ -280,7 +280,7 @@ button:disabled {
   align-items: center;
   gap: 16px;
   padding: 6px 14px;
-  font-size: 11px;
+  font-size: 14px;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-secondary);
@@ -301,7 +301,7 @@ button:disabled {
 .statbar-right {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -329,8 +329,8 @@ button:disabled {
 
 /* 按钮 */
 .mbtn {
-  font-size: 11px;
-  padding: 4px 9px;
+  font-size: 14px;
+  padding: 6px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   color: var(--text-secondary);
@@ -339,7 +339,7 @@ button:disabled {
   transition: color 0.15s, border-color 0.15s, background 0.15s, transform 0.1s;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .mbtn:hover:not(:disabled) {
@@ -385,7 +385,7 @@ button:disabled {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
   padding: 4px 6px;
   border-radius: var(--radius-sm);
@@ -410,7 +410,7 @@ button:disabled {
 .treegrid {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 14px;
   table-layout: fixed;
 }
 
@@ -420,7 +420,7 @@ button:disabled {
   z-index: 2;
   text-align: left;
   font-weight: 500;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-muted);
   padding: 6px 8px;
   background: var(--bg-tertiary);
@@ -496,7 +496,7 @@ button:disabled {
 
 .treegrid td.time {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -588,7 +588,7 @@ button:disabled {
 
 .node-sub {
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   margin-left: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -645,7 +645,7 @@ button:disabled {
 
 /* 风险标签 */
 .risk {
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
   display: inline-block;
@@ -717,13 +717,13 @@ button:disabled {
 }
 
 .empty h3 {
-  font-size: 13.5px;
+  font-size: 16px;
   color: var(--text-primary);
   font-weight: 600;
 }
 
 .empty p {
-  font-size: 11.5px;
+  font-size: 14px;
   max-width: 380px;
   line-height: 1.7;
 }
@@ -736,7 +736,7 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 7px 12px;
-  font-size: 11.5px;
+  font-size: 14px;
   border-top: 1px solid var(--border-strong);
   background: var(--bg-tertiary);
   color: var(--text-secondary);
@@ -768,7 +768,7 @@ button:disabled {
 
 .detailbar .expand {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--accent-secondary);
   white-space: nowrap;
 }
@@ -797,7 +797,7 @@ button:disabled {
 }
 
 .detail-open h4 {
-  font-size: 10.5px;
+  font-size: 14px;
   color: var(--text-muted);
   letter-spacing: 1px;
   margin-bottom: 8px;
@@ -806,7 +806,7 @@ button:disabled {
 
 .detail-open .dpath {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 14px;
   color: var(--accent-secondary);
   margin-bottom: 8px;
   word-break: break-all;
@@ -814,7 +814,7 @@ button:disabled {
 }
 
 .detail-open p {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-secondary);
   line-height: 1.7;
 }
@@ -824,7 +824,7 @@ button:disabled {
   flex-wrap: wrap;
   gap: 6px 14px;
   margin-top: 9px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -852,7 +852,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .vbar .r span {
@@ -890,12 +890,12 @@ button:disabled {
 }
 
 .vbar .hint {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .detail-open .tip {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
   margin-top: 9px;
   padding: 8px 10px;
@@ -917,7 +917,7 @@ button:disabled {
   align-items: center;
   gap: 18px;
   padding: 5px 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   background: var(--bg-tertiary);
   border-top: 1px solid var(--border-subtle);
@@ -935,7 +935,7 @@ button:disabled {
   margin-left: auto;
   color: var(--accent-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1037,17 +1037,80 @@ button:disabled {
   flex: none;
 }
 
-.dlg-title .ti {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+.dlg-title .ti,
+.about-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   flex: none;
-  box-shadow: 0 0 10px var(--accent-glow);
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCI+DQogIDxkZWZzPg0KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4NCiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzFCMkE0QSIvPg0KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMEExMjI4Ii8+DQogICAgPC9saW5lYXJHcmFkaWVudD4NCiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImNoaXAiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4NCiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzJENUZDOCIvPg0KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMTcyRDZFIi8+DQogICAgPC9saW5lYXJHcmFkaWVudD4NCiAgPC9kZWZzPg0KDQogIDwhLS0g5ZyG6KeS5pa55b2i6IOM5pmv77ya5rex6JOd6buR5riQ5Y+YIC0tPg0KICA8cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjIyIiBmaWxsPSJ1cmwoI2JnKSIvPg0KDQogIDwhLS0g6Iqv54mH5Zub6L655byV6ISaIC0tPg0KICA8ZyBzdHJva2U9IiMwMEQ0RkYiIHN0cm9rZS13aWR0aD0iMS42IiBzdHJva2UtbGluZWNhcD0icm91bmQiPg0KICAgIDxsaW5lIHgxPSIzMSIgeTE9IjQyIiB4Mj0iMjUiIHkyPSI0MiIvPjxsaW5lIHgxPSIzMSIgeTE9IjUwIiB4Mj0iMjUiIHkyPSI1MCIvPjxsaW5lIHgxPSIzMSIgeTE9IjU4IiB4Mj0iMjUiIHkyPSI1OCIvPg0KICAgIDxsaW5lIHgxPSI2OSIgeTE9IjQyIiB4Mj0iNzUiIHkyPSI0MiIvPjxsaW5lIHgxPSI2OSIgeTE9IjUwIiB4Mj0iNzUiIHkyPSI1MCIvPjxsaW5lIHgxPSI2OSIgeTE9IjU4IiB4Mj0iNzUiIHkyPSI1OCIvPg0KICAgIDxsaW5lIHgxPSI0MiIgeTE9IjMxIiB4Mj0iNDIiIHkyPSIyNSIvPjxsaW5lIHgxPSI1MCIgeTE9IjMxIiB4Mj0iNTAiIHkyPSIyNSIvPjxsaW5lIHgxPSI1OCIgeTE9IjMxIiB4Mj0iNTgiIHkyPSIyNSIvPg0KICAgIDxsaW5lIHgxPSI0MiIgeTE9IjY5IiB4Mj0iNDIiIHkyPSI3NSIvPjxsaW5lIHgxPSI1MCIgeTE9IjY5IiB4Mj0iNTAiIHkyPSI3NSIvPjxsaW5lIHgxPSI1OCIgeTE9IjY5IiB4Mj0iNTgiIHkyPSI3NSIvPg0KICA8L2c+DQoNCiAgPCEtLSBBSSDoiq/niYfkuLvkvZMgLS0+DQogIDxyZWN0IHg9IjMxIiB5PSIzMSIgd2lkdGg9IjM4IiBoZWlnaHQ9IjM4IiByeD0iOCIgZmlsbD0idXJsKCNjaGlwKSIgc3Ryb2tlPSIjNjBBNUZBIiBzdHJva2Utd2lkdGg9IjEuNiIvPg0KDQogIDwhLS0g5YaF6YOo56We57uP6L+e57q/IC0tPg0KICA8ZyBzdHJva2U9IiM3REQzRkMiIHN0cm9rZS13aWR0aD0iMS4zIj4NCiAgICA8bGluZSB4MT0iNTAiIHkxPSI1MCIgeDI9IjUwIiB5Mj0iNDIiLz4NCiAgICA8bGluZSB4MT0iNTAiIHkxPSI1MCIgeDI9IjUwIiB5Mj0iNTgiLz4NCiAgICA8bGluZSB4MT0iNTAiIHkxPSI1MCIgeDI9IjQyIiB5Mj0iNTAiLz4NCiAgICA8bGluZSB4MT0iNTAiIHkxPSI1MCIgeDI9IjU4IiB5Mj0iNTAiLz4NCiAgPC9nPg0KDQogIDwhLS0g56We57uP6IqC54K5IC0tPg0KICA8Y2lyY2xlIGN4PSI1MCIgY3k9IjQyIiByPSIyLjQiIGZpbGw9IiM3REQzRkMiLz4NCiAgPGNpcmNsZSBjeD0iNTAiIGN5PSI1OCIgcj0iMi40IiBmaWxsPSIjN0REM0ZDIi8+DQogIDxjaXJjbGUgY3g9IjQyIiBjeT0iNTAiIHI9IjIuNCIgZmlsbD0iIzdERDNGQyIvPg0KICA8Y2lyY2xlIGN4PSI1OCIgY3k9IjUwIiByPSIyLjQiIGZpbGw9IiM3REQzRkMiLz4NCiAgPGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgcj0iNC40IiBmaWxsPSIjMDBENEZGIi8+DQoNCiAgPCEtLSDlj7PkuIrop5IgQUkgc3BhcmtsZSDlm5vop5LmmJ8gLS0+DQogIDxwb2x5Z29uIHBvaW50cz0iNzUsMTcuNSA3Ni43LDIxLjMgODAuNSwyMyA3Ni43LDI0LjcgNzUsMjguNSA3My4zLDI0LjcgNjkuNSwyMyA3My4zLDIxLjMiIGZpbGw9IiNCNEYwRkYiLz4NCjwvc3ZnPg==");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent-primary) 35%, transparent);
+  flex-shrink: 0;
+}
+
+/* 关于我们对话框 */
+.dialog.about {
+  width: min(560px, 100%);
+}
+
+.about-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.about-name {
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.about-ver {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.about-desc {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+}
+
+.about-link {
+  font-size: 14px;
+  color: var(--accent-primary);
+  text-decoration: none;
+  display: inline-block;
+  margin-bottom: 14px;
+}
+
+.about-link:hover {
+  text-decoration: underline;
+}
+
+.about-info {
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
 }
 
 .dlg-title b {
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .dlg-body {
@@ -1059,14 +1122,14 @@ button:disabled {
 }
 
 .dlg-sec h4 {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   margin-bottom: 9px;
   color: var(--text-primary);
 }
 
 .dlg-sec .row {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
@@ -1075,7 +1138,7 @@ button:disabled {
 }
 
 .dlg-sec select {
-  font-size: 12px;
+  font-size: 14px;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1128,7 +1191,7 @@ button:disabled {
 }
 
 .dlg-sec .swhint {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-muted);
   margin-top: 6px;
 }
@@ -1137,7 +1200,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-secondary);
   margin-bottom: 6px;
   cursor: pointer;
@@ -1150,7 +1213,7 @@ button:disabled {
 }
 
 .dlg-sec .safe {
-  font-size: 11px;
+  font-size: 14px;
   color: var(--text-muted);
   line-height: 1.9;
 }
@@ -1164,15 +1227,15 @@ button:disabled {
 
 .field label {
   width: 40px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-secondary);
   flex: none;
 }
 
 .field input {
   flex: 1;
-  font-size: 12px;
-  padding: 5px 9px;
+  font-size: 14px;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--bg-primary);
@@ -1198,7 +1261,7 @@ button:disabled {
 }
 
 .log-hint {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
   font-family: var(--font-mono);
 }
@@ -1216,7 +1279,7 @@ button:disabled {
   justify-content: center;
   height: 160px;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 14px;
 }
 
 .log-row {
@@ -1226,7 +1289,7 @@ button:disabled {
   align-items: center;
   padding: 6px 4px;
   border-bottom: 1px dashed var(--border-subtle);
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .log-row:last-child {
@@ -1236,7 +1299,7 @@ button:disabled {
 .log-row .t {
   font-family: var(--font-mono);
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .log-row .act {
@@ -1247,7 +1310,7 @@ button:disabled {
 .log-row .target {
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1256,7 +1319,7 @@ button:disabled {
 .log-row .res {
   text-align: right;
   color: var(--risk-safe);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 /* 轻提示 */
@@ -1271,7 +1334,7 @@ button:disabled {
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 14px;
   box-shadow: var(--shadow);
   opacity: 0;
   pointer-events: none;
@@ -1337,7 +1400,7 @@ tr.scanning td {
 
 .tab {
   font-family: var(--font-family);
-  font-size: 12px;
+  font-size: 14px;
   padding: 6px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -1373,7 +1436,7 @@ tr.scanning td {
 
 .dialog.transfer .field label {
   width: auto;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -1401,7 +1464,7 @@ tr.scanning td {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 14px;
 }
 
 .ins-row span {
@@ -1419,7 +1482,7 @@ tr.scanning td {
 
 .ins-warn {
   width: 100%;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--warning);
 }
 
@@ -1428,7 +1491,7 @@ tr.scanning td {
 }
 
 .tips {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.75;
   color: var(--text-muted);
 }
@@ -1444,7 +1507,7 @@ tr.scanning td {
 }
 
 .confirm-msg {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-primary);
   word-break: break-all;
 }
@@ -1455,14 +1518,20 @@ tr.scanning td {
   justify-content: flex-end;
 }
 
-.actions {
-  display: flex;
-  gap: 8px;
+/* 空间搬家对话框底部执行按钮（开始搬家 / 建立链接 / 还原到原位置）
+   与「关闭」同尺寸、自然宽度，仅用颜色区分主次——不设 min-width，
+   避免短文字按钮被硬拉宽后与相邻按钮比例失衡 */
+.dlg-foot .tfact {
+  font-weight: 600;
+  border-radius: 8px;
 }
 
-.actions .mbtn.primary,
-.actions .mbtn.danger {
-  min-width: 132px;
+.dlg-foot .tfact.primary {
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent-primary) 30%, transparent);
+}
+
+.dlg-foot .tfact.danger {
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--danger) 28%, transparent);
 }
 
 .tprog {
@@ -1474,7 +1543,7 @@ tr.scanning td {
 .tprog-row {
   display: flex;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -1505,7 +1574,7 @@ tr.scanning td {
   border-radius: var(--radius-sm);
   background: var(--bg-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .tlog .tl {
@@ -1522,10 +1591,9 @@ tr.scanning td {
 }
 
 /* 这些块默认是 flex，必须显式声明 hidden 才不显示 */
-.tabpanel[hidden],
-.inspect[hidden],
-.confirm[hidden],
-.tprog[hidden],
-.tlog[hidden] {
-  display: none;
+/* 全局兜底：hidden 属性必须真正隐藏。
+   有显式 display 的元素（如 .mbtn 的 inline-flex）会覆盖浏览器默认的
+   [hidden]{display:none}，导致"hidden 不生效、按钮全显示"——统一用 !important 兜住 */
+[hidden] {
+  display: none !important;
 }

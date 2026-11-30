@@ -25,6 +25,7 @@
         'Get-PathLinkage',
         'Move-ToLinkedLocation',
         'Restore-TransferredDirectory',
+        'New-LinkFromExisting',
         'Stop-LockProcess'
     )
     CmdletsToExport   = @()
