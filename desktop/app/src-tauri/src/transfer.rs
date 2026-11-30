@@ -158,7 +158,8 @@ fn volume_root(path: &Path) -> Option<PathBuf> {
     #[cfg(not(windows))]
     {
         let _ = path;
-        None
+        // Unix 没有盘符概念，用根挂载点作为展示值；可用空间按具体路径查询
+        Some(PathBuf::from("/"))
     }
 }
 
@@ -170,19 +171,32 @@ fn volume_format(root: &Path) -> String {
     #[cfg(not(windows))]
     {
         let _ = root;
-        String::new()
+        // 非 Windows 没有 NTFS 限制；用 POSIX 标记让前端知道可以建符号链接
+        "POSIX".to_string()
     }
 }
 
+#[cfg(windows)]
 fn volume_free(root: &Path) -> u64 {
-    #[cfg(windows)]
-    {
-        win::free_bytes(root)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = root;
-        0
+    win::free_bytes(root)
+}
+
+#[cfg(unix)]
+fn volume_free(path: &Path) -> u64 {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let c = match CString::new(path.as_os_str().as_bytes()) {
+        Ok(c) => c,
+        Err(_) => return 0,
+    };
+    unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut st) == 0 {
+            st.f_bavail as u64 * st.f_frsize as u64
+        } else {
+            0
+        }
     }
 }
 
@@ -210,16 +224,31 @@ fn norm(path: &Path) -> String {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    norm(a).eq_ignore_ascii_case(&norm(b))
+    #[cfg(windows)]
+    {
+        norm(a).eq_ignore_ascii_case(&norm(b))
+    }
+    #[cfg(not(windows))]
+    {
+        a == b
+    }
 }
 
 /// a 是否位于 b 之内（不含相等）
 fn is_inside(a: &Path, b: &Path) -> bool {
-    let (a, b) = (norm(a).to_ascii_lowercase(), norm(b).to_ascii_lowercase());
-    a.starts_with(&format!("{b}\\"))
+    #[cfg(windows)]
+    {
+        let (a, b) = (norm(a).to_ascii_lowercase(), norm(b).to_ascii_lowercase());
+        a.starts_with(&format!("{b}\\"))
+    }
+    #[cfg(not(windows))]
+    {
+        a != b && a.starts_with(b)
+    }
 }
 
 /// 隐藏子进程控制台窗口
+#[cfg(windows)]
 fn hide_console(cmd: &mut std::process::Command) {
     #[cfg(windows)]
     {
@@ -234,32 +263,54 @@ fn guard_critical(src: &Path) -> Result<(), String> {
     if src.components().count() <= 1 {
         return Err("不能搬移磁盘根目录".to_string());
     }
-    // Windows 安装目录及其内部任何子目录（如 System32）一律不允许搬家
-    for key in ["WINDIR", "SystemRoot"] {
-        if let Ok(v) = std::env::var(key) {
-            if v.trim().is_empty() {
-                continue;
+    #[cfg(windows)]
+    {
+        // Windows 安装目录及其内部任何子目录（如 System32）一律不允许搬家
+        for key in ["WINDIR", "SystemRoot"] {
+            if let Ok(v) = std::env::var(key) {
+                if v.trim().is_empty() {
+                    continue;
+                }
+                let win = PathBuf::from(&v);
+                if same_path(src, &win) || is_inside(src, &win) {
+                    return Err(format!("Windows 系统目录不允许搬家：{}", src.display()));
+                }
             }
-            let win = PathBuf::from(&v);
-            if same_path(src, &win) || is_inside(src, &win) {
-                return Err(format!("Windows 系统目录不允许搬家：{}", src.display()));
+        }
+        let mut protected: Vec<PathBuf> = Vec::new();
+        for key in ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramData"] {
+            if let Ok(v) = std::env::var(key) {
+                if !v.trim().is_empty() {
+                    protected.push(PathBuf::from(v));
+                }
+            }
+        }
+        for p in protected {
+            if same_path(src, &p) {
+                return Err(format!(
+                    "该目录属于系统/用户关键目录，不允许整体搬家：{}",
+                    src.display()
+                ));
             }
         }
     }
-    let mut protected: Vec<PathBuf> = Vec::new();
-    for key in ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramData"] {
-        if let Ok(v) = std::env::var(key) {
-            if !v.trim().is_empty() {
-                protected.push(PathBuf::from(v));
+    #[cfg(unix)]
+    {
+        // 系统目录整树保护
+        for dir in ["/System", "/usr", "/bin", "/sbin", "/etc", "/var", "/private", "/Applications", "/Library"] {
+            let p = Path::new(dir);
+            if same_path(src, p) || is_inside(src, p) {
+                return Err(format!("系统目录不允许搬家：{}", src.display()));
             }
         }
-    }
-    for p in protected {
-        if same_path(src, &p) {
-            return Err(format!(
-                "该目录属于系统/用户关键目录，不允许整体搬家：{}",
-                src.display()
-            ));
+        // 用户主目录本体不允许整体搬走，但允许搬它下面的数据目录
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.trim().is_empty() && same_path(src, Path::new(&home)) {
+                return Err(format!(
+                    "用户主目录本体不允许搬家，请选择其下的具体目录：{}",
+                    src.display()
+                ));
+            }
         }
     }
     Ok(())
@@ -286,7 +337,7 @@ pub fn inspect_path(raw: &str) -> Result<PathInspect, String> {
     let root = volume_root(&path).ok_or("无法识别磁盘：请使用绝对路径，如 C:\\Users\\...")?;
     out.volume = root.to_string_lossy().to_string();
     out.volume_format = volume_format(&root);
-    out.free_bytes = volume_free(&root);
+    out.free_bytes = volume_free(&path);
     out.free_human = spacekeeper_core::format_size(out.free_bytes);
 
     let meta = match std::fs::symlink_metadata(&path) {
@@ -328,6 +379,7 @@ fn strip_extended(path: &Path) -> PathBuf {
 // ============================================================
 // 公用工具
 // ============================================================
+#[cfg(windows)]
 fn robocopy_args(cmd: &mut std::process::Command, src: &Path, dst: &Path) {
     cmd.arg(src).arg(dst).args([
         "/MOVE",
@@ -344,6 +396,7 @@ fn robocopy_args(cmd: &mut std::process::Command, src: &Path, dst: &Path) {
     hide_console(cmd);
 }
 
+#[cfg(windows)]
 fn robocopy_last_error(code: i32, stderr: &str) -> String {
     let tail: Vec<String> = stderr
         .lines()
@@ -363,6 +416,7 @@ fn robocopy_last_error(code: i32, stderr: &str) -> String {
 }
 
 /// 执行 robocopy /MOVE，期间按“源目录剩余体积”估算百分比
+#[cfg(windows)]
 fn robocopy_move<F: FnMut(TransferProgress)>(src: &Path, dst: &Path, total: u64, mut cb: F) -> Result<(), String> {
     let mut cmd = std::process::Command::new("robocopy");
     robocopy_args(&mut cmd, src, dst);
@@ -420,6 +474,7 @@ fn robocopy_move<F: FnMut(TransferProgress)>(src: &Path, dst: &Path, total: u64,
 }
 
 /// 创建目录联接
+#[cfg(windows)]
 fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new("cmd");
     cmd.args(["/c", "mklink", "/J"]).arg(link).arg(target);
@@ -438,6 +493,147 @@ fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
     if !is_reparse(&meta) {
         return Err("联接创建后校验失败：目标路径不是重解析点".to_string());
     }
+    Ok(())
+}
+
+// ============================================================
+// 跨平台搬移与链接
+// ============================================================
+
+/// Windows 用 robocopy，Unix 用复制校验后删除
+fn move_tree<F: FnMut(TransferProgress)>(
+    src: &Path,
+    dst: &Path,
+    total: u64,
+    cb: F,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        robocopy_move(src, dst, total, cb)
+    }
+    #[cfg(unix)]
+    {
+        unix_move(src, dst, total, cb)
+    }
+}
+
+/// Windows 建目录联接，Unix 建目录符号链接
+fn create_link(link: &Path, target: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        create_junction(link, target)
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+            .map_err(|e| format!("创建符号链接失败：{e}"))?;
+        let md = std::fs::symlink_metadata(link)
+            .map_err(|e| format!("链接创建后无法读取：{e}"))?;
+        if !md.file_type().is_symlink() {
+            return Err("链接创建后校验失败：目标路径不是符号链接".to_string());
+        }
+        Ok(())
+    }
+}
+
+/// 只删除链接本身，不触碰真实数据
+fn remove_link(link: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::fs::remove_dir(link).map_err(|e| format!("删除目录联接失败：{e}"))
+    }
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(link).map_err(|e| format!("删除符号链接失败：{e}"))
+    }
+}
+
+#[cfg(unix)]
+fn unix_move<F: FnMut(TransferProgress)>(
+    src: &Path,
+    dst: &Path,
+    total: u64,
+    mut cb: F,
+) -> Result<(), String> {
+    // dst 由调用方创建为空目录；先移除，复制时重建
+    if dst.exists() {
+        let empty = std::fs::read_dir(dst)
+            .map(|mut it| it.next().is_none())
+            .unwrap_or(false);
+        if !empty {
+            return Err(format!("目标目录不是空目录：{}", dst.display()));
+        }
+        std::fs::remove_dir(dst).map_err(|e| format!("清理目标空目录失败：{e}"))?;
+    }
+    std::fs::create_dir_all(dst).map_err(|e| format!("创建目标目录失败：{e}"))?;
+
+    let mut stack = vec![(src.to_path_buf(), dst.to_path_buf())];
+    let mut copied = 0u64;
+    let mut last_copied = 0u64;
+    let mut last_at = Instant::now();
+    let mut speed = 0u64;
+
+    while let Some((from_dir, to_dir)) = stack.pop() {
+        let entries = std::fs::read_dir(&from_dir)
+            .map_err(|e| format!("读取目录失败 {}：{e}", from_dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("读取目录项失败：{e}"))?;
+            let from = entry.path();
+            let to = to_dir.join(entry.file_name());
+            let ft = entry
+                .file_type()
+                .map_err(|e| format!("读取文件类型失败 {}：{e}", from.display()))?;
+            if ft.is_symlink() {
+                let target = std::fs::read_link(&from)
+                    .map_err(|e| format!("读取符号链接失败 {}：{e}", from.display()))?;
+                std::os::unix::fs::symlink(&target, &to)
+                    .map_err(|e| format!("创建符号链接失败 {}：{e}", to.display()))?;
+            } else if ft.is_dir() {
+                std::fs::create_dir_all(&to)
+                    .map_err(|e| format!("创建目录失败 {}：{e}", to.display()))?;
+                stack.push((from, to));
+            } else if ft.is_file() {
+                let n = std::fs::copy(&from, &to)
+                    .map_err(|e| format!("复制文件失败 {}：{e}", from.display()))?;
+                copied += n;
+                let elapsed = last_at.elapsed().as_secs_f64();
+                if elapsed >= 0.4 {
+                    speed = ((copied.saturating_sub(last_copied)) as f64 / elapsed) as u64;
+                    last_copied = copied;
+                    last_at = Instant::now();
+                    let percent = if total == 0 {
+                        0.0
+                    } else {
+                        (copied as f64 * 100.0 / total as f64).min(99.0)
+                    };
+                    cb(TransferProgress {
+                        phase: "move".to_string(),
+                        percent,
+                        copied_bytes: copied,
+                        total_bytes: total,
+                        speed,
+                    });
+                }
+            }
+        }
+    }
+
+    let dst_size = spacekeeper_core::path_size(dst);
+    if dst_size < total {
+        return Err(format!(
+            "复制校验失败：源 {}，目标 {}，可能有文件被占用或权限不足",
+            spacekeeper_core::format_size(total),
+            spacekeeper_core::format_size(dst_size)
+        ));
+    }
+    std::fs::remove_dir_all(src).map_err(|e| format!("删除源目录失败：{e}"))?;
+    cb(TransferProgress {
+        phase: "move".to_string(),
+        percent: 100.0,
+        copied_bytes: total,
+        total_bytes: total,
+        speed,
+    });
     Ok(())
 }
 
@@ -474,15 +670,22 @@ pub fn move_with_link<F: FnMut(TransferProgress)>(
 
     let src_root = volume_root(&src).ok_or("无法识别源目录所在磁盘")?;
     let dst_root = volume_root(&parent).ok_or("无法识别目标位置所在磁盘")?;
-    for root in [&src_root, &dst_root] {
-        let fmt = volume_format(root);
-        if !fmt.eq_ignore_ascii_case("NTFS") {
-            return Err(format!(
-                "目录联接只支持 NTFS 卷，{} 当前格式为 {}",
-                root.display(),
-                if fmt.is_empty() { "未知" } else { &fmt }
-            ));
+    #[cfg(windows)]
+    {
+        for root in [&src_root, &dst_root] {
+            let fmt = volume_format(root);
+            if !fmt.eq_ignore_ascii_case("NTFS") {
+                return Err(format!(
+                    "目录联接只支持 NTFS 卷，{} 当前格式为 {}",
+                    root.display(),
+                    if fmt.is_empty() { "未知" } else { &fmt }
+                ));
+            }
         }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (&src_root, &dst_root);
     }
 
     cb(TransferProgress {
@@ -494,7 +697,7 @@ pub fn move_with_link<F: FnMut(TransferProgress)>(
     });
     let size = spacekeeper_core::path_size(&src);
     let size_human = spacekeeper_core::format_size(size);
-    let free = volume_free(&dst_root);
+    let free = volume_free(&parent);
     if free < size + 100 * 1024 * 1024 {
         return Err(format!(
             "目标磁盘空间不足：需要 {}，当前可用 {}",
@@ -519,7 +722,7 @@ pub fn move_with_link<F: FnMut(TransferProgress)>(
     }
 
     std::fs::create_dir_all(&dest).map_err(|e| format!("创建目标目录失败：{e}"))?;
-    if let Err(e) = robocopy_move(&src, &dest, size, &mut cb) {
+    if let Err(e) = move_tree(&src, &dest, size, &mut cb) {
         // 搬移失败：清理可能残留的空目标目录
         let _ = std::fs::remove_dir(&dest);
         return Err(e);
@@ -538,11 +741,9 @@ pub fn move_with_link<F: FnMut(TransferProgress)>(
         total_bytes: size,
         speed: 0,
     });
-    if let Err(e) = create_junction(&src, &dest) {
-        // 建联接失败：把数据搬回原位置，避免用户找不到数据
-        let mut rollback = std::process::Command::new("robocopy");
-        robocopy_args(&mut rollback, &dest, &src);
-        let _ = rollback.status();
+    if let Err(e) = create_link(&src, &dest) {
+        // 建链接失败：把数据搬回原位置，避免用户找不到数据
+        let _ = move_tree(&dest, &src, size, |_| {});
         return Err(format!("{e}；已尝试把数据搬回原位置，请检查 {}", src.display()));
     }
 
@@ -610,18 +811,25 @@ pub fn link_existing(raw_source: &str, raw_target: &str) -> Result<TransferResul
 
     let src_root = volume_root(&src).ok_or("无法识别原路径所在磁盘")?;
     let dst_root = volume_root(&target).ok_or("无法识别真实目录所在磁盘")?;
-    for root in [&src_root, &dst_root] {
-        let fmt = volume_format(root);
-        if !fmt.eq_ignore_ascii_case("NTFS") {
-            return Err(format!(
-                "目录联接只支持 NTFS 卷，{} 当前格式为 {}",
-                root.display(),
-                if fmt.is_empty() { "未知" } else { &fmt }
-            ));
+    #[cfg(windows)]
+    {
+        for root in [&src_root, &dst_root] {
+            let fmt = volume_format(root);
+            if !fmt.eq_ignore_ascii_case("NTFS") {
+                return Err(format!(
+                    "目录联接只支持 NTFS 卷，{} 当前格式为 {}",
+                    root.display(),
+                    if fmt.is_empty() { "未知" } else { &fmt }
+                ));
+            }
         }
     }
+    #[cfg(not(windows))]
+    {
+        let _ = (&src_root, &dst_root);
+    }
 
-    create_junction(&src, &target)?;
+    create_link(&src, &target)?;
     let size = spacekeeper_core::path_size(&target);
     Ok(TransferResult {
         ok: true,
@@ -650,9 +858,8 @@ pub fn restore_link<F: FnMut(TransferProgress)>(raw_link: &str, mut cb: F) -> Re
     }
 
     let parent = link.parent().ok_or("无法解析原路径的上级目录")?;
-    let parent_root = volume_root(parent).ok_or("无法识别原路径所在磁盘")?;
     let size = spacekeeper_core::path_size(&real);
-    let free = volume_free(&parent_root);
+    let free = volume_free(parent);
     if free < size + 100 * 1024 * 1024 {
         return Err(format!(
             "原磁盘空间不足，无法还原：需要 {}，当前可用 {}",
@@ -662,7 +869,7 @@ pub fn restore_link<F: FnMut(TransferProgress)>(raw_link: &str, mut cb: F) -> Re
     }
 
     // 只删除联接本身，不触碰真实数据
-    std::fs::remove_dir(&link).map_err(|e| format!("删除目录联接失败：{e}"))?;
+    remove_link(&link)?;
 
     cb(TransferProgress {
         phase: "move".to_string(),
@@ -671,13 +878,13 @@ pub fn restore_link<F: FnMut(TransferProgress)>(raw_link: &str, mut cb: F) -> Re
         total_bytes: size,
         speed: 0,
     });
-    if let Err(e) = robocopy_move(&real, &link, size, &mut cb) {
-        // 搬回失败：恢复联接，保证原路径仍可用
-        let _ = create_junction(&link, &real);
+    if let Err(e) = move_tree(&real, &link, size, &mut cb) {
+        // 搬回失败：恢复链接，保证原路径仍可用
+        let _ = create_link(&link, &real);
         return Err(format!("{e}；已恢复为目录联接，数据仍在 {}", real.display()));
     }
     if real.exists() {
-        let _ = create_junction(&link, &real);
+        let _ = create_link(&link, &real);
         return Err(format!(
             "数据未能完全搬回（可能有程序占用），已恢复为目录联接；请退出相关程序后重试"
         ));
@@ -714,6 +921,7 @@ mod tests {
         dir
     }
 
+    #[cfg(windows)]
     #[test]
     fn reject_critical_and_invalid_targets() {
         // 系统目录不允许整体搬家
@@ -728,6 +936,7 @@ mod tests {
 
     // ---- Windows 安装目录整树保护（修复前只拦截 WINDIR 本体）----
 
+    #[cfg(windows)]
     #[test]
     fn guard_rejects_whole_windows_tree() {
         let windir = PathBuf::from(std::env::var("WINDIR").unwrap());
@@ -753,6 +962,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn guard_allows_normal_and_sibling_dirs() {
         let base = temp_dir("guard-ok");
@@ -771,6 +981,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    #[cfg(windows)]
     #[test]
     fn move_and_link_reject_windows_source() {
         let base = temp_dir("guard-move");
@@ -793,6 +1004,30 @@ mod tests {
 
         // WINDIR 本体没被搬走
         assert!(windir.join("System32").is_dir(), "系统目录必须原样保留");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn guard_rejects_unix_system_dirs_and_home_root() {
+        assert!(guard_critical(Path::new("/")).is_err(), "根目录应被拒绝");
+        assert!(guard_critical(Path::new("/usr")).is_err(), "/usr 应被拒绝");
+        assert!(
+            guard_critical(Path::new("/usr/local/lib")).is_err(),
+            "/usr 子目录应被拒绝"
+        );
+        if let Ok(home) = std::env::var("HOME") {
+            assert!(
+                guard_critical(Path::new(&home)).is_err(),
+                "用户主目录本体应被拒绝"
+            );
+        }
+        assert!(is_inside(
+            Path::new("/home/user/.config/Tencent"),
+            Path::new("/home/user/.config")
+        ));
+        let base = temp_dir("guard-unix");
+        assert!(guard_critical(&base).is_ok(), "普通目录不应被拦截");
         let _ = std::fs::remove_dir_all(&base);
     }
 

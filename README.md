@@ -93,7 +93,27 @@ npx tauri build --no-bundle # 只生成上面的 release exe
 只想调界面：`npm run dev`（浏览器打开，使用模拟数据，空间搬家不可用）。
 构建环境细节见 [docs/桌面版开发指南.md](docs/桌面版开发指南.md) 第 8 节。
 
-### 方式四：自行打包绿色版
+### 方式四：Linux 桌面版（x86_64）
+
+已提供预览包（Ubuntu/Debian，需 WebKitGTK 4.1）：
+
+- **deb 安装包**（约 3.6 MB）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.0.0-linux-amd64.deb
+- **便携压缩包**（约 5.9 MB，解压即运行）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.0.0-linux-x86_64.tar.gz
+
+```bash
+# 安装 deb
+sudo apt install ./AI-SpaceKeeper-2.0.0-linux-amd64.deb
+ai-spacekeeper
+
+# 或使用便携包
+tar -xzf AI-SpaceKeeper-2.0.0-linux-x86_64.tar.gz
+./ai-spacekeeper
+```
+
+Linux 使用 POSIX 符号链接，不需要 NTFS，也不需要管理员权限。构建与平台差异见
+[docs/跨平台构建.md](docs/跨平台构建.md)。
+
+### 方式五：自行打包绿色版
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
@@ -110,7 +130,7 @@ powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 - **模式A**：自动搬移 + 建链接，实时百分比，失败自动搬回
 - **模式B**：数据已手动搬走时，只补建链接
 - **还原**：把数据搬回原位置，失败自动恢复联接
-- **预检**：存在性、是否为联接、体积、卷格式（必须 NTFS）、可用空间、关键目录保护
+- **预检**：存在性、是否为链接、体积、卷格式（Windows 必须 NTFS；Linux/macOS 无限制）、可用空间、关键目录保护
 
 完整步骤、原理与 FAQ 见 **[docs/使用指南.md](docs/使用指南.md)** 第四章。
 
@@ -118,10 +138,12 @@ powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 
 ## 系统要求
 
-- Windows 10 / 11（x86 / x64 / AnyCPU）
-- 绿色版：PowerShell 5.1、.NET Framework 4.x（系统自带）
-- 桌面版开发：Node.js 18+、Rust stable、VS2022 C++ Build Tools + Windows SDK
-- 目录联接 / 空间搬家：源与目标卷均为 NTFS 本地磁盘
+- 绿色版：Windows 10 / 11（x86 / x64 / AnyCPU）、PowerShell 5.1、.NET Framework 4.x（系统自带）
+- 桌面版：Windows 10 / 11；Linux x86_64（WebKitGTK 4.1）；macOS（Intel / Apple Silicon）
+- 桌面版开发：Node.js 20+、Rust 1.90+；Windows 另需 VS2022 C++ Build Tools + Windows SDK
+- 空间搬家：Windows 要求源与目标卷均为 NTFS；Linux/macOS 使用符号链接，无 NTFS 限制
+
+Linux / macOS 构建方式见 **[docs/跨平台构建.md](docs/跨平台构建.md)**。
 
 ---
 
@@ -171,6 +193,7 @@ ai-spaceKeeper/
 - **[docs/项目说明.md](docs/项目说明.md)**：产品白皮书（意图、全景、架构、机制、主题、安全、发布、术语）
 - **[docs/AI接手后的开发路线图.md](docs/AI接手后的开发路线图.md)**：接手校准、分阶段任务卡、验收标准、执行模板
 - **[docs/桌面版开发指南.md](docs/桌面版开发指南.md)**：Tauri 版代码地图、命令/事件契约、构建调试、扩展方式
+- **[docs/跨平台构建.md](docs/跨平台构建.md)**：Linux `.deb` 与 macOS `.dmg` 的依赖、构建、平台差异与限制
 - **[docs/项目现状与待办.md](docs/项目现状与待办.md)**：维护档案（状态、问题档案、工程规范、验证、历史教训）
 - [docs/调研报告.md](docs/调研报告.md)：18 款工具数据目录调研原始数据
 - [docs/archive/](docs/archive/)：历史归档（竞品分析、早期对话记录），仅作回溯，不作为现状依据

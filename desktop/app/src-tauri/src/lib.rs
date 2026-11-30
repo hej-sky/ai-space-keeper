@@ -419,9 +419,25 @@ fn add_custom_tool(
 // ============================================================
 // 大文件夹搬家（搬移 + 目录联接）
 // ============================================================
-/// 弹出系统文件夹选择框（走 PowerShell 的 FolderBrowserDialog，不引入额外依赖）
+/// 弹出系统文件夹选择框：Windows 用 PowerShell，macOS 用 osascript，Linux 用 zenity/kdialog
 #[tauri::command]
 fn pick_folder(initial: Option<String>) -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        pick_folder_windows(initial)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        pick_folder_macos(initial)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        pick_folder_linux(initial)
+    }
+}
+
+#[cfg(windows)]
+fn pick_folder_windows(initial: Option<String>) -> Result<Option<String>, String> {
     let out_file = std::env::temp_dir().join(format!(
         "aisk-pick-{}.txt",
         Utc::now().timestamp_millis()
@@ -440,11 +456,8 @@ if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     cmd.args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
         .env("AISK_PICK_INIT", initial.unwrap_or_default())
         .env("AISK_PICK_OUT", &out_file);
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW：不弹黑色控制台
-    }
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW：不弹黑色控制台
     cmd.status().map_err(|e| format!("打开文件夹选择框失败：{e}"))?;
     if out_file.is_file() {
         let text = fs::read_to_string(&out_file).unwrap_or_default();
@@ -455,6 +468,55 @@ if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         }
     }
     Ok(None)
+}
+
+#[cfg(target_os = "macos")]
+fn pick_folder_macos(_initial: Option<String>) -> Result<Option<String>, String> {
+    let out = std::process::Command::new("osascript")
+        .args(["-e", r#"POSIX path of (choose folder with prompt "选择文件夹")"#])
+        .output()
+        .map_err(|e| format!("打开文件夹选择框失败：{e}"))?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let picked = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(if picked.is_empty() { None } else { Some(picked) })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn pick_folder_linux(initial: Option<String>) -> Result<Option<String>, String> {
+    let init = initial.unwrap_or_default();
+    let init = init.trim_end_matches('/');
+
+    let mut zenity = std::process::Command::new("zenity");
+    zenity.args(["--file-selection", "--directory", "--title=选择文件夹"]);
+    if !init.is_empty() {
+        zenity.arg(format!("--filename={init}/"));
+    }
+    match zenity.output() {
+        Ok(out) => {
+            if out.status.success() {
+                let picked = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                return Ok(if picked.is_empty() { None } else { Some(picked) });
+            }
+            // zenity 已启动但用户取消，不再尝试 kdialog
+            return Ok(None);
+        }
+        Err(_) => {}
+    }
+
+    let mut kdialog = std::process::Command::new("kdialog");
+    kdialog.args(["--getexistingdirectory", init, "--title", "选择文件夹"]);
+    match kdialog.output() {
+        Ok(out) if out.status.success() => {
+            let picked = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            Ok(if picked.is_empty() { None } else { Some(picked) })
+        }
+        Ok(_) => Ok(None),
+        Err(e) => Err(format!(
+            "未找到文件夹选择器，请安装 zenity 或 kdialog：{e}"
+        )),
+    }
 }
 
 #[tauri::command]

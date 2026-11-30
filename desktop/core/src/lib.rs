@@ -345,13 +345,20 @@ fn resolve_macros(raw: &str) -> String {
     if raw.is_empty() {
         return String::new();
     }
-    rules()
+    let expanded = rules()
         .macro_re
         .replace_all(raw, |caps: &regex::Captures| {
             let name = &caps[1];
             env_value(name).unwrap_or_else(|| caps[0].to_string())
         })
-        .to_string()
+        .to_string();
+    // tools.json 里的路径按 Windows 习惯使用反斜杠；Unix 下必须转成 `/`，
+    // 否则会被当成一个包含 `\` 的文件名，扫描结果永远为空。
+    if cfg!(windows) {
+        expanded
+    } else {
+        expanded.replace('\\', "/")
+    }
 }
 
 #[cfg(windows)]

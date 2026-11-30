@@ -188,11 +188,12 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 转移功能端到端回归、停止清理时的结果汇总、打包版本号一致性（详见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
 
-**新版 2.0.0**：扫描/清理/设置/自定义目录/空间搬家可用；`cargo test` 6/6、`npm run build` 通过；
+**新版 2.0.0**：扫描/清理/设置/自定义目录/空间搬家可用；`cargo test` Windows 6/6、Linux 3/3、`npm run build` 通过；
 已有真实 GUI 搬家与还原实测记录。尚未完成：安装包发布、托盘/定时、部分旧版功能对齐
 （占用检测、检测更新 UI、深度分析详情等，具体以实际代码为准）。
 
-**通用限制**：仅 Windows；目录联接要求源与目标卷均为 NTFS 本地磁盘；无代码签名，
+**平台限制**：绿色版仅 Windows；桌面版支持 Windows / Linux / macOS，后两者使用 POSIX 符号链接，
+无 NTFS 限制，构建方式见 [docs/跨平台构建.md](docs/跨平台构建.md)。Windows 版无代码签名，
 首次运行可能触发 SmartScreen。
 
 **接下来做什么**：按 [docs/AI接手后的开发路线图.md](docs/AI接手后的开发路线图.md) 执行——
@@ -220,6 +221,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 | [docs/项目说明.md](docs/项目说明.md) | 产品白皮书：意图、全景、架构、机制、主题、安全、发布、演进、术语 | 所有人 |
 | [docs/AI接手后的开发路线图.md](docs/AI接手后的开发路线图.md) | 接手校准、分阶段任务卡、验收标准、执行模板、红线 | AI / 开发者 |
 | [docs/桌面版开发指南.md](docs/桌面版开发指南.md) | Tauri 版代码地图、命令/事件、构建调试、扩展方式、坑 | 开发者 |
+| [docs/跨平台构建.md](docs/跨平台构建.md) | Linux `.deb` / macOS `.dmg` 构建、依赖、平台差异与限制 | 开发者 |
 | [docs/项目现状与待办.md](docs/项目现状与待办.md) | 维护档案：状态、问题档案、工程规范、验证、历史教训 | 开发者 / 维护者 |
 | [docs/使用指南.md](docs/使用指南.md) | 两版使用说明、空间搬家、清理 FAQ | 用户 / 支持 |
 | [docs/调研报告.md](docs/调研报告.md) | 18 款工具的数据目录调研原始数据 | 数据源 |

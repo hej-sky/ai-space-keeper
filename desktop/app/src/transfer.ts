@@ -116,6 +116,12 @@ let mvTimer = 0;
 let mvSourceInfo: PathInspect | null = null;
 let mvTargetInfo: PathInspect | null = null;
 
+function linkFsOk(info: PathInspect): boolean {
+  const f = info.volumeFormat.toUpperCase();
+  // Windows 需要 NTFS 才能建链接；macOS/Linux 用 POSIX 符号链接
+  return f.includes("NTFS") || f.includes("POSIX");
+}
+
 async function refreshMove(): Promise<void> {
   const src = dom.mvSource().value.trim();
   const dst = dom.mvTarget().value.trim();
@@ -141,17 +147,17 @@ async function refreshMove(): Promise<void> {
 
   if (mvSourceInfo) {
     if (!mvSourceInfo.exists) warnings.push("源目录不存在，请重新选择");
-    else if (mvSourceInfo.isLink) warnings.push("该目录已经是链接/目录联接，无需再次搬家");
+    else if (mvSourceInfo.isLink) warnings.push("该目录已经是链接，无需再次搬家");
     rows.push({ k: "源体积", v: mvSourceInfo.sizeHuman });
     rows.push({
       k: "源所在卷",
       v: `${mvSourceInfo.volume} ${mvSourceInfo.volumeFormat || "未知格式"}`,
-      warn: !mvSourceInfo.volumeFormat.toUpperCase().includes("NTFS"),
+      warn: !linkFsOk(mvSourceInfo),
     });
   }
   if (mvTargetInfo) {
     if (!mvTargetInfo.exists) warnings.push("目标父目录不存在");
-    rows.push({ k: "目标所在卷", v: volumeText(mvTargetInfo), warn: !mvTargetInfo.volumeFormat.toUpperCase().includes("NTFS") });
+    rows.push({ k: "目标所在卷", v: volumeText(mvTargetInfo), warn: !linkFsOk(mvTargetInfo) });
     if (mvSourceInfo && mvSourceInfo.exists && mvTargetInfo.freeBytes < mvSourceInfo.sizeBytes + 100 * 1024 * 1024) {
       warnings.push("目标盘可用空间不足（需大于源体积 + 100 MB）");
     }
@@ -165,8 +171,8 @@ async function refreshMove(): Promise<void> {
     !!mvSourceInfo?.exists &&
     !mvSourceInfo.isLink &&
     !!mvTargetInfo?.exists &&
-    mvSourceInfo.volumeFormat.toUpperCase().includes("NTFS") &&
-    mvTargetInfo.volumeFormat.toUpperCase().includes("NTFS") &&
+    linkFsOk(mvSourceInfo) &&
+    linkFsOk(mvTargetInfo) &&
     mvTargetInfo.freeBytes >= mvSourceInfo.sizeBytes + 100 * 1024 * 1024;
   dom.btnStartMove().disabled = !ok;
 }
@@ -208,16 +214,16 @@ async function refreshLink(): Promise<void> {
   }
 
   if (lkSourceInfo) {
-    if (lkSourceInfo.isLink) warnings.push("原路径已经是链接/目录联接");
+    if (lkSourceInfo.isLink) warnings.push("原路径已经是链接");
     else if (lkSourceInfo.exists && lkSourceInfo.sizeBytes > 0) warnings.push("原路径仍是非空目录，请先用模式A搬家或手动移到目标盘");
     rows.push({ k: "原路径状态", v: lkSourceInfo.exists ? (lkSourceInfo.isLink ? "已是联接" : "存在") : "不存在（可直接建链）" });
-    rows.push({ k: "原路径所在卷", v: `${lkSourceInfo.volume} ${lkSourceInfo.volumeFormat || "未知格式"}`, warn: !lkSourceInfo.volumeFormat.toUpperCase().includes("NTFS") });
+    rows.push({ k: "原路径所在卷", v: `${lkSourceInfo.volume} ${lkSourceInfo.volumeFormat || "未知格式"}`, warn: !linkFsOk(lkSourceInfo) });
   }
   if (lkTargetInfo) {
     if (!lkTargetInfo.exists) warnings.push("真实数据目录不存在");
     else if (lkTargetInfo.isLink) warnings.push("选择的真实目录本身是链接，请选实际存放数据的位置");
     rows.push({ k: "真实目录体积", v: lkTargetInfo.sizeHuman });
-    rows.push({ k: "真实目录所在卷", v: `${lkTargetInfo.volume} ${lkTargetInfo.volumeFormat || "未知格式"}`, warn: !lkTargetInfo.volumeFormat.toUpperCase().includes("NTFS") });
+    rows.push({ k: "真实目录所在卷", v: `${lkTargetInfo.volume} ${lkTargetInfo.volumeFormat || "未知格式"}`, warn: !linkFsOk(lkTargetInfo) });
   }
   if (!src) warnings.push("请填写原路径");
   if (!dst) warnings.push("请选择真实数据目录");
@@ -230,8 +236,8 @@ async function refreshLink(): Promise<void> {
     (!lkSourceInfo.exists || lkSourceInfo.sizeBytes === 0) &&
     !!lkTargetInfo?.exists &&
     !lkTargetInfo.isLink &&
-    lkSourceInfo.volumeFormat.toUpperCase().includes("NTFS") &&
-    lkTargetInfo.volumeFormat.toUpperCase().includes("NTFS");
+    linkFsOk(lkSourceInfo) &&
+    linkFsOk(lkTargetInfo);
   dom.btnStartLink().disabled = !ok;
 }
 
@@ -262,14 +268,14 @@ async function refreshRestore(): Promise<void> {
   }
   if (rsInfo) {
     if (!rsInfo.exists) warnings.push("路径不存在");
-    else if (!rsInfo.isLink) warnings.push("该路径不是链接/目录联接，无需还原");
+    else if (!rsInfo.isLink) warnings.push("该路径不是链接，无需还原");
     else {
       rows.push({ k: "真实数据位置", v: rsInfo.linkTarget || "（读取失败）" });
       rows.push({ k: "数据体积", v: rsInfo.sizeHuman });
       rows.push({ k: "原位置所在卷", v: volumeText(rsInfo) });
     }
   }
-  if (!link) warnings.push("请选择要还原的目录联接");
+  if (!link) warnings.push("请选择要还原的链接");
 
   renderInspect(dom.rsInspect(), rows, warnings);
   dom.btnStartRestore().disabled = !(!busy && rsInfo?.isLink && !!rsInfo.linkTarget);
@@ -351,7 +357,7 @@ async function runMove(): Promise<void> {
     const res = await moveWithLink(src, dst, showProgress);
     showProgress({ phase: "done", percent: 100, copiedBytes: res.sizeBytes, totalBytes: res.sizeBytes, speed: 0 });
     logLine(`完成：${res.sizeHuman} 已搬到 ${res.target}`, "ok");
-    logLine("原位置已保留目录联接，软件照常运行", "info");
+    logLine("原位置已保留链接，软件照常运行", "info");
     toast("搬家完成");
     dom.mvSource().value = "";
     onFinished?.();
@@ -484,7 +490,7 @@ export function initTransfer(handleFinished?: () => void): void {
     const dst = dom.mvTarget().value.trim();
     showConfirm(
       dom.mvConfirm(),
-      `确认把整个文件夹搬到 ${dst} 下并建立目录联接？请先完全退出相关软件。`,
+      `确认把整个文件夹搬到 ${dst} 下并建立链接？请先完全退出相关软件。`,
       () => void runMove(),
       "确认搬家",
     );

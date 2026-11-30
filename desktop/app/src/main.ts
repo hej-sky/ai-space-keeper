@@ -464,7 +464,7 @@ function updateDetail(): void {
     <div class="col">
       <h4>${usingSiblings ? "同级构成" : "体积构成"}</h4>
       <div class="vbar">${bars}</div>
-      <div class="tip">清理建议：${esc(item.suggestion || "先确认用途，再决定是否清理。")}<br />移入回收站可随时还原；已建立目录联接的路径会自动跳过。</div>
+      <div class="tip">清理建议：${esc(item.suggestion || "先确认用途，再决定是否清理。")}<br />移入回收站可随时还原；已建立链接的路径会自动跳过。</div>
     </div>`;
 }
 
