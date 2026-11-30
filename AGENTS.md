@@ -55,6 +55,7 @@ ai-spaceKeeper/
 │  ├─ core/                          # Rust 扫描核心 crate：spacekeeper-core
 │  │  └─ src/lib.rs                  # 数据模型、路径解析、体积统计、风险评估、关联识别、扫描主流程
 │  ├─ app/                           # Tauri 应用
+│  │  ├─ src-tauri/src/single_instance.rs  # 全局单实例（Win: CreateMutexW / Unix: sem_open）
 │  │  ├─ src-tauri/src/lib.rs        # 命令层：工具库/扫描/清理/日志/设置/自定义目录
 │  │  ├─ src-tauri/src/transfer.rs   # 空间搬家：预检、robocopy、目录联接、还原、单测
 │  │  ├─ src-tauri/src/main.rs       # 调用 ai_spacekeeper_lib::run()
@@ -176,6 +177,10 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 - **安全清理**：默认移入回收站；清理前二次确认；检测目录联接并跳过。
 - **空间搬家（核心差异功能）**：`robocopy /MOVE` 搬到其他盘 → 原位置建**目录联接**
   （`mklink /J`，普通权限）→ 软件无感知。失败自动搬回；支持只建链接（模式B）与还原。
+- **全局单实例**：新旧两版共用同一命名互斥量 `Global\AI_SpaceKeeper_SingleInstance_v2`，
+  全局同时只允许一个实例。**互斥由旧版 C# Launcher（或新版 Rust）持锁负责；
+  GUI.ps1 只做进程兜底并激活已有窗口，绝不能再自建同名 Mutex**——GUI 与 Launcher
+  各自持锁会互相冲突，导致 GUI 永远被拦（已踩过的坑，详见 docs/本次修复总结.md）。
 - **操作日志**：`operations.jsonl`（旧版在 `app/logs/`，新版在应用数据目录 `logs/`）。
 - **八套主题**：标准模式（星海/琥珀/极光/晴空）+ 护眼模式（墨夜/暖檀/苔青/素白），
   两版默认均为「星海」。
