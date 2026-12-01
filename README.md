@@ -95,7 +95,8 @@ npx tauri build --no-bundle # 只生成上面的 release exe
 
 ### 方式四：Linux 桌面版（x86_64）
 
-已提供预览包（Ubuntu/Debian，需 WebKitGTK 4.1）：
+已提供预览包，**系统要求：Ubuntu 24.04+ / Debian 12+**。deb 依赖 `libwebkit2gtk-4.1-0`，
+该库从这两个版本起才由官方仓库提供；Ubuntu 22.04 及更早只有 `libwebkit2gtk-4.0-37`，无法安装。
 
 - **deb 安装包**（约 5.1 MB）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb
 - **便携压缩包**（约 5.0 MB，解压即运行）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
@@ -139,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 ## 系统要求
 
 - 轻量版：Windows 10 / 11（x86 / x64 / AnyCPU）、PowerShell 5.1、.NET Framework 4.x（系统自带）
-- 桌面版：Windows 10 / 11；Linux x86_64（WebKitGTK 4.1）；macOS（Intel / Apple Silicon）
+- 桌面版：Windows 10 / 11；Linux x86_64（Ubuntu 24.04+ / Debian 12+，需 WebKitGTK 4.1）；macOS（Intel / Apple Silicon）
 - 桌面版开发：Node.js 20+、Rust 1.90+；Windows 另需 VS2022 C++ Build Tools + Windows SDK
 - 空间搬家：Windows 要求源与目标卷均为 NTFS；Linux/macOS 使用符号链接，无 NTFS 限制
 
