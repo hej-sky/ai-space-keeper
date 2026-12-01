@@ -1066,9 +1066,10 @@ $lstTools.ShowNodeToolTips = $true
 $script:suppressSelectUntil = [DateTime]::MinValue
 $script:toolPlans = @{}
 # 扫描/搬家进行中：禁止切换左侧工具（整列表锁定），与桌面版 busy 行为一致
+# 只读体检（Passive 任务）不算忙碌，不锁列表
 $lstTools.Add_BeforeSelect({
     param($s, $e)
-    if ($script:worker) { $e.Cancel = $true }
+    if (Test-BgBusy) { $e.Cancel = $true }
 })
 
 $lstTools.Add_AfterSelect({
@@ -1238,7 +1239,8 @@ $lstTools.Add_DrawNode({
     $by = $rb.Top + [int](($rb.Height - $bh) / 2)
     $scanX = $clientW - $padRight - $rightW
     # 扫描进行中：行内按钮画成禁用态（灰底灰字），明确告诉用户当前不能点
-    $busy = [bool]$script:worker
+    # 只读体检（Passive 任务）不算忙碌，按钮保持正常外观
+    $busy = Test-BgBusy
 
     # 扫描按钮：只扫描该工具
     $sr = New-Object System.Drawing.Rectangle($scanX, $by, $scanW, $bh)
@@ -1419,6 +1421,14 @@ $statusBar.Controls.Add($statusLbl)
 $script:worker = $null
 $script:workerCanceled = $false
 $script:progress = [hashtable]::Synchronized(@{ total = 0; done = 0; current = '' })
+
+# 主界面「忙碌」判定：只有扫描/清理/搬家这类带进度的任务才算忙碌。
+# 只读体检走 Passive 任务，它占住 worker 槽位（避免与扫描并发），但不改主界面外观：
+# 不显示停止按钮、不禁用工具栏、不转圈、工具列表也不锁定。
+function Test-BgBusy {
+    if ($null -eq $script:worker) { return $false }
+    return (-not [bool]$script:worker.Passive)
+}
 $script:suppressCheck = $false
 
 $script:workerTimer = New-Object System.Windows.Forms.Timer
@@ -1428,23 +1438,25 @@ $script:workerTimer.Add_Tick({
     $w = $script:worker
     $elapsed = [int]((Get-Date) - $w.Started).TotalSeconds
 
-    # 状态文字
-    $p = $script:progress
-    if ($p -and $p.total -gt 0) {
-        $statusLbl.Text = "$($w.Label)  $($p.done)/$($p.total) · $($p.current)   (${elapsed}s)"
-    } else {
-        $statusLbl.Text = "$($w.Label)   (${elapsed}s)"
-    }
+    if (-not [bool]$w.Passive) {
+        # 状态文字
+        $p = $script:progress
+        if ($p -and $p.total -gt 0) {
+            $statusLbl.Text = "$($w.Label)  $($p.done)/$($p.total) · $($p.current)   (${elapsed}s)"
+        } else {
+            $statusLbl.Text = "$($w.Label)   (${elapsed}s)"
+        }
 
-    # 跑马灯
-    $hostW = $progressHost.Width
-    if ($hostW -gt 10) {
-        $barW = [int]($hostW * 0.28)
-        $span = $hostW + $barW
-        $pos = [int]((($elapsed * 1000 + (Get-Date).Millisecond) * 0.35) % $span) - $barW
-        if ($pos -lt 0) { $pos = 0 }
-        $progressBar.Width = $barW
-        $progressBar.Location = New-Object System.Drawing.Point($pos, 0)
+        # 跑马灯
+        $hostW = $progressHost.Width
+        if ($hostW -gt 10) {
+            $barW = [int]($hostW * 0.28)
+            $span = $hostW + $barW
+            $pos = [int]((($elapsed * 1000 + (Get-Date).Millisecond) * 0.35) % $span) - $barW
+            if ($pos -lt 0) { $pos = 0 }
+            $progressBar.Width = $barW
+            $progressBar.Location = New-Object System.Drawing.Point($pos, 0)
+        }
     }
 
     if (-not $w.Handle.IsCompleted) { return }
@@ -1462,13 +1474,15 @@ $script:workerTimer.Add_Tick({
     try { $w.PS.Dispose() } catch {}
     $script:worker = $null
     $script:workerCanceled = $false
-    $script:progress.total = 0
-    $script:progress.done = 0
-    $progressBar.Width = 0
-    $btnStop.Visible = $false
-    $btnStop.Enabled = $true
-    $form.Cursor = [System.Windows.Forms.Cursors]::Default
-    Set-ButtonsEnabled $true
+    if (-not [bool]$w.Passive) {
+        $script:progress.total = 0
+        $script:progress.done = 0
+        $progressBar.Width = 0
+        $btnStop.Visible = $false
+        $btnStop.Enabled = $true
+        $form.Cursor = [System.Windows.Forms.Cursors]::Default
+        Set-ButtonsEnabled $true
+    }
 
     if ($wasCanceled) {
         $statusLbl.Text = "已停止 · 已取消本次操作"
@@ -1501,7 +1515,9 @@ function Start-BgTask {
         [string]$Label,
         [string]$ScriptText,
         [object[]]$ArgList,
-        [scriptblock]$OnDone
+        [scriptblock]$OnDone,
+        # Passive：只读任务（如系统体检），占住 worker 槽位但不改变主界面忙碌外观
+        [switch]$Passive
     )
     if ($script:worker) {
         $statusLbl.Text = "正在处理中，请稍候…"
@@ -1518,16 +1534,19 @@ function Start-BgTask {
         Started = Get-Date
         Label   = $Label
         OnDone  = $OnDone
+        Passive = [bool]$Passive
     }
-    $script:progress.total = 0
-    $script:progress.done = 0
-    $script:progress.current = ''
-    $progressBar.Width = 0
     $script:workerCanceled = $false
-    $btnStop.Enabled = $true
-    $btnStop.Visible = $true
-    $form.Cursor = [System.Windows.Forms.Cursors]::AppStarting
-    Set-ButtonsEnabled $false
+    if (-not $Passive) {
+        $script:progress.total = 0
+        $script:progress.done = 0
+        $script:progress.current = ''
+        $progressBar.Width = 0
+        $btnStop.Enabled = $true
+        $btnStop.Visible = $true
+        $form.Cursor = [System.Windows.Forms.Cursors]::AppStarting
+        Set-ButtonsEnabled $false
+    }
     $script:workerTimer.Start()
     return $true
 }
@@ -3997,7 +4016,7 @@ function Start-HealthDiskLoad($ctx) {
     $ctx.lvDisk.Items.Clear()
     $ctx.ov.disk = ''; Update-HealthOverview $ctx
     $started = Start-BgTask -Label "正在读取磁盘信息" -ScriptText $script:healthDiskScript `
-        -ArgList @(@{ modulePath = $ctx.modulePath }) -OnDone {
+        -ArgList @(@{ modulePath = $ctx.modulePath }) -Passive -OnDone {
         param($out, $errText)
         $statusLbl.Text = "就绪 · F5 可快速扫描"
         $c = $script:healthCtx
@@ -4028,7 +4047,7 @@ function Start-HealthLinkLoad($ctx) {
     $ctx.btnRestore.Enabled = $false
     $ctx.ov.link = ''; Update-HealthOverview $ctx
     $started = Start-BgTask -Label "正在检查联接健康" -ScriptText $script:healthLinkScript `
-        -ArgList @(@{ modulePath = $ctx.modulePath }) -OnDone {
+        -ArgList @(@{ modulePath = $ctx.modulePath }) -Passive -OnDone {
         param($out, $errText)
         $statusLbl.Text = "就绪 · F5 可快速扫描"
         $c = $script:healthCtx
@@ -4053,7 +4072,7 @@ function Start-HealthRegLoad($ctx) {
     Update-HealthClearBtn $ctx
     $ctx.ov.reg = ''; Update-HealthOverview $ctx
     $started = Start-BgTask -Label "正在扫描注册表残留" -ScriptText $script:healthRegScript `
-        -ArgList @(@{ modulePath = $ctx.modulePath }) -OnDone {
+        -ArgList @(@{ modulePath = $ctx.modulePath }) -Passive -OnDone {
         param($out, $errText)
         $statusLbl.Text = "就绪 · F5 可快速扫描"
         $c = $script:healthCtx
