@@ -25,6 +25,12 @@ desktop/app/src-tauri/gen/
 # 本地截图/验证产物
 .screenshots/
 
+# 桌面版安装包（通过 Gitee 发行版分发，不入库；绿色包在 dist 根目录仍需入库）
+dist/v2.1.0-win/
+
+# AI 编码助手工作目录
+.trae/
+
 # 本地备份（发布前自动备份的 exe / 绿色包）
 .backup/
 
