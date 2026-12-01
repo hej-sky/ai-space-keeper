@@ -97,16 +97,16 @@ npx tauri build --no-bundle # 只生成上面的 release exe
 
 已提供预览包（Ubuntu/Debian，需 WebKitGTK 4.1）：
 
-- **deb 安装包**（约 3.6 MB）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.0.0-linux-amd64.deb
-- **便携压缩包**（约 5.9 MB，解压即运行）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.0.0-linux-x86_64.tar.gz
+- **deb 安装包**（约 5.1 MB）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb
+- **便携压缩包**（约 5.0 MB，解压即运行）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
 
 ```bash
 # 安装 deb
-sudo apt install ./AI-SpaceKeeper-2.0.0-linux-amd64.deb
+sudo apt install ./AI-SpaceKeeper-2.1.0-linux-amd64.deb
 ai-spacekeeper
 
 # 或使用便携包
-tar -xzf AI-SpaceKeeper-2.0.0-linux-x86_64.tar.gz
+tar -xzf AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
 ./ai-spacekeeper
 ```
 
