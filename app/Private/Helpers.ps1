@@ -234,7 +234,9 @@ function Get-AIToolData {
 
         if ($ToolId) {
             $t = $tools | Where-Object { $_.id -eq $ToolId }
-            return if ($t) { @($t) } else { @() }
+            # PS 5.1 不支持 `return if (...) {...}` 这种写法（会被解析成语法错误），必须分开写
+            if ($t) { return @($t) }
+            return @()
         }
         return $tools
     } catch { Write-Error "Parse tools.json failed: $_"; return @() }

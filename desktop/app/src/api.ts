@@ -1,8 +1,9 @@
 // 后端桥接：Tauri 内走 invoke/事件；浏览器内走模拟数据（便于纯前端调试）
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type LogEntry, type PathInspect, type ScanItem, type ScanProgress, type ToolInfo, type TransferProgress, type TransferResult } from "./types";
-import { MOCK_LOGS, MOCK_TOOLS, mockScanItems } from "./mock";
+import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ScanProgress, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
+import { MOCK_DISK_INVENTORY, MOCK_LINK_DIAGNOSES, MOCK_LOGS, MOCK_REGISTRY_RESIDUE, MOCK_TOOLS, mockRegistryCleanReport, mockScanItems } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -96,6 +97,38 @@ export async function readLog(limit = 200): Promise<LogEntry[]> {
   return invoke<LogEntry[]>("read_log", { limit });
 }
 
+/** 用系统默认浏览器打开链接 */
+export async function openUrl(url: string): Promise<void> {
+  if (!isTauri) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  await invoke("open_url", { url });
+}
+
+/** 检测更新；浏览器预览返回固定「已是最新」，保证纯前端调试可用 */
+export async function checkUpdate(): Promise<UpdateCheckResult> {
+  if (!isTauri) {
+    return {
+      status: "upToDate",
+      currentVersion: "2.1.0",
+      latestVersion: "2.1.0",
+      checkedAt: new Date().toLocaleString(),
+    };
+  }
+  return invoke<UpdateCheckResult>("check_update");
+}
+
+/** 当前应用版本（Tauri 内取自 tauri.conf.json，浏览器预览返回 null） */
+export async function getAppVersion(): Promise<string | null> {
+  if (!isTauri) return null;
+  try {
+    return await getVersion();
+  } catch {
+    return null;
+  }
+}
+
 export async function addCustomTool(name: string, path: string): Promise<ToolInfo> {
   if (!isTauri) {
     return { id: `custom-${Date.now()}`, name, category: "custom", platforms: ["windows"], installed: true, pathCount: 1 };
@@ -150,4 +183,34 @@ export async function linkExisting(source: string, target: string): Promise<Tran
 
 export async function restoreLink(link: string, onProgress?: (p: TransferProgress) => void): Promise<TransferResult> {
   return withTransferProgress(() => invoke<TransferResult>("restore_link", { link }), onProgress);
+}
+
+// ============================================================
+// 磁盘盘点 + 联接健康（只读诊断；还原复用上面的 restoreLink）
+// ============================================================
+/** 盘点整机磁盘与分区（只读，浏览器预览返回模拟数据） */
+export async function diskInventory(): Promise<DiskInventory> {
+  if (!isTauri) return MOCK_DISK_INVENTORY;
+  return invoke<DiskInventory>("disk_inventory");
+}
+
+/** 体检所有空间搬家联接的健康状态（只读，浏览器预览返回模拟数据） */
+export async function diagnoseLinks(): Promise<LinkDiagnosis[]> {
+  if (!isTauri) return MOCK_LINK_DIAGNOSES;
+  return invoke<LinkDiagnosis[]>("diagnose_links");
+}
+
+// ============================================================
+// 注册表残留（只读扫描 + 备份后整键删除）
+// ============================================================
+/** 扫描 AI 工具的注册表残留（只读；浏览器预览返回模拟数据） */
+export async function scanRegistryResidue(): Promise<RegistryResidue[]> {
+  if (!isTauri) return MOCK_REGISTRY_RESIDUE;
+  return invoke<RegistryResidue[]>("scan_registry_residue");
+}
+
+/** 清理注册表残留（后端先 reg export 备份，备份失败则跳过该键） */
+export async function cleanRegistryResidue(keys: string[]): Promise<RegistryCleanReport> {
+  if (!isTauri) return mockRegistryCleanReport(keys);
+  return invoke<RegistryCleanReport>("clean_registry_residue", { keys });
 }

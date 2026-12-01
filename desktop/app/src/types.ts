@@ -35,6 +35,22 @@ export interface AppSettings {
   theme: string;
   autoScanOnStart: boolean;
   checkUpdateOnStart: boolean;
+  /** 上次检测更新时间（本地时间串），用于启动时的 24 小时节流 */
+  lastUpdateCheck?: string | null;
+  /** 已提示过的新版本号，避免同一版本反复弹窗 */
+  lastSeenVersion?: string | null;
+}
+
+/** 检测更新结果；status 为业务态，网络失败也走 "error" 而不是抛异常 */
+export interface UpdateCheckResult {
+  status: "upToDate" | "available" | "error";
+  currentVersion: string;
+  latestVersion?: string | null;
+  notes?: string | null;
+  downloadUrl?: string | null;
+  homepage?: string | null;
+  checkedAt: string;
+  message?: string | null;
 }
 
 export interface ScanProgress {
@@ -99,6 +115,81 @@ export interface TransferResult {
   sizeBytes: number;
   sizeHuman: string;
   error: string;
+}
+
+// ============================================================
+// 磁盘盘点 + 联接健康（只读诊断）
+// ============================================================
+/** 整机磁盘盘点结果 */
+export interface DiskInventory {
+  disks: DiskInfo[];
+  /** 采集时间，如 2026-12-01 10:00:00 */
+  generatedAt: string;
+}
+
+/** 一块物理磁盘 */
+export interface DiskInfo {
+  /** 磁盘序号（Windows 的 DiskNumber） */
+  index: number;
+  /** 型号，取不到时为「未知磁盘」 */
+  model: string;
+  /** 容量（字节） */
+  sizeBytes: number;
+  /** 分区表类型：GPT / MBR / 未知 */
+  partitionTable: string;
+  partitions: PartitionInfo[];
+}
+
+/** 磁盘上的一个分区 */
+export interface PartitionInfo {
+  number: number;
+  /** 盘符；空串表示没有盘符（Linux 下为挂载点） */
+  letter: string;
+  /** 文件系统，如 NTFS / ext4 */
+  fileSystem: string;
+  sizeBytes: number;
+  /** 卷标，取不到时为空串 */
+  label: string;
+}
+
+/** 联接健康状态：正常 / 目标目录丢失 / 原位置联接丢失 / 原位置已不是联接 */
+export type LinkStatus = "ok" | "targetMissing" | "linkMissing" | "notLink";
+
+/** 单条搬家的当前健康状态 */
+export interface LinkDiagnosis {
+  /** 原位置（应为目录联接） */
+  linkPath: string;
+  /** 搬家后的目标目录 */
+  targetPath: string;
+  status: LinkStatus;
+  /** 可直接展示给用户的中文说明 */
+  detail: string;
+  /** 日志里的搬家时间，取不到为 null */
+  movedAt?: string | null;
+}
+
+// ============================================================
+// 注册表残留（只扫卸载项；删除整键，先备份）
+// ============================================================
+/** 一条命中的注册表残留项 */
+export interface RegistryResidue {
+  /** 形如 HKEY_LOCAL_MACHINE\SOFTWARE\...\Uninstall\{GUID} */
+  keyPath: string;
+  displayName: string;
+  version: string;
+  publisher: string;
+  /** 命中的工具库 id */
+  toolId: string;
+}
+
+/** 注册表清理结果汇总 */
+export interface RegistryCleanReport {
+  removed: number;
+  failed: number;
+  /** 备份目录（其中按时间生成 .reg 文件） */
+  backupDir: string;
+  /** 每个键一行中文结果 */
+  details: string[];
 }
 
 // 评估等级 → 界面文案 / 样式

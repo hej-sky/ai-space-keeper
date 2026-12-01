@@ -54,6 +54,22 @@
           "risk": "safe",
           "note": "文件树缓存"
         }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\knowledge-upload-tmp",
+          "risk": "safe-but-check",
+          "note": "知识库上传临时文件，上传结束后可清理；正在上传时请勿清理"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\editor-sdk-static-cache",
+          "risk": "safe-but-check",
+          "note": "编辑器 SDK 静态资源缓存，可自动重建"
+        }
       ]
     },
     {
@@ -164,6 +180,22 @@
           "resolve": "%APPDATA%\\Trae CN\\ModularData\\ai-agent\\snapshot",
           "risk": "warning",
           "note": "AI 问答快照 - 可能非常大，删除后丢失快照"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae-cn\\hub_event_cache",
+          "risk": "safe-but-check",
+          "note": "事件缓存，可自动重建"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\Code Cache",
+          "risk": "safe-but-check",
+          "note": "渲染进程代码缓存，可自动重建；清理前请关闭 Trae"
         }
       ]
     },
@@ -516,6 +548,15 @@
           "risk": "warning",
           "note": "按项目组织的会话历史"
         }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.claude\\cache",
+          "risk": "safe-but-check",
+          "note": "CLI 运行时缓存，可自动重建"
+        }
       ]
     },
     {
@@ -816,7 +857,16 @@
           "note": "模型 blob 文件 - 删除会破坏所有依赖它的模型"
         }
       ],
-      "officialCleanup": "ollama list; ollama rm <model-name>"
+      "officialCleanup": "ollama list; ollama rm <model-name>",
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.ollama\\cache",
+          "risk": "safe-but-check",
+          "note": "模型下载/校验缓存，可自动重建（不影响已安装模型）"
+        }
+      ]
     },
     {
       "id": "lmstudio",

@@ -160,11 +160,11 @@ class SplashForm : Form
 
         using (var f = new Font(PickFont(), 19, FontStyle.Bold))
         using (var tb = new SolidBrush(Color.FromArgb(238, 240, 246)))
-            g.DrawString("AI SpaceKeeper", f, tb, 124, 46);
+            g.DrawString("AI SpaceKeeper", f, tb, 124, 42);
 
         using (var f = new Font(PickFont(), 9.5f))
         using (var tb = new SolidBrush(Color.FromArgb(140, 145, 158)))
-            g.DrawString("AI 空间管家 · AI 工具空间管理 · 绿色免安装版", f, tb, 126, 78);
+            g.DrawString("AI 空间管家 · AI 工具空间管理 · 绿色免安装版", f, tb, 126, 84);  // 与 19pt 标题（行高约25px）留足 17px 间隙
 
         using (var pen = new Pen(Color.FromArgb(46, 46, 56)))
             g.DrawLine(pen, 40, 132, Width - 40, 132);

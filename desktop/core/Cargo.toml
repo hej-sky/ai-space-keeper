@@ -1,6 +1,6 @@
 [package]
 name = "spacekeeper-core"
-version = "0.1.0"
+version = "2.1.0"
 edition = "2021"
 description = "AI SpaceKeeper 扫描核心：工具路径解析、体积统计、风险评估与关联识别（跨平台）"
 

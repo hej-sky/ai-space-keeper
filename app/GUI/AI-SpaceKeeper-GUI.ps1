@@ -6,6 +6,14 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 try { [System.Windows.Forms.Application]::EnableVisualStyles() } catch {}
 
+# 自测钩子：AI_CLEANER_FORCE_DPI=1 强制声明 DPI 感知，模拟高缩放屏幕（150%）验证布局
+if ($env:AI_CLEANER_FORCE_DPI -eq '1') {
+    try {
+        Add-Type -Namespace Win32 -Name DpiAware -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -ErrorAction SilentlyContinue
+        [void][Win32.DpiAware]::SetProcessDPIAware()
+    } catch { }
+}
+
 # 脚本所在根目录（事件处理器里 $PSScriptRoot 为空，必须在脚本作用域先存下来）
 $script:AppRoot = Split-Path $PSScriptRoot -Parent
 
@@ -36,6 +44,21 @@ public class ConsoleHider {
 $logFile = Join-Path $PSScriptRoot "gui-debug.log"
 "=== GUI Start $(Get-Date) ===" | Out-File $logFile -Encoding UTF8 -Force
 function Log($msg) { "$(Get-Date -Format 'HH:mm:ss') $msg" | Out-File $logFile -Append -Encoding UTF8 }
+
+# 布局自检：把对话框的真实 DPI 缩放、客户区尺寸、按钮栏与按钮实际坐标写入日志，
+# 用于和用户屏幕上的实际渲染逐项核对（避免只看截图"觉得对了"就交付）
+function Log-DlgDiag([string]$name, $dlg, $foot, $buttons) {
+    try {
+        $parts = @()
+        foreach ($b in $buttons) { $parts += ("{0}=[{1},{2},{3},{4}]" -f $b.Text, $b.Left, $b.Top, $b.Width, $b.Height) }
+        # 窗口实际 DPI：96 表示进程未声明 DPI 感知（被系统整体位图拉伸），144 表示 150% 原生渲染
+        $wdpi = 0
+        try { $gg = [System.Drawing.Graphics]::FromHwnd($dlg.Handle); $wdpi = $gg.DpiX; $gg.Dispose() } catch { }
+        Log ("DIAG {0} winDpi={1} dpiScale={2} client={3}x{4} size={5}x{6} foot={7} {8}" -f `
+            $name, $wdpi, $script:DpiScale, $dlg.ClientSize.Width, $dlg.ClientSize.Height, `
+            $dlg.Width, $dlg.Height, $foot.Height, ($parts -join ' '))
+    } catch { Log "DIAG error: $($_.Exception.Message)" }
+}
 
 try {
 
@@ -291,12 +314,13 @@ if (-not $T) { $T = New-Palette $script:ThemeDefs['deep_design'] }
 $script:ActiveTheme = if ($script:ThemeDefs[$script:Settings.theme]) { $script:Settings.theme } else { 'deep_design' }
 $script:DarkTitleValue = if ($script:ThemeDefs[$script:ActiveTheme].DarkTitle) { [int]$script:ThemeDefs[$script:ActiveTheme].DarkTitle } else { 1 }
 
-$fontBase  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9)
-$fontSmall = New-Object System.Drawing.Font("Microsoft YaHei UI", 8.5)
-$fontBold  = New-Object System.Drawing.Font("Microsoft YaHei UI", 9, [System.Drawing.FontStyle]::Bold)
-$fontTitle = New-Object System.Drawing.Font("Microsoft YaHei UI", 15, [System.Drawing.FontStyle]::Bold)
-$fontH2    = New-Object System.Drawing.Font("Microsoft YaHei UI", 10.5, [System.Drawing.FontStyle]::Bold)
-$fontMono  = New-Object System.Drawing.Font("Consolas", 8.5)
+# 字号阶梯与新版（Tauri）统一：12/14/16/18px（pt = px * 3/4，96 DPI）
+$fontBase  = New-Object System.Drawing.Font("Microsoft YaHei UI", 10.5)                                # 14px 正文/按钮/表格
+$fontSmall = New-Object System.Drawing.Font("Microsoft YaHei UI", 9)                                   # 12px 辅助/备注
+$fontBold  = New-Object System.Drawing.Font("Microsoft YaHei UI", 10.5, [System.Drawing.FontStyle]::Bold) # 14px 加粗正文
+$fontTitle = New-Object System.Drawing.Font("Microsoft YaHei UI", 13.5, [System.Drawing.FontStyle]::Bold) # 18px 主标题
+$fontH2    = New-Object System.Drawing.Font("Microsoft YaHei UI", 12, [System.Drawing.FontStyle]::Bold)   # 16px 区块标题
+$fontMono  = New-Object System.Drawing.Font("Consolas", 9)                                             # 12px 路径/等宽
 
 function New-Btn([string]$text, [string]$kind, [int]$width) {
     $b = New-Object System.Windows.Forms.Button
@@ -419,9 +443,16 @@ $form.Font = $fontBase
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
 $form.KeyPreview = $true
 
+# 高 DPI 适配（150% 缩放屏等）：所有坐标按 96 DPI 设计基准书写，运行时整体自动缩放，
+# 避免字体放大后布局被挤压（按钮被裁切、行距过密都是这个原因）
+$script:DpiScale = 1.0
+try { $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $script:DpiScale = $g.DpiX / 96.0; $g.Dispose() } catch { }
+$form.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$fw = [Math]::Min(1360, $wa.Width - 40)
-$fh = [Math]::Min(840, $wa.Height - 40)
+$fw = [Math]::Min(1360, [int](($wa.Width - 40) / $script:DpiScale))
+$fh = [Math]::Min(840, [int](($wa.Height - 40) / $script:DpiScale))
 $form.Size = New-Object System.Drawing.Size($fw, $fh)
 $form.MinimumSize = New-Object System.Drawing.Size([Math]::Min(1000, $fw), [Math]::Min(640, $fh))
 
@@ -473,7 +504,7 @@ $treeItems.ForeColor = $T.Text
 $treeItems.BorderStyle = 'None'
 $treeItems.Font = $fontBase
 $treeItems.CheckBoxes = $false
-$treeItems.ItemHeight = 24
+$treeItems.ItemHeight = 28
 $treeItems.Indent = 18
 $treeItems.ShowLines = $false
 $treeItems.ShowRootLines = $false
@@ -540,7 +571,7 @@ $script:checkBitmaps = @(
     (New-CheckStateBitmap 1),
     (New-CheckStateBitmap 2)
 )
-$treeItems.ItemHeight = 26
+$treeItems.ItemHeight = 28  # 14px 字号 + 18px 复选框，28px 行高紧凑但不挤压
 
 # 整行自绘：彻底摆脱系统选中色（某些系统会把选中行画成白色）
 $treeItems.DrawMode = [System.Windows.Forms.TreeViewDrawMode]::OwnerDrawAll
@@ -635,7 +666,7 @@ $treeItems.Add_DrawNode({
 # 详情卡片（Bottom）
 $detailCard = New-Object System.Windows.Forms.Panel
 $detailCard.Dock = 'Bottom'
-$detailCard.Height = 152
+$detailCard.Height = 168  # 行距放宽后底部需要更多空间
 $detailCard.BackColor = $T.Surface
 $rightPanel.Controls.Add($detailCard)
 
@@ -656,20 +687,18 @@ $detailCard.Controls.Add($lblRisk)
 $lblDetailName = New-Object System.Windows.Forms.Label
 $lblDetailName.Text = "选中列表中的项目，查看评估详情"
 $lblDetailName.AutoSize = $false
-$lblDetailName.Height = 20
-$lblDetailName.Width = [Math]::Max(160, $rightW - 380)
+$lblDetailName.Height = 26  # 16px 字号行高约 22px，20 会裁切
+$lblDetailName.Width = 160
 $lblDetailName.Location = New-Object System.Drawing.Point(120, 15)
 $lblDetailName.Font = $fontH2
 $lblDetailName.ForeColor = $T.Text
 $lblDetailName.AutoEllipsis = $true
-$lblDetailName.Anchor = 'Top,Left,Right'
 $detailCard.Controls.Add($lblDetailName)
 
 # 深度分析 / 预览（针对当前选中项）
 $btnInspect = New-Btn "深度分析" 'ghost' 96
 $btnInspect.Size = New-Object System.Drawing.Size(96, 26)
-$btnInspect.Location = New-Object System.Drawing.Point([Math]::Max(200, $rightW - 116), 11)
-$btnInspect.Anchor = 'Top,Right'
+$btnInspect.Location = New-Object System.Drawing.Point(200, 11)
 $btnInspect.Enabled = $false
 $btnInspect.Add_Click({ Invoke-Inspect })
 $detailCard.Controls.Add($btnInspect)
@@ -677,8 +706,7 @@ $detailCard.Controls.Add($btnInspect)
 # 转移目录（把目录搬到其他盘，原路径建立目录联接）
 $btnMove = New-Btn "转移目录" 'ghost' 96
 $btnMove.Size = New-Object System.Drawing.Size(96, 26)
-$btnMove.Location = New-Object System.Drawing.Point([Math]::Max(96, $rightW - 220), 11)
-$btnMove.Anchor = 'Top,Right'
+$btnMove.Location = New-Object System.Drawing.Point(104, 11)
 $btnMove.Enabled = $false
 $btnMove.Add_Click({ Invoke-MoveDirectory })
 $detailCard.Controls.Add($btnMove)
@@ -686,50 +714,66 @@ $detailCard.Controls.Add($btnMove)
 $lblDetailDesc = New-Object System.Windows.Forms.Label
 $lblDetailDesc.Text = ""
 $lblDetailDesc.AutoSize = $false
-$lblDetailDesc.Height = 20
-$lblDetailDesc.Width = [Math]::Max(200, $rightW - 40)
-$lblDetailDesc.Location = New-Object System.Drawing.Point(18, 44)
+$lblDetailDesc.Height = 22
+$lblDetailDesc.Width = 200
+$lblDetailDesc.Location = New-Object System.Drawing.Point(18, 46)
 $lblDetailDesc.Font = $fontBase
 $lblDetailDesc.ForeColor = $T.Safe
 $lblDetailDesc.AutoEllipsis = $true
-$lblDetailDesc.Anchor = 'Top,Left,Right'
 $detailCard.Controls.Add($lblDetailDesc)
 
 $lblDetailReason = New-Object System.Windows.Forms.Label
 $lblDetailReason.Text = ""
 $lblDetailReason.AutoSize = $false
-$lblDetailReason.Height = 20
-$lblDetailReason.Width = [Math]::Max(200, $rightW - 40)
-$lblDetailReason.Location = New-Object System.Drawing.Point(18, 68)
+$lblDetailReason.Height = 22
+$lblDetailReason.Width = 200
+$lblDetailReason.Location = New-Object System.Drawing.Point(18, 76)
 $lblDetailReason.Font = $fontBase
 $lblDetailReason.ForeColor = $T.TextDim
 $lblDetailReason.AutoEllipsis = $true
-$lblDetailReason.Anchor = 'Top,Left,Right'
 $detailCard.Controls.Add($lblDetailReason)
 
 $lblDetailSuggest = New-Object System.Windows.Forms.Label
 $lblDetailSuggest.Text = ""
 $lblDetailSuggest.AutoSize = $false
-$lblDetailSuggest.Height = 20
-$lblDetailSuggest.Width = [Math]::Max(200, $rightW - 40)
-$lblDetailSuggest.Location = New-Object System.Drawing.Point(18, 92)
+$lblDetailSuggest.Height = 22
+$lblDetailSuggest.Width = 200
+$lblDetailSuggest.Location = New-Object System.Drawing.Point(18, 106)
 $lblDetailSuggest.Font = $fontBase
 $lblDetailSuggest.ForeColor = $T.Accent
 $lblDetailSuggest.AutoEllipsis = $true
-$lblDetailSuggest.Anchor = 'Top,Left,Right'
 $detailCard.Controls.Add($lblDetailSuggest)
 
 $lblDetailPath = New-Object System.Windows.Forms.Label
 $lblDetailPath.Text = ""
 $lblDetailPath.AutoSize = $false
-$lblDetailPath.Height = 18
-$lblDetailPath.Width = [Math]::Max(200, $rightW - 40)
-$lblDetailPath.Location = New-Object System.Drawing.Point(18, 116)
+$lblDetailPath.Height = 20
+$lblDetailPath.Width = 200
+$lblDetailPath.Location = New-Object System.Drawing.Point(18, 136)
 $lblDetailPath.Font = $fontMono
 $lblDetailPath.ForeColor = $T.TextDim
 $lblDetailPath.AutoEllipsis = $true
-$lblDetailPath.Anchor = 'Top,Left,Right'
 $detailCard.Controls.Add($lblDetailPath)
+
+# 详情卡内部自适应：宽度按 ClientSize 实时算（detailCard 是 Dock=Bottom，
+# 创建时宽度未知，锚点会记录错误基准 → 用 Resize 事件重算，绝不用 $rightW/Anchor）
+function Update-DetailLayout {
+    try {
+        $w = $detailCard.ClientSize.Width
+        if ($w -le 0) { return }
+        $textW = [Math]::Max(120, $w - 36)              # 全行文字左右各留 18
+        $nameW = [Math]::Max(100, $w - 120 - 232)       # 名称行右侧避开按钮组
+        $lblDetailName.Width = $nameW
+        $lblDetailDesc.Width = $textW
+        $lblDetailReason.Width = $textW
+        $lblDetailSuggest.Width = $textW
+        $lblDetailPath.Width = $textW
+        $btnInspect.Location = [System.Drawing.Point]::new([Math]::Max(112, $w - 114), 11)
+        $btnMove.Location = [System.Drawing.Point]::new([Math]::Max(8, $w - 218), 11)
+    } catch { }
+}
+$detailCard.Add_Resize({ Update-DetailLayout })
+Update-DetailLayout
 
 # 顶部区域（Top，最后加 → 优先占位，不会被 Fill 吞掉）
 $topArea = New-Object System.Windows.Forms.Panel
@@ -738,12 +782,11 @@ $topArea.Height = 105
 $topArea.BackColor = $T.Surface
 $rightPanel.Controls.Add($topArea)
 
-# 统计条（绝对定位，避免 Dock 顺序问题）
+# 统计条（Dock=Top；此处的 $rightW 尚未定义，绝不能用锚点+绝对宽度，否则永远到不了右边缘）
 $statBar = New-Object System.Windows.Forms.Panel
-$statBar.Location = New-Object System.Drawing.Point(0, 0)
-$statBar.Size = New-Object System.Drawing.Size($rightW, 44)
+$statBar.Dock = 'Top'
+$statBar.Height = 44
 $statBar.BackColor = $T.Surface
-$statBar.Anchor = 'Top,Left,Right'
 $topArea.Controls.Add($statBar)
 
 $flowStats = New-Object System.Windows.Forms.FlowLayoutPanel
@@ -753,12 +796,11 @@ $flowStats.WrapContents = $false
 $flowStats.Padding = New-Object System.Windows.Forms.Padding(14, 0, 14, 0)
 $statBar.Controls.Add($flowStats)
 
-# 按钮条
+# 按钮条（Dock=Top，宽度自动撑满右栏）
 $btnBar = New-Object System.Windows.Forms.Panel
-$btnBar.Location = New-Object System.Drawing.Point(0, 44)
-$btnBar.Size = New-Object System.Drawing.Size($rightW, 57)
+$btnBar.Dock = 'Top'
+$btnBar.Height = 57
 $btnBar.BackColor = $T.Surface
-$btnBar.Anchor = 'Top,Left,Right'
 $topArea.Controls.Add($btnBar)
 
 $btnBorder = New-Object System.Windows.Forms.Panel
@@ -866,32 +908,34 @@ $btnOnlyRelated.Add_Click({
 })
 $flowLeftBtns.Controls.Add($btnOnlyRelated)
 
+# 右侧按钮组：固定宽度面板 + 先定位后锚定，保证始终贴主区右边缘
 $rightBtns = New-Object System.Windows.Forms.Panel
 $rightBtns.Dock = 'Right'
-$rightBtns.Width = 268
+$rightBtns.Width = 284   # 操作记录 92 + 间隙 8 + 清理 156 + 右边距 14 + 左侧余量 14
 $rightBtns.BackColor = $T.Surface
 $btnBar.Controls.Add($rightBtns)
 
 $btnLog = New-Btn "操作记录" 'ghost' 92
-$btnLog.Location = New-Object System.Drawing.Point(8, 12)
-$btnLog.Anchor = 'Top,Right'
+$btnLog.Location = New-Object System.Drawing.Point(14, 12)
 $btnLog.Add_Click({ Show-OperationLog })
 $rightBtns.Controls.Add($btnLog)
 
-$btnClean = New-Btn "清理选中" 'danger' 132
-$btnClean.Location = New-Object System.Drawing.Point(8, 12)
-$btnClean.Anchor = 'Top,Right'
+$btnClean = New-Btn "清理选中" 'danger' 156   # 宽度需容纳"清理 22.33 MB"
+$btnClean.Location = New-Object System.Drawing.Point(($rightBtns.Width - 156 - 14), 12)
 $btnClean.Add_Click({ Start-Clean })
 $rightBtns.Controls.Add($btnClean)
-$btnClean.Location = New-Object System.Drawing.Point(($rightBtns.Width - 132 - 16), 12)
+# 锚点最后设置：以最终坐标为基准记录右缘距离，避免早期定位值被锚点记住
+$btnLog.Anchor = 'Top,Right'
+$btnClean.Anchor = 'Top,Right'
 
-# 进度条（扫描时的跑马灯）
+# 进度条（扫描时的跑马灯，贴 topArea 底部）
 $progressHost = New-Object System.Windows.Forms.Panel
-$progressHost.Location = New-Object System.Drawing.Point(0, 101)
-$progressHost.Size = New-Object System.Drawing.Size($rightW, 4)
+$progressHost.Dock = 'Bottom'
+$progressHost.Height = 4
 $progressHost.BackColor = $T.Surface2
-$progressHost.Anchor = 'Top,Left,Right'
 $topArea.Controls.Add($progressHost)
+# Dock 按 z 序逆序处理（后加的先布局、占最上）：statBar 必须排在 btnBar 之上，调到 z 序末位
+$topArea.Controls.SetChildIndex($statBar, 2)
 
 $progressBar = New-Object System.Windows.Forms.Panel
 $progressBar.Location = New-Object System.Drawing.Point(0, 0)
@@ -957,7 +1001,7 @@ $lstTools.BackColor = $T.Surface
 $lstTools.ForeColor = $T.Text
 $lstTools.BorderStyle = 'None'
 $lstTools.Font = $fontBase
-$lstTools.ItemHeight = 26
+$lstTools.ItemHeight = 34  # 14px 字号 + 行内按钮，留足行间距（与新版 tool-row ~35px 对齐）
 $lstTools.Indent = 16
 $lstTools.ShowLines = $false
 $lstTools.ShowRootLines = $false
@@ -1237,7 +1281,7 @@ $menuTools.Add_Opening({
 
 $leftHeader = New-Object System.Windows.Forms.Panel
 $leftHeader.Dock = 'Top'
-$leftHeader.Height = 58
+$leftHeader.Height = 64  # 标题/副标题间距放宽后需要更高
 $leftHeader.BackColor = $T.Surface
 $leftPanel.Controls.Add($leftHeader)
 
@@ -1246,7 +1290,7 @@ $lblLeftTitle.Text = "AI 工具"
 $lblLeftTitle.AutoSize = $true
 $lblLeftTitle.Font = $fontH2
 $lblLeftTitle.ForeColor = $T.Text
-$lblLeftTitle.Location = New-Object System.Drawing.Point(18, 12)
+$lblLeftTitle.Location = New-Object System.Drawing.Point(18, 10)
 $leftHeader.Controls.Add($lblLeftTitle)
 
 $lblLeftCount = New-Object System.Windows.Forms.Label
@@ -1254,7 +1298,7 @@ $lblLeftCount.Text = "正在检测…"
 $lblLeftCount.AutoSize = $true
 $lblLeftCount.Font = $fontSmall
 $lblLeftCount.ForeColor = $T.TextDim
-$lblLeftCount.Location = New-Object System.Drawing.Point(18, 34)
+$lblLeftCount.Location = New-Object System.Drawing.Point(18, 40)  # 标题 16px 行高约 22px，留 8px 间隙
 $leftHeader.Controls.Add($lblLeftCount)
 
 # --- ② 标题栏（Top） ---
@@ -1379,6 +1423,9 @@ function Set-ButtonsEnabled([bool]$enabled) {
     $btnInvert.Enabled = $enabled
     $btnClean.Enabled = $enabled
     $btnExpand.Enabled = $enabled
+    # 忙碌时隐藏次要按钮（只看关联 / 展开全部），避免工具栏拥挤溢出
+    $btnOnlyRelated.Visible = $enabled
+    $btnExpand.Visible = $enabled
     if ($enabled) { Update-MoveButton } else { $btnMove.Enabled = $false }
     # 注意：绝不要禁用 TreeView。禁用的 TreeView 会丢弃深色 BackColor 变成白底，
     # 导致白色文字看不见（点击左侧后变白块就是这个原因）。
@@ -1467,6 +1514,7 @@ Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue
 $freed = [long]0
 $ok = 0
 $fail = 0
+$skip = 0
 $msgs = @()
 $done = @()
 
@@ -1482,9 +1530,9 @@ foreach ($t in $targets) {
         if (Test-Path -LiteralPath $t.path -PathType Container) {
             $ti = Get-Item -LiteralPath $t.path -Force
             if ($ti.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                $fail++
+                $skip++
                 $msgs += "$($t.name) — 该目录已转移到其他位置，请到新位置清理或先删除联接"
-                $done += [PSCustomObject]@{ path = $t.path; sizeBytes = $sz; toolId = $t.toolId; ok = $false; error = "已转移目录，清理时跳过" }
+                $done += [PSCustomObject]@{ path = $t.path; sizeBytes = $sz; toolId = $t.toolId; ok = $false; skipped = $true; error = "已转移目录，清理时跳过" }
                 $progress.done = [int]$progress.done + 1
                 continue
             }
@@ -1513,7 +1561,7 @@ foreach ($t in $targets) {
     $progress.done = [int]$progress.done + 1
 }
 
-[PSCustomObject]@{ freed = $freed; ok = $ok; fail = $fail; msgs = $msgs; items = $done }
+[PSCustomObject]@{ freed = $freed; ok = $ok; fail = $fail; skip = $skip; msgs = $msgs; items = $done }
 '@
 
 # 目录转移：在后台 runspace 中执行（复制到新位置 + 原路径建立目录联接）
@@ -1626,6 +1674,8 @@ function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switc
     $dlg.ForeColor = $T.Text
     $dlg.Font = $fontBase
     $dlg.ShowInTaskbar = $false
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 
     $dlg.Add_Shown({
         # 取消首次进入时的全选高亮，并把标题栏改成深色
@@ -1649,7 +1699,7 @@ function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switc
     $txt.ForeColor = $T.Text
     $txt.BorderStyle = 'None'
     $txt.TabStop = $false
-    $txt.Font = New-Object System.Drawing.Font('Consolas', 9.5)
+    $txt.Font = New-Object System.Drawing.Font('Consolas', 10.5)  # 与正文 14px 对齐
     $txt.Text = $Body
 
     $txtHost = New-Object System.Windows.Forms.Panel
@@ -1936,7 +1986,8 @@ function Invoke-LinkExisting {
     }
 
     # --- 确认 + 执行 ---
-    $sizeStr = Format-FileSize (Get-PathSize -Path $TargetPath)
+    $linkSize = Get-PathSize -Path $TargetPath
+    $sizeStr = Format-FileSize $linkSize
     $msg = "即将在原路径创建目录联接：`n`n原路径：$LinkPath`n真实目录：$TargetPath`n数据大小：$sizeStr`n`n创建后程序仍会找到这份数据，就像没搬过一样。`n`n确认创建联接？"
     $ans = [System.Windows.Forms.MessageBox]::Show($msg, "模式B · 确认建联接",
         [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question)
@@ -1962,6 +2013,9 @@ try {
             $json = ($out | Out-String).Trim()
             $res = $json | ConvertFrom-Json
             if ($res.ok) {
+                # 记录「建链」，供「磁盘 → 联接健康」体检时还原这条搬家记录
+                Add-OpLog -Action '建链' -Target "$($res.link)" -SizeBytes ([long]$linkSize) -Result 'ok' `
+                    -Detail "原路径已指向 $($res.target)" -ToolId ''
                 [void][System.Windows.Forms.MessageBox]::Show(
                     "目录联接已创建：`n  $($res.link)`n  → $($res.target)`n`n原路径现在指向这份数据，程序照常运行。",
                     "模式B · 完成", 'OK', 'Information')
@@ -2205,12 +2259,15 @@ function Show-TransferDialog {
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "空间搬家 · 无损迁移大文件夹"
     $dlg.StartPosition = 'CenterParent'
-    $dlg.Size = New-Object System.Drawing.Size(620, 520)
-    $dlg.MinimumSize = New-Object System.Drawing.Size(560, 460)
+    # 高度加大：模式面板（58 + 380 = 438）必须给底部按钮栏留出空间，否则会被压住
+    $dlg.Size = New-Object System.Drawing.Size(640, 566)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(600, 520)
     $dlg.BackColor = $T.Surface
     $dlg.ForeColor = $T.Text
     $dlg.Font = $fontBase
     $dlg.FormBorderStyle = 'FixedDialog'
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
     $dlg.MaximizeBox = $false
     $dlg.MinimizeBox = $false
 
@@ -2234,7 +2291,7 @@ function Show-TransferDialog {
     $dlg.Controls.Add($tabRestore)
 
     # --- 三个模式面板（同一位置重叠，Visible 切换） ---
-    $panelY = 52; $panelH = 380
+    $panelY = 58; $panelH = 380
     function Build-ModeA {
         $p = New-Object System.Windows.Forms.Panel
         $p.Location = New-Object System.Drawing.Point(16, $panelY)
@@ -2264,35 +2321,43 @@ function Show-TransferDialog {
     $lblMA1.AutoSize = $true; $lblMA1.Location = New-Object System.Drawing.Point(0, 0)
     $panelMove.Controls.Add($lblMA1)
     $txtMASrc = New-Object System.Windows.Forms.TextBox
-    $txtMASrc.Location = New-Object System.Drawing.Point(0, 22)
+    $txtMASrc.Location = New-Object System.Drawing.Point(0, 36)
     $txtMASrc.Width = 460; $txtMASrc.Height = 24; $txtMASrc.BorderStyle = 'FixedSingle'
     $txtMASrc.BackColor = $T.Bg; $txtMASrc.ForeColor = $T.Text
     $panelMove.Controls.Add($txtMASrc)
     $btnMASrc = New-Btn "浏览" 'ghost' 80
-    $btnMASrc.Location = New-Object System.Drawing.Point(470, 21)
+    $btnMASrc.Location = New-Object System.Drawing.Point(470, 36)
     $panelMove.Controls.Add($btnMASrc)
     $btnMASrc.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择要搬走的源目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtMASrc.Text = $d.SelectedPath }; $d.Dispose() })
 
     $lblMA2 = New-Object System.Windows.Forms.Label
     $lblMA2.Text = "目标父目录（会在其中创建同名子目录）："
-    $lblMA2.AutoSize = $true; $lblMA2.Location = New-Object System.Drawing.Point(0, 56)
+    $lblMA2.AutoSize = $true; $lblMA2.Location = New-Object System.Drawing.Point(0, 84)
     $panelMove.Controls.Add($lblMA2)
     $txtMATarget = New-Object System.Windows.Forms.TextBox
-    $txtMATarget.Location = New-Object System.Drawing.Point(0, 78)
+    $txtMATarget.Location = New-Object System.Drawing.Point(0, 120)
     $txtMATarget.Width = 460; $txtMATarget.Height = 24; $txtMATarget.BorderStyle = 'FixedSingle'
     $txtMATarget.BackColor = $T.Bg; $txtMATarget.ForeColor = $T.Text
     $panelMove.Controls.Add($txtMATarget)
     $btnMATarget = New-Btn "浏览" 'ghost' 80
-    $btnMATarget.Location = New-Object System.Drawing.Point(470, 77)
+    $btnMATarget.Location = New-Object System.Drawing.Point(470, 119)
     $panelMove.Controls.Add($btnMATarget)
     $btnMATarget.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择目标父目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtMATarget.Text = $d.SelectedPath }; $d.Dispose() })
 
-    $tipsMA = New-Object System.Windows.Forms.Label
-    $tipsMA.Text = "· 搬家前请先完全退出对应软件，否则文件被占用会失败`n· 原位置会保留目录联接，软件与配置无需任何改动`n· 两个盘都必须是 NTFS，目标剩余空间 > 源体积"
-    $tipsMA.AutoSize = $false; $tipsMA.Size = New-Object System.Drawing.Size(572, 70)
-    $tipsMA.Location = New-Object System.Drawing.Point(0, 116)
-    $tipsMA.Font = $fontSmall; $tipsMA.ForeColor = $T.TextDim
-    $panelMove.Controls.Add($tipsMA)
+    # 提示拆成逐行 Label（WinForms 多行 Label 行距固定 ~1.2 倍不可调，挤在一起）
+    $tipsMALines = @(
+        "· 搬家前请先完全退出对应软件，否则文件被占用会失败",
+        "· 原位置会保留目录联接，软件与配置无需任何改动",
+        "· 两个盘都必须是 NTFS，目标剩余空间 > 源体积"
+    )
+    for ($i = 0; $i -lt $tipsMALines.Count; $i++) {
+        $l = New-Object System.Windows.Forms.Label
+        $l.Text = $tipsMALines[$i]
+        $l.AutoSize = $true
+        $l.Location = New-Object System.Drawing.Point(0, (168 + $i * 24))
+        $l.Font = $fontSmall; $l.ForeColor = $T.TextDim
+        $panelMove.Controls.Add($l)
+    }
 
     $dlg.Controls.Add($panelMove)
 
@@ -2303,33 +2368,33 @@ function Show-TransferDialog {
     $lblMB1.AutoSize = $true; $lblMB1.Location = New-Object System.Drawing.Point(0, 0)
     $panelLink.Controls.Add($lblMB1)
     $txtLkSrc = New-Object System.Windows.Forms.TextBox
-    $txtLkSrc.Location = New-Object System.Drawing.Point(0, 22)
+    $txtLkSrc.Location = New-Object System.Drawing.Point(0, 36)
     $txtLkSrc.Width = 460; $txtLkSrc.Height = 24; $txtLkSrc.BorderStyle = 'FixedSingle'
     $txtLkSrc.BackColor = $T.Bg; $txtLkSrc.ForeColor = $T.Text
     $panelLink.Controls.Add($txtLkSrc)
     $btnLkSrc = New-Btn "浏览" 'ghost' 80
-    $btnLkSrc.Location = New-Object System.Drawing.Point(470, 21)
+    $btnLkSrc.Location = New-Object System.Drawing.Point(470, 36)
     $panelLink.Controls.Add($btnLkSrc)
     $btnLkSrc.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择原路径（可能是空目录）"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtLkSrc.Text = $d.SelectedPath }; $d.Dispose() })
 
     $lblMB2 = New-Object System.Windows.Forms.Label
     $lblMB2.Text = "真实数据目录（你已经手动搬到的位置）："
-    $lblMB2.AutoSize = $true; $lblMB2.Location = New-Object System.Drawing.Point(0, 56)
+    $lblMB2.AutoSize = $true; $lblMB2.Location = New-Object System.Drawing.Point(0, 84)
     $panelLink.Controls.Add($lblMB2)
     $txtLkTarget = New-Object System.Windows.Forms.TextBox
-    $txtLkTarget.Location = New-Object System.Drawing.Point(0, 78)
+    $txtLkTarget.Location = New-Object System.Drawing.Point(0, 120)
     $txtLkTarget.Width = 460; $txtLkTarget.Height = 24; $txtLkTarget.BorderStyle = 'FixedSingle'
     $txtLkTarget.BackColor = $T.Bg; $txtLkTarget.ForeColor = $T.Text
     $panelLink.Controls.Add($txtLkTarget)
     $btnLkTarget = New-Btn "浏览" 'ghost' 80
-    $btnLkTarget.Location = New-Object System.Drawing.Point(470, 77)
+    $btnLkTarget.Location = New-Object System.Drawing.Point(470, 119)
     $panelLink.Controls.Add($btnLkTarget)
     $btnLkTarget.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择真实数据目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtLkTarget.Text = $d.SelectedPath }; $d.Dispose() })
 
     $tipsMB = New-Object System.Windows.Forms.Label
     $tipsMB.Text = "· 适合你已经手动把文件夹搬到其他盘的情况：原位置已空，这里只负责补建链接"
     $tipsMB.AutoSize = $false; $tipsMB.Size = New-Object System.Drawing.Size(572, 40)
-    $tipsMB.Location = New-Object System.Drawing.Point(0, 116)
+    $tipsMB.Location = New-Object System.Drawing.Point(0, 168)
     $tipsMB.Font = $fontSmall; $tipsMB.ForeColor = $T.TextDim
     $panelLink.Controls.Add($tipsMB)
 
@@ -2342,36 +2407,46 @@ function Show-TransferDialog {
     $lblRS1.AutoSize = $true; $lblRS1.Location = New-Object System.Drawing.Point(0, 0)
     $panelRestore.Controls.Add($lblRS1)
     $txtRsLink = New-Object System.Windows.Forms.TextBox
-    $txtRsLink.Location = New-Object System.Drawing.Point(0, 22)
+    $txtRsLink.Location = New-Object System.Drawing.Point(0, 36)
     $txtRsLink.Width = 460; $txtRsLink.Height = 24; $txtRsLink.BorderStyle = 'FixedSingle'
     $txtRsLink.BackColor = $T.Bg; $txtRsLink.ForeColor = $T.Text
     $panelRestore.Controls.Add($txtRsLink)
     $btnRsLink = New-Btn "浏览" 'ghost' 80
-    $btnRsLink.Location = New-Object System.Drawing.Point(470, 21)
+    $btnRsLink.Location = New-Object System.Drawing.Point(470, 36)
     $panelRestore.Controls.Add($btnRsLink)
     $btnRsLink.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择已搬家的目录联接"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtRsLink.Text = $d.SelectedPath }; $d.Dispose() })
 
     $tipsRS = New-Object System.Windows.Forms.Label
     $tipsRS.Text = "· 还原会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据"
     $tipsRS.AutoSize = $false; $tipsRS.Size = New-Object System.Drawing.Size(572, 40)
-    $tipsRS.Location = New-Object System.Drawing.Point(0, 60)
+    $tipsRS.Location = New-Object System.Drawing.Point(0, 92)
     $tipsRS.Font = $fontSmall; $tipsRS.ForeColor = $T.TextDim
     $panelRestore.Controls.Add($tipsRS)
 
     $dlg.Controls.Add($panelRestore)
 
-    # --- 底部按钮区（统一在对话框底部右对齐，三个模式面板复用） ---
-    # 对话框尺寸 620×520，底部区从 y=448 开始
-    # 右边距 20px、底边距 16px，按 ClientSize 动态计算（DPI 缩放时也保持间距）
-    $dlgBtnY = $dlg.ClientSize.Height - 48
+    # --- 底部按钮栏：Dock=Bottom + FlowLayoutPanel 自动右对齐 ---
+    # 之前用手算坐标贴底，在高 DPI / 字体变化下底边余量被吃掉，按钮被裁切或压住。
+    # 改为停靠布局后，按钮永远完整落在按钮栏内，与对话框尺寸、DPI 完全解耦。
+    $foot = New-Object System.Windows.Forms.Panel
+    $foot.Dock = 'Bottom'
+    $foot.BackColor = $T.Surface
+    $flowFoot = New-Object System.Windows.Forms.FlowLayoutPanel
+    $flowFoot.Dock = 'Fill'
+    $flowFoot.FlowDirection = 'RightToLeft'   # 从右往左排：先加入的显示在最右
+    $flowFoot.WrapContents = $false
+    $flowFoot.Padding = New-Object System.Windows.Forms.Padding(0, 14, 20, 14)
+    $foot.Controls.Add($flowFoot)
+    $dlg.Controls.Add($foot)
+
     $btnClose = New-Btn "取消" 'ghost' 80
-    $btnClose.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80), $dlgBtnY)
+    $btnClose.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $btnClose.Add_Click({ $dlg.Close() })
-    $dlg.Controls.Add($btnClose)
+    $flowFoot.Controls.Add($btnClose)
 
     $btnDoMove = New-Btn "开始搬家" 'primary' 130
-    $btnDoMove.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80 - 10 - 130), $dlgBtnY)
-    $dlg.Controls.Add($btnDoMove)
+    $btnDoMove.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $flowFoot.Controls.Add($btnDoMove)
     $btnDoMove.Add_Click({
         $src = $txtMASrc.Text.Trim(); $dst = $txtMATarget.Text.Trim()
         if (-not $src -or -not $dst) { [void][System.Windows.Forms.MessageBox]::Show("请先填写源目录和目标目录。", "空间搬家", 'OK', 'Warning'); return }
@@ -2381,8 +2456,8 @@ function Show-TransferDialog {
     })
 
     $btnDoLink = New-Btn "建立链接" 'primary' 130
-    $btnDoLink.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80 - 10 - 130), $dlgBtnY)
-    $dlg.Controls.Add($btnDoLink)
+    $btnDoLink.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $flowFoot.Controls.Add($btnDoLink)
     $btnDoLink.Add_Click({
         $src = $txtLkSrc.Text.Trim(); $target = $txtLkTarget.Text.Trim()
         if (-not $src -or -not $target) { [void][System.Windows.Forms.MessageBox]::Show("请先填写原路径和真实目录。", "空间搬家", 'OK', 'Warning'); return }
@@ -2391,14 +2466,17 @@ function Show-TransferDialog {
     })
 
     $btnDoRestore = New-Btn "还原到原位置" 'danger' 140
-    $btnDoRestore.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 20 - 80 - 10 - 140), $dlgBtnY)
-    $dlg.Controls.Add($btnDoRestore)
+    $btnDoRestore.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $flowFoot.Controls.Add($btnDoRestore)
     $btnDoRestore.Add_Click({
         $link = $txtRsLink.Text.Trim()
         if (-not $link) { [void][System.Windows.Forms.MessageBox]::Show("请先选择要还原的目录联接。", "空间搬家", 'OK', 'Warning'); return }
         Invoke-RestoreDirectory -LinkPath $link -ToolId 'transfer-dlg'
         $dlg.Close()
     })
+
+    # 按钮栏高度由按钮实际高度推导（缩放后仍自带上下 14px 呼吸空间）
+    $foot.Height = $btnClose.Height + 28
 
     # --- 切换标签（同时切换底部按钮可见性） ---
     function Switch-TransferTab($mode) {
@@ -2425,6 +2503,30 @@ function Show-TransferDialog {
     $btnDoRestore.Visible = $false
 
     Switch-TransferTab $InitialMode
+
+    # 自测钩子：AI_CLEANER_SHOT_TRANSFER=<png> 截图本对话框并自动关闭
+    if ($env:AI_CLEANER_SHOT_TRANSFER) {
+        $dlg.Add_Shown({
+            Log-DlgDiag 'transfer' $dlg $foot @($btnClose, $btnDoMove, $btnDoLink, $btnDoRestore)
+            try {
+                [System.Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 300
+                $r = New-Object GuiCap+RECT
+                [void][GuiCap]::GetWindowRect($dlg.Handle, [ref]$r)
+                $w = $r.Right - $r.Left; $hh = $r.Bottom - $r.Top
+                $bmp = New-Object System.Drawing.Bitmap($w, $hh)
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                $hdc = $g.GetHdc()
+                [void][GuiCap]::PrintWindow($dlg.Handle, $hdc, 2)
+                $g.ReleaseHdc($hdc)
+                $bmp.Save($env:AI_CLEANER_SHOT_TRANSFER, [System.Drawing.Imaging.ImageFormat]::Png)
+                $g.Dispose(); $bmp.Dispose()
+                Log "CAPTURED transfer ${w}x${hh}"
+            } catch { Log "TRANSFER CAPTURE ERROR: $($_.Exception.Message)" }
+            $dlg.Close()
+        })
+    }
+
     [void]$dlg.ShowDialog($form)
     $dlg.Dispose()
 }
@@ -2730,6 +2832,9 @@ function Invoke-CleanBatch([object[]]$BatchTargets, [string[]]$AffectedTools) {
         $statusLbl.Text = "清理结束"
         $icon = [System.Windows.Forms.MessageBoxIcon]::Information
         $rmsg = "清理完成！`n`n成功：$($res.ok) 项`n失败：$($res.fail) 项`n释放空间：$(Format-Sz ([long]$res.freed))`n`n已移入回收站，可从回收站还原。"
+        if ([int]$res.skip -gt 0) {
+            $rmsg = "清理完成！`n`n成功：$($res.ok) 项`n跳过：$($res.skip) 项（已转移到其他位置的目录，不重复清理）`n失败：$($res.fail) 项`n释放空间：$(Format-Sz ([long]$res.freed))`n`n已移入回收站，可从回收站还原。"
+        }
 
         if ($res.fail -gt 0) {
             $icon = [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -2899,6 +3004,8 @@ function Add-CustomToolDialog {
     $dlg.ClientSize = New-Object System.Drawing.Size(440, 176)
     $dlg.BackColor = $T.Surface
     $dlg.Font = $fontBase
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 
     $lblN = New-Object System.Windows.Forms.Label
     $lblN.Text = "显示名称："
@@ -3108,9 +3215,11 @@ function Show-AboutDialog {
     $dlg.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
-    $dlg.ClientSize = New-Object System.Drawing.Size(480, 330)
+    $dlg.ClientSize = New-Object System.Drawing.Size(480, 360)
     $dlg.BackColor = $T.Surface
     $dlg.Font = $fontBase
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
     try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
 
     $logo = New-Object System.Windows.Forms.PictureBox
@@ -3146,52 +3255,112 @@ function Show-AboutDialog {
     $lblVer.Location = New-Object System.Drawing.Point(90, 62)
     $dlg.Controls.Add($lblVer)
 
-    $lblDesc = New-Object System.Windows.Forms.Label
-    $lblDesc.Text = "面向多平台的 AI 应用数据空间管家：看得懂、清得安全、挪得放心。`n智能识别 18+ 款 AI 工具的数据目录，中文解释用途、关联项目与会话，`n支持风险分级、回收站可还原、目录转移（目录联接）与占用检测重试。"
-    $lblDesc.ForeColor = $T.Text
-    $lblDesc.Location = New-Object System.Drawing.Point(24, 100)
-    $lblDesc.Size = New-Object System.Drawing.Size(436, 66)
-    $dlg.Controls.Add($lblDesc)
+    # 描述拆成三行独立 Label——WinForms Label 行距固定约 1.2 倍不可调，多行文本太密；
+    # 逐行定位可把行间距放宽到 28px（14px 字行高约 19px，间隙 9px）
+    $descLines = @(
+        "面向多平台的 AI 应用数据空间管家：看得懂、清得安全、挪得放心。",
+        "智能识别 18+ 款 AI 工具的数据目录，中文解释用途、关联项目与会话，",
+        "支持风险分级、回收站可还原、目录转移（目录联接）与占用检测重试。"
+    )
+    for ($i = 0; $i -lt $descLines.Count; $i++) {
+        $l = New-Object System.Windows.Forms.Label
+        $l.Text = $descLines[$i]
+        $l.ForeColor = $T.Text
+        $l.AutoSize = $true
+        $l.Location = New-Object System.Drawing.Point(24, (100 + $i * 28))
+        $dlg.Controls.Add($l)
+    }
 
     $lnk = New-Object System.Windows.Forms.LinkLabel
     $lnk.Text = $script:HomePage
     $lnk.LinkColor = $T.Accent
     $lnk.AutoSize = $true
-    $lnk.Location = New-Object System.Drawing.Point(24, 176)
+    $lnk.Location = New-Object System.Drawing.Point(24, 190)
     $lnk.Add_Click({ Start-Process $script:HomePage })
     $dlg.Controls.Add($lnk)
 
-    $lblInfo = New-Object System.Windows.Forms.Label
-    $lblInfo.Text = "作者：何必再健`n技术栈：PowerShell 5.1 + WinForms + C# 启动器（绿色单目录，无后台服务）`n数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。"
-    $lblInfo.ForeColor = $T.TextDim
-    $lblInfo.Font = $fontSmall
-    $lblInfo.Location = New-Object System.Drawing.Point(24, 204)
-    $lblInfo.Size = New-Object System.Drawing.Size(436, 62)
-    $dlg.Controls.Add($lblInfo)
+    # 信息块同样逐行放宽（12px 字行高约 16px，间隔 22px）
+    $infoLines = @(
+        "作者：何必再健",
+        "技术栈：PowerShell 5.1 + WinForms + C# 启动器（绿色单目录，无后台服务）",
+        "数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。"
+    )
+    for ($i = 0; $i -lt $infoLines.Count; $i++) {
+        $l = New-Object System.Windows.Forms.Label
+        $l.Text = $infoLines[$i]
+        $l.ForeColor = $T.TextDim
+        $l.Font = $fontSmall
+        $l.AutoSize = $true
+        $l.Location = New-Object System.Drawing.Point(24, (218 + $i * 22))
+        $dlg.Controls.Add($l)
+    }
+
+    # --- 底部按钮栏：Dock=Bottom + FlowLayoutPanel（与空间搬家一致，杜绝贴边裁切） ---
+    # 旧实现把「关闭」放在 Y=296、高 34，底边正好等于客户区高度 → 余量为 0，任何缩放下都贴边
+    $foot = New-Object System.Windows.Forms.Panel
+    $foot.Dock = 'Bottom'
+    $foot.BackColor = $T.Surface
+    $flowFoot = New-Object System.Windows.Forms.FlowLayoutPanel
+    $flowFoot.Dock = 'Fill'
+    $flowFoot.FlowDirection = 'RightToLeft'
+    $flowFoot.WrapContents = $false
+    $flowFoot.Padding = New-Object System.Windows.Forms.Padding(0, 14, 24, 14)
+    $foot.Controls.Add($flowFoot)
+    $dlg.Controls.Add($foot)
 
     $btnOk = New-Btn "关闭" 'ghost' 88
-    $btnOk.Location = New-Object System.Drawing.Point(372, 282)
-    $dlg.Controls.Add($btnOk)
+    $btnOk.Margin = New-Object System.Windows.Forms.Padding(0)
+    $flowFoot.Controls.Add($btnOk)
     $dlg.CancelButton = $btnOk
     $btnOk.Add_Click({ $dlg.Close() })
+    $foot.Height = $btnOk.Height + 28
 
-    $dlg.Add_Shown({ $dlg.Activate() })
+    $dlg.Add_Shown({
+        Log-DlgDiag 'about' $dlg $foot @($btnOk)
+        $dlg.Activate()
+
+        # 自测钩子：AI_CLEANER_SHOT_ABOUT=<png> 截图本对话框并自动关闭
+        if ($env:AI_CLEANER_SHOT_ABOUT) {
+            try {
+                [System.Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 300
+                $r = New-Object GuiCap+RECT
+                [void][GuiCap]::GetWindowRect($dlg.Handle, [ref]$r)
+                $w = $r.Right - $r.Left; $hh = $r.Bottom - $r.Top
+                $bmp = New-Object System.Drawing.Bitmap($w, $hh)
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                $hdc = $g.GetHdc()
+                [void][GuiCap]::PrintWindow($dlg.Handle, $hdc, 2)
+                $g.ReleaseHdc($hdc)
+                $bmp.Save($env:AI_CLEANER_SHOT_ABOUT, [System.Drawing.Imaging.ImageFormat]::Png)
+                $g.Dispose(); $bmp.Dispose()
+                Log "CAPTURED about ${w}x${hh}"
+            } catch { Log "ABOUT CAPTURE ERROR: $($_.Exception.Message)" }
+            $dlg.Close()
+        }
+    })
     [void]$dlg.ShowDialog($form)
     $dlg.Dispose()
 }
 
 function Invoke-UpdateCheck([switch]$Silent) {
     if ($script:worker) { if (-not $Silent) { $statusLbl.Text = "正在处理中，请稍候…" }; return }
+    # 关键：OnDone 是异步回调，PowerShell 脚本块【不会】捕获函数局部变量——
+    # 回调里 $Silent 恒为空，"-not $Silent" 恒为 True，启动时的静默检测就会误弹窗。
+    # 因此这里用脚本作用域传递静默标记（同一时刻只有一个后台任务，不存在覆盖问题）
+    $script:updateCheckSilent = [bool]$Silent
     $ctx = @{ url = $script:UpdateUrl; progress = $script:progress }
     $ok = Start-BgTask -Label "正在检测更新" -ScriptText $script:updateScript -ArgList @($ctx) -OnDone {
         param($out, $errText)
+        $silentCheck = [bool]$script:updateCheckSilent
         $raw = if ($out -and $out.Count -gt 0) { $out[0] } else { $null }
+        Log "update check done silent=$silentCheck raw=$raw"
         $script:Settings.lastUpdateCheck = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         Save-AppSettings
 
         if ("$raw" -like 'ERROR:*') {
             $msg = "检查更新失败：$(("$raw" -replace '^ERROR:', ''))`n请确认网络连接后重试。"
-            if ($Silent) { $statusLbl.Text = "检查更新失败（网络不可用）" }
+            if ($silentCheck) { $statusLbl.Text = "检查更新失败（网络不可用）" }
             else { [void][System.Windows.Forms.MessageBox]::Show($msg, "检测更新", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) }
             return
         }
@@ -3212,7 +3381,16 @@ function Invoke-UpdateCheck([switch]$Silent) {
             }
             $statusLbl.Text = "发现新版本 v$remote"
         } else {
-            if (-not $Silent) { $statusLbl.Text = "已是最新版本 v$script:AppVersion" }
+            $statusLbl.Text = "已是最新版本 v$script:AppVersion"
+            # 手动点「检测更新」必须给明确反馈，否则用户会以为按钮没反应；
+            # 启动时的静默检测（-Silent）只在状态栏提示，不弹窗打扰
+            if (-not $silentCheck) {
+                [void][System.Windows.Forms.MessageBox]::Show(
+                    "当前已是最新版本 v$script:AppVersion，无需更新。",
+                    "检测更新",
+                    [System.Windows.Forms.MessageBoxButtons]::OK,
+                    [System.Windows.Forms.MessageBoxIcon]::Information)
+            }
         }
     }
     if ($ok -and -not $Silent) { $statusLbl.Text = "正在检测更新…" }
@@ -3323,9 +3501,11 @@ function Show-SettingsDialog {
     $dlg.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
-    $dlg.ClientSize = New-Object System.Drawing.Size(480, 400)
+    $dlg.ClientSize = New-Object System.Drawing.Size(480, 428)
     $dlg.BackColor = $T.Surface
     $dlg.Font = $fontBase
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
     try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
 
     # --- 皮肤主题 ---
@@ -3342,7 +3522,7 @@ function Show-SettingsDialog {
     $lblThemeTip.ForeColor = $T.TextDim
     $lblThemeTip.Font = $fontSmall
     $lblThemeTip.AutoSize = $true
-    $lblThemeTip.Location = New-Object System.Drawing.Point(24, 46)
+    $lblThemeTip.Location = New-Object System.Drawing.Point(24, 48)
     $dlg.Controls.Add($lblThemeTip)
 
     $cboTheme = New-Object System.Windows.Forms.ComboBox
@@ -3350,7 +3530,7 @@ function Show-SettingsDialog {
     $cboTheme.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
     $cboTheme.BackColor = $T.Surface2
     $cboTheme.ForeColor = $T.Text
-    $cboTheme.Location = New-Object System.Drawing.Point(24, 72)
+    $cboTheme.Location = New-Object System.Drawing.Point(24, 76)
     $cboTheme.Size = New-Object System.Drawing.Size(240, 26)
     # 顺序：标准 4 在前、护眼 4 在后（与新版 Tauri 一致）
     $themeIds = @('deep_design', 'obsidian_design', 'aurora_design', 'daylight_design', 'deep', 'obsidian', 'aurora', 'daylight')
@@ -3369,8 +3549,9 @@ function Show-SettingsDialog {
                 $c.BackColor = $T.Surface
                 if ($c -is [System.Windows.Forms.Label]) { $c.ForeColor = $T.Text; if ($c.Font -eq $fontH2) { $c.ForeColor = $T.Text } }
                 if ($c -is [System.Windows.Forms.Button]) {
-                    $c.BackColor = if ($c.Text -eq '完成') { $T.AccentBg } else { $T.Surface2 }
-                    $c.ForeColor = if ($c.Text -eq '完成') { [System.Drawing.Color]::White } else { $T.Text }
+                    # 设置对话框里已没有主行动按钮（全部 ghost），统一用次级底色
+                    $c.BackColor = $T.Surface2
+                    $c.ForeColor = $T.Text
                     $c.FlatAppearance.BorderColor = $T.Border
                 }
                 if ($c -is [System.Windows.Forms.ComboBox]) {
@@ -3391,7 +3572,7 @@ function Show-SettingsDialog {
     $lblStart.Font = $fontH2
     $lblStart.ForeColor = $T.Text
     $lblStart.AutoSize = $true
-    $lblStart.Location = New-Object System.Drawing.Point(24, 126)
+    $lblStart.Location = New-Object System.Drawing.Point(24, 130)
     $dlg.Controls.Add($lblStart)
 
     $chkAutoScan = New-Object System.Windows.Forms.CheckBox
@@ -3400,8 +3581,13 @@ function Show-SettingsDialog {
     $chkAutoScan.ForeColor = $T.Text
     $chkAutoScan.BackColor = $T.Surface
     $chkAutoScan.Checked = [bool]$script:Settings.autoScanOnStart
-    $chkAutoScan.Location = New-Object System.Drawing.Point(24, 152)
+    $chkAutoScan.Location = New-Object System.Drawing.Point(24, 158)
     $dlg.Controls.Add($chkAutoScan)
+    # 实时生效：勾选/取消立即写入 settings.json，不再需要「完成」按钮确认
+    $chkAutoScan.Add_CheckedChanged({
+        $script:Settings.autoScanOnStart = [bool]$chkAutoScan.Checked
+        Save-AppSettings
+    })
 
     $chkUpdOnStart = New-Object System.Windows.Forms.CheckBox
     $chkUpdOnStart.Text = "启动时静默检测更新（仅提示，不自动下载）"
@@ -3409,8 +3595,12 @@ function Show-SettingsDialog {
     $chkUpdOnStart.ForeColor = $T.Text
     $chkUpdOnStart.BackColor = $T.Surface
     $chkUpdOnStart.Checked = [bool]$script:Settings.checkUpdateOnStart
-    $chkUpdOnStart.Location = New-Object System.Drawing.Point(24, 178)
+    $chkUpdOnStart.Location = New-Object System.Drawing.Point(24, 186)
     $dlg.Controls.Add($chkUpdOnStart)
+    $chkUpdOnStart.Add_CheckedChanged({
+        $script:Settings.checkUpdateOnStart = [bool]$chkUpdOnStart.Checked
+        Save-AppSettings
+    })
 
     # --- 数据与安全说明 ---
     $lblSafe = New-Object System.Windows.Forms.Label
@@ -3418,53 +3608,752 @@ function Show-SettingsDialog {
     $lblSafe.Font = $fontH2
     $lblSafe.ForeColor = $T.Text
     $lblSafe.AutoSize = $true
-    $lblSafe.Location = New-Object System.Drawing.Point(24, 224)
+    $lblSafe.Location = New-Object System.Drawing.Point(24, 236)
     $dlg.Controls.Add($lblSafe)
 
-    $lblSafeBody = New-Object System.Windows.Forms.Label
-    $lblSafeBody.Text = "· 清理默认移入回收站，可随时还原`n· 全部数据仅在本机处理，不联网上传`n· 操作记录保存在 Data\logs\operations.jsonl"
-    $lblSafeBody.ForeColor = $T.TextDim
-    $lblSafeBody.Location = New-Object System.Drawing.Point(24, 250)
-    $lblSafeBody.Size = New-Object System.Drawing.Size(436, 54)
-    $dlg.Controls.Add($lblSafeBody)
+    # 安全说明逐行放宽（同关于对话框，WinForms 多行 Label 行距固定太密）
+    $safeLines = @(
+        "· 清理默认移入回收站，可随时还原",
+        "· 全部数据仅在本机处理，不联网上传",
+        "· 操作记录保存在 Data\logs\operations.jsonl"
+    )
+    for ($i = 0; $i -lt $safeLines.Count; $i++) {
+        $l = New-Object System.Windows.Forms.Label
+        $l.Text = $safeLines[$i]
+        $l.ForeColor = $T.TextDim
+        $l.AutoSize = $true
+        $l.Location = New-Object System.Drawing.Point(24, (266 + $i * 24))
+        $dlg.Controls.Add($l)
+    }
 
-    # --- 底部按钮 ---
-    $btnUpdate = New-Btn "检测更新" 'ghost' 96
-    $btnUpdate.Location = New-Object System.Drawing.Point(24, 356)
-    $btnUpdate.Add_Click({ Invoke-UpdateCheck })
-    $dlg.Controls.Add($btnUpdate)
+    # --- 底部按钮栏：Dock=Bottom + FlowLayoutPanel（同空间搬家/关于我们，不再手算坐标） ---
+    $foot = New-Object System.Windows.Forms.Panel
+    $foot.Dock = 'Bottom'
+    $foot.BackColor = $T.Surface
+    $flowFoot = New-Object System.Windows.Forms.FlowLayoutPanel
+    $flowFoot.Dock = 'Fill'
+    $flowFoot.FlowDirection = 'RightToLeft'   # 先加入的在最右
+    $flowFoot.WrapContents = $false
+    $flowFoot.Padding = New-Object System.Windows.Forms.Padding(0, 14, 24, 14)
+    $foot.Controls.Add($flowFoot)
+    $dlg.Controls.Add($foot)
 
+    # 主题与两个开关都是实时生效，对话框不需要任何确认/关闭按钮——
+    # 右上角 × 或 Esc 关闭即可（Esc 用 KeyPreview 兜住，替代原 CancelButton）
+    $dlg.KeyPreview = $true
+    $dlg.Add_KeyDown({ if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { $dlg.Close() } })
+
+    # RightToLeft 流式布局里，两个按钮之间的间距取「右侧按钮的 Margin.Left」，
+    # 所以间距要给先加入（显示在最右）的「关于我们」，而不是左边的「检测更新」
     $btnAbout = New-Btn "关于我们" 'ghost' 96
-    $btnAbout.Location = New-Object System.Drawing.Point(128, 356)
+    $btnAbout.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $btnAbout.Add_Click({ Show-AboutDialog })
-    $dlg.Controls.Add($btnAbout)
+    $flowFoot.Controls.Add($btnAbout)
 
-    $btnOk = New-Btn "完成" 'primary' 88
-    $btnOk.Location = New-Object System.Drawing.Point(372, 356)
-    $dlg.Controls.Add($btnOk)
-    $dlg.CancelButton = $btnOk
+    $btnUpdate = New-Btn "检测更新" 'ghost' 96
+    $btnUpdate.Margin = New-Object System.Windows.Forms.Padding(0)
+    $btnUpdate.Add_Click({ Invoke-UpdateCheck })
+    $flowFoot.Controls.Add($btnUpdate)
 
-    $btnOk.Add_Click({
-        $script:Settings.autoScanOnStart = [bool]$chkAutoScan.Checked
-        $script:Settings.checkUpdateOnStart = [bool]$chkUpdOnStart.Checked
-        Save-AppSettings
-        $dlg.Close()
-    })
-    $dlg.Add_FormClosed({
-        $script:Settings.autoScanOnStart = [bool]$chkAutoScan.Checked
-        $script:Settings.checkUpdateOnStart = [bool]$chkUpdOnStart.Checked
-        Save-AppSettings
+    $foot.Height = $btnAbout.Height + 28
+
+    $dlg.Add_Shown({
+        Log-DlgDiag 'settings' $dlg $foot @($btnUpdate, $btnAbout)
+
+        # 自测钩子：AI_CLEANER_SHOT_SETTINGS=<png>（配合 AI_CLEANER_CAPTURE）截图本对话框并自动关闭
+        if ($env:AI_CLEANER_SHOT_SETTINGS) {
+            try {
+                [System.Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 300
+                $r = New-Object GuiCap+RECT
+                [void][GuiCap]::GetWindowRect($dlg.Handle, [ref]$r)
+                $w = $r.Right - $r.Left; $hh = $r.Bottom - $r.Top
+                $bmp = New-Object System.Drawing.Bitmap($w, $hh)
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                $hdc = $g.GetHdc()
+                [void][GuiCap]::PrintWindow($dlg.Handle, $hdc, 2)
+                $g.ReleaseHdc($hdc)
+                $bmp.Save($env:AI_CLEANER_SHOT_SETTINGS, [System.Drawing.Imaging.ImageFormat]::Png)
+                $g.Dispose(); $bmp.Dispose()
+                Log "CAPTURED settings ${w}x${hh}"
+            } catch { Log "SETTINGS CAPTURE ERROR: $($_.Exception.Message)" }
+            $dlg.Close()
+        }
     })
 
     [void]$dlg.ShowDialog($form)
     $dlg.Dispose()
 }
 
-# 标题栏右侧：空间搬家 + 设置（Dock Right 自动靠右）
+# ============ 磁盘（磁盘详情 + 联接健康，对应新版桌面版的「磁盘」） ============
+function Show-DiskDialog {
+    <#
+    .SYNOPSIS
+    「磁盘」对话框：磁盘详情 / 联接健康 / 注册表残留 三个页签
+
+    .DESCRIPTION
+    · 磁盘详情：Get-DiskInventory 的磁盘与分区清单（标题行区分磁盘）
+    · 联接健康：Get-LinkDiagnosis 的搬家联接状态，可对异常行发起「还原选中联接」
+    · 注册表残留：Get-RegistryResidue 的卸载项残留（只扫 Uninstall），
+      可先备份再 Clear-RegistryResidue 删除选中项
+    所有读取与清理都走 Start-BgTask 后台 Runspace，不阻塞 UI。
+    #>
+    if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "磁盘 · 磁盘详情 / 联接健康 / 注册表残留"
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.ClientSize = New-Object System.Drawing.Size(860, 560)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(760, 520)
+    $dlg.BackColor = $T.Surface
+    $dlg.ForeColor = $T.Text
+    $dlg.Font = $fontBase
+    $dlg.FormBorderStyle = 'FixedDialog'
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
+
+    # 页签状态与数据缓存（hashtable 便于事件处理器里原地修改）
+    $state = @{ tab = 'disk'; linkLoaded = $false; links = @(); regLoaded = $false; reg = @(); lastBackupDir = '' }
+
+    # --- 顶部页签（同空间搬家的做法：ghost 按钮 + Tag='mode'） ---
+    $tabDisk = New-Btn "磁盘详情" 'ghost' 110
+    $tabDisk.Location = New-Object System.Drawing.Point(16, 12)
+    $tabDisk.Tag = 'mode'
+    $tabDisk.Add_Click({ Switch-DiskTab 'disk' })
+    $dlg.Controls.Add($tabDisk)
+
+    $tabLink = New-Btn "联接健康" 'ghost' 110
+    $tabLink.Location = New-Object System.Drawing.Point(134, 12)
+    $tabLink.Tag = 'mode'
+    $tabLink.Add_Click({ Switch-DiskTab 'link' })
+    $dlg.Controls.Add($tabLink)
+
+    $tabReg = New-Btn "注册表残留" 'ghost' 110
+    $tabReg.Location = New-Object System.Drawing.Point(252, 12)
+    $tabReg.Tag = 'mode'
+    $tabReg.Add_Click({ Switch-DiskTab 'reg' })
+    $dlg.Controls.Add($tabReg)
+
+    # --- 统一的 Details 列表工厂（列宽按 96 DPI 基准书写，这里乘缩放系数） ---
+    function New-DiskList([object[]]$columns) {
+        $lv = New-Object System.Windows.Forms.ListView
+        $lv.View = [System.Windows.Forms.View]::Details
+        $lv.FullRowSelect = $true
+        $lv.MultiSelect = $false
+        $lv.HideSelection = $false
+        $lv.GridLines = $false
+        $lv.HeaderStyle = [System.Windows.Forms.ColumnHeaderStyle]::Nonclickable
+        $lv.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+        $lv.BackColor = $T.Bg
+        $lv.ForeColor = $T.Text
+        $lv.Font = $fontBase
+        $lv.Dock = 'Fill'
+        foreach ($c in $columns) { [void]$lv.Columns.Add([string]$c[0], [int]([double]$c[1] * $script:DpiScale)) }
+        return $lv
+    }
+
+    $panelY = 56; $panelW = 828; $panelH = 424
+
+    # --- 页签①：磁盘详情 ---
+    $panelDisk = New-Object System.Windows.Forms.Panel
+    $panelDisk.Location = New-Object System.Drawing.Point(16, $panelY)
+    $panelDisk.Size = New-Object System.Drawing.Size($panelW, $panelH)
+    $panelDisk.BackColor = $T.Surface
+    $dlg.Controls.Add($panelDisk)
+
+    $lvDisk = New-DiskList -Columns @(
+        @('磁盘', 260),
+        @('分区', 100),
+        @('盘符', 100),
+        @('文件系统', 110),
+        @('大小', 120)
+    )
+    $panelDisk.Controls.Add($lvDisk)
+
+    $lblDiskStatus = New-Object System.Windows.Forms.Label
+    $lblDiskStatus.Text = "正在读取磁盘信息…"
+    $lblDiskStatus.Dock = 'Bottom'
+    $lblDiskStatus.Height = 26
+    $lblDiskStatus.Font = $fontSmall
+    $lblDiskStatus.ForeColor = $T.TextDim
+    $lblDiskStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $panelDisk.Controls.Add($lblDiskStatus)
+
+    # --- 页签②：联接健康 ---
+    $panelLink = New-Object System.Windows.Forms.Panel
+    $panelLink.Location = New-Object System.Drawing.Point(16, $panelY)
+    $panelLink.Size = New-Object System.Drawing.Size($panelW, $panelH)
+    $panelLink.BackColor = $T.Surface
+    $panelLink.Visible = $false
+    $dlg.Controls.Add($panelLink)
+
+    $lvLink = New-DiskList -Columns @(
+        @('原位置', 300),
+        @('目标位置', 260),
+        @('状态', 95),
+        @('说明', 160)
+    )
+    $panelLink.Controls.Add($lvLink)
+    $lvLink.Add_SelectedIndexChanged({ Update-RestoreBtn })
+
+    $lblLinkStatus = New-Object System.Windows.Forms.Label
+    $lblLinkStatus.Text = "正在检查联接健康…"
+    $lblLinkStatus.Dock = 'Bottom'
+    $lblLinkStatus.Height = 26
+    $lblLinkStatus.Font = $fontSmall
+    $lblLinkStatus.ForeColor = $T.TextDim
+    $lblLinkStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $panelLink.Controls.Add($lblLinkStatus)
+
+    # --- 页签③：注册表残留（只扫卸载项；清理前先备份，删除后无法用回收站还原） ---
+    $panelReg = New-Object System.Windows.Forms.Panel
+    $panelReg.Location = New-Object System.Drawing.Point(16, $panelY)
+    $panelReg.Size = New-Object System.Drawing.Size($panelW, $panelH)
+    $panelReg.BackColor = $T.Surface
+    $panelReg.Visible = $false
+    $dlg.Controls.Add($panelReg)
+
+    $lvReg = New-DiskList -Columns @(
+        @('程序名', 200),
+        @('版本', 110),
+        @('发布者', 200),
+        @('注册表键', 310)
+    )
+    $lvReg.MultiSelect = $true   # 可多选，一次清理多条残留
+    $panelReg.Controls.Add($lvReg)
+    $lvReg.Add_SelectedIndexChanged({ Update-ClearBtn })
+
+    $lblRegStatus = New-Object System.Windows.Forms.Label
+    $lblRegStatus.Text = "正在扫描注册表残留…"
+    $lblRegStatus.Dock = 'Bottom'
+    $lblRegStatus.Height = 26
+    $lblRegStatus.Font = $fontSmall
+    $lblRegStatus.ForeColor = $T.TextDim
+    $lblRegStatus.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $panelReg.Controls.Add($lblRegStatus)
+
+    # --- 底部按钮栏（Dock=Bottom + FlowLayoutPanel 贴底右对齐，同空间搬家/设置） ---
+    $foot = New-Object System.Windows.Forms.Panel
+    $foot.Dock = 'Bottom'
+    $foot.BackColor = $T.Surface
+    $flowFoot = New-Object System.Windows.Forms.FlowLayoutPanel
+    $flowFoot.Dock = 'Fill'
+    $flowFoot.FlowDirection = 'RightToLeft'   # 先加入的显示在最右
+    $flowFoot.WrapContents = $false
+    $flowFoot.Padding = New-Object System.Windows.Forms.Padding(0, 14, 20, 14)
+    $foot.Controls.Add($flowFoot)
+    $dlg.Controls.Add($foot)
+
+    $btnClose = New-Btn "关闭" 'ghost' 80
+    $btnClose.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $btnClose.Add_Click({ $dlg.Close() })
+    $flowFoot.Controls.Add($btnClose)
+
+    $btnRefresh = New-Btn "刷新" 'ghost' 80
+    $btnRefresh.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $flowFoot.Controls.Add($btnRefresh)
+
+    $btnRestore = New-Btn "还原选中联接" 'danger' 140
+    $btnRestore.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $btnRestore.Enabled = $false
+    $btnRestore.Visible = $false
+    $flowFoot.Controls.Add($btnRestore)
+
+    # 「注册表残留」页签专用按钮（FlowDirection=RightToLeft，先加入的靠右）
+    $btnOpenBackup = New-Btn "打开备份目录" 'ghost' 120
+    $btnOpenBackup.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $btnOpenBackup.Visible = $false
+    $flowFoot.Controls.Add($btnOpenBackup)
+
+    $btnClearReg = New-Btn "清理选中" 'danger' 106
+    $btnClearReg.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $btnClearReg.Enabled = $false
+    $btnClearReg.Visible = $false
+    $flowFoot.Controls.Add($btnClearReg)
+
+    $btnScanReg = New-Btn "扫描" 'ghost' 80
+    $btnScanReg.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $btnScanReg.Visible = $false
+    $flowFoot.Controls.Add($btnScanReg)
+
+    $foot.Height = $btnClose.Height + 28
+
+    # --- 状态文案 → 界面文字与配色（与新版一致） ---
+    function Get-LinkStatusMeta([string]$status) {
+        switch ($status) {
+            'ok'            { return @{ label = '正常'; color = $T.Safe } }
+            'targetMissing' { return @{ label = '目标缺失'; color = $T.Danger } }
+            'linkMissing'   { return @{ label = '联接缺失'; color = $T.Warn } }
+            default         { return @{ label = '非联接目录'; color = $T.Warn } }
+        }
+    }
+
+    # --- 渲染：磁盘详情 ---
+    function Fill-DiskList($inv) {
+        $lvDisk.BeginUpdate()
+        try {
+            $lvDisk.Items.Clear()
+            $list = @()
+            if ($inv -and $inv.PSObject.Properties['disks']) { $list = @($inv.disks) }
+            if ($list.Count -eq 0) {
+                $lblDiskStatus.Text = "未读取到磁盘信息"
+                return
+            }
+            foreach ($d in $list) {
+                # 标题行：磁盘序号 + 型号 + 分区表 + 容量，用于把分区按磁盘分组
+                $head = New-Object System.Windows.Forms.ListViewItem("磁盘 $($d.index) · $($d.model)")
+                [void]$head.SubItems.Add('')
+                [void]$head.SubItems.Add('')
+                [void]$head.SubItems.Add("$($d.partitionTable)")
+                [void]$head.SubItems.Add((Format-Sz ([long]$d.sizeBytes)))
+                $head.Font = $fontBold
+                $head.ForeColor = $T.Accent
+                [void]$lvDisk.Items.Add($head)
+
+                $parts = @()
+                if ($d.PSObject.Properties['partitions']) { $parts = @($d.partitions) }
+                if ($parts.Count -eq 0) {
+                    $empty = New-Object System.Windows.Forms.ListViewItem("该磁盘上没有可识别的分区")
+                    for ($i = 0; $i -lt 4; $i++) { [void]$empty.SubItems.Add('') }
+                    $empty.ForeColor = $T.TextDim
+                    [void]$lvDisk.Items.Add($empty)
+                    continue
+                }
+                foreach ($p in $parts) {
+                    $letter = if ($p.letter) { "$($p.letter):" } else { '无盘符' }
+                    $fs = if ($p.fileSystem) { "$($p.fileSystem)" } else { '未知' }
+                    $row = New-Object System.Windows.Forms.ListViewItem("磁盘 $($d.index)")
+                    [void]$row.SubItems.Add("分区 $($p.number)")
+                    [void]$row.SubItems.Add($letter)
+                    [void]$row.SubItems.Add($fs)
+                    [void]$row.SubItems.Add((Format-Sz ([long]$p.sizeBytes)))
+                    if (-not $p.letter) { $row.ForeColor = $T.TextDim }   # 无盘符：弱化显示
+                    [void]$lvDisk.Items.Add($row)
+                }
+            }
+            $lblDiskStatus.Text = "共 $($list.Count) 块磁盘 · 采集于 $($inv.generatedAt)"
+        } finally {
+            $lvDisk.EndUpdate()
+        }
+    }
+
+    # --- 渲染：联接健康 ---
+    function Fill-LinkList($list) {
+        $state.links = @($list)
+        $state.linkLoaded = $true
+        $lvLink.BeginUpdate()
+        try {
+            $lvLink.Items.Clear()
+            if ($state.links.Count -eq 0) {
+                $lblLinkStatus.Text = "未发现空间搬家的联接记录（操作记录里没有搬家/建链记录）"
+                return
+            }
+            foreach ($d in $state.links) {
+                $meta = Get-LinkStatusMeta "$($d.status)"
+                $row = New-Object System.Windows.Forms.ListViewItem("$($d.linkPath)")
+                [void]$row.SubItems.Add("$($d.targetPath)")
+                [void]$row.SubItems.Add($meta.label)
+                $desc = "$($d.detail)"
+                if ($d.movedAt) { $desc = "$desc（搬于 $($d.movedAt)）" }
+                [void]$row.SubItems.Add($desc)
+                $row.Tag = "$($d.status)"
+                if ("$($d.status)" -ne 'ok') { $row.ForeColor = $meta.color }
+                [void]$lvLink.Items.Add($row)
+            }
+            $bad = @($state.links | Where-Object { "$($_.status)" -ne 'ok' }).Count
+            $lblLinkStatus.Text = "共 $($state.links.Count) 条联接记录 · 异常 $bad 条"
+        } finally {
+            $lvLink.EndUpdate()
+            Update-RestoreBtn
+        }
+    }
+
+    # 只有选中「异常」行才允许还原
+    # 同时切换视觉：可用 = danger 实心，不可用 = ghost 空心，避免禁用态看起来仍可点
+    function Update-RestoreBtn {
+        $sel = $lvLink.SelectedItems
+        $enable = $false
+        if ($sel.Count -eq 1 -and "$($sel[0].Tag)" -and "$($sel[0].Tag)" -ne 'ok') { $enable = $true }
+        $btnRestore.Enabled = $enable
+        $fa = $btnRestore.FlatAppearance
+        if ($enable) {
+            $btnRestore.BackColor = $T.DangerBg
+            $btnRestore.ForeColor = [System.Drawing.Color]::White
+            $fa.BorderSize = 0
+            $fa.BorderColor = $T.Danger
+            $fa.MouseOverBackColor = $T.HoverD1
+            $fa.MouseDownBackColor = $T.HoverD2
+        } else {
+            $btnRestore.BackColor = $T.Surface2
+            $btnRestore.ForeColor = $T.TextDim
+            $fa.BorderSize = 1
+            $fa.BorderColor = $T.Border
+        }
+        $btnRestore.Invalidate()
+    }
+
+    # --- 渲染：注册表残留 ---
+    function Fill-RegList($list) {
+        $state.reg = @($list)
+        $state.regLoaded = $true
+        $lvReg.BeginUpdate()
+        try {
+            $lvReg.Items.Clear()
+            if ($state.reg.Count -eq 0) {
+                $lblRegStatus.Text = "共 0 条残留（工具库里的程序都已安装，或没有对应的卸载项）"
+                return
+            }
+            foreach ($d in $state.reg) {
+                $row = New-Object System.Windows.Forms.ListViewItem("$($d.displayName)")
+                [void]$row.SubItems.Add("$($d.version)")
+                [void]$row.SubItems.Add("$($d.publisher)")
+                [void]$row.SubItems.Add("$($d.keyPath)")
+                $row.Tag = "$($d.keyPath)"   # Tag 存注册表键，清理时直接取
+                $row.ForeColor = $T.Warn
+                [void]$lvReg.Items.Add($row)
+            }
+            $lblRegStatus.Text = "共 $($state.reg.Count) 条残留 · 只扫卸载项（Uninstall），清理前会先备份"
+        } finally {
+            $lvReg.EndUpdate()
+            Update-ClearBtn
+        }
+    }
+
+    # 选中至少一条才允许清理
+    # 同时切换视觉：可用 = danger 实心，不可用 = ghost 空心（与「还原选中联接」一致）
+    function Update-ClearBtn {
+        $enable = ($lvReg.SelectedItems.Count -gt 0)
+        $btnClearReg.Enabled = $enable
+        $fa = $btnClearReg.FlatAppearance
+        if ($enable) {
+            $btnClearReg.BackColor = $T.DangerBg
+            $btnClearReg.ForeColor = [System.Drawing.Color]::White
+            $fa.BorderSize = 0
+            $fa.BorderColor = $T.Danger
+            $fa.MouseOverBackColor = $T.HoverD1
+            $fa.MouseDownBackColor = $T.HoverD2
+        } else {
+            $btnClearReg.BackColor = $T.Surface2
+            $btnClearReg.ForeColor = $T.TextDim
+            $fa.BorderSize = 1
+            $fa.BorderColor = $T.Border
+        }
+        $btnClearReg.Invalidate()
+    }
+
+    # --- 后台读取脚本（runspace 内重新导入模块，与扫描/清理一致） ---
+    $diskScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Get-DiskInventory
+'@
+    $diagScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Get-LinkDiagnosis
+'@
+    $regScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Get-RegistryResidue
+'@
+    $clearRegScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Clear-RegistryResidue -Keys $ctx.keys
+'@
+
+    function Start-LoadDisk {
+        $lblDiskStatus.Text = "正在读取磁盘信息…"
+        $lvDisk.Items.Clear()
+        $started = Start-BgTask -Label "正在读取磁盘信息" -ScriptText $diskScript -ArgList @(@{ modulePath = $modulePath }) -OnDone {
+            param($out, $errText)
+            $statusLbl.Text = "就绪 · F5 可快速扫描"
+            if ($dlg.IsDisposed) { return }
+            if ($errText) { $lblDiskStatus.Text = "读取磁盘信息失败：$("$errText".Trim())"; return }
+            $inv = $null
+            if (@($out).Count -gt 0) { $inv = @($out)[0] }
+            if (-not $inv) { $lblDiskStatus.Text = "读取磁盘信息失败：没有返回结果"; return }
+            Fill-DiskList $inv
+        }
+        if (-not $started) { $lblDiskStatus.Text = "正在处理其他任务，请稍后点「刷新」重试" }
+    }
+
+    function Start-LoadLinks {
+        $lblLinkStatus.Text = "正在检查联接健康…"
+        $lvLink.Items.Clear()
+        $btnRestore.Enabled = $false
+        $started = Start-BgTask -Label "正在检查联接健康" -ScriptText $diagScript -ArgList @(@{ modulePath = $modulePath }) -OnDone {
+            param($out, $errText)
+            $statusLbl.Text = "就绪 · F5 可快速扫描"
+            if ($dlg.IsDisposed) { return }
+            if ($errText) { $lblLinkStatus.Text = "检查联接健康失败：$("$errText".Trim())"; return }
+            Fill-LinkList @($out)
+        }
+        if (-not $started) { $lblLinkStatus.Text = "正在处理其他任务，请稍后点「刷新」重试" }
+    }
+
+    function Start-LoadReg {
+        $lblRegStatus.Text = "正在扫描注册表残留…"
+        $lvReg.Items.Clear()
+        Update-ClearBtn
+        $started = Start-BgTask -Label "正在扫描注册表残留" -ScriptText $regScript -ArgList @(@{ modulePath = $modulePath }) -OnDone {
+            param($out, $errText)
+            $statusLbl.Text = "就绪 · F5 可快速扫描"
+            if ($dlg.IsDisposed) { return }
+            if ($errText) { $lblRegStatus.Text = "扫描注册表残留失败：$("$errText".Trim())"; return }
+            Fill-RegList @($out)
+        }
+        if (-not $started) { $lblRegStatus.Text = "正在处理其他任务，请稍后点「扫描」重试" }
+    }
+
+    # 清理选中：二次确认 → 后台备份+删除 → 结果提示（含备份目录）
+    function Start-ClearReg {
+        $keys = @()
+        $names = @()
+        foreach ($it in $lvReg.SelectedItems) {
+            if ("$($it.Tag)") { $keys += "$($it.Tag)"; $names += "$($it.Text)" }
+        }
+        if ($keys.Count -eq 0) { return }
+        if ($script:worker) {
+            [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务，请稍候…", "注册表残留", 'OK', 'Information')
+            return
+        }
+        $backupDir = Join-Path (Join-Path $script:AppRoot 'backups') 'registry'
+        $preview = (@($names) | Select-Object -First 8) -join '、'
+        if ($names.Count -gt 8) { $preview += " 等" }
+        $msg = "确认删除以下 $($keys.Count) 个注册表键？`n`n程序：$preview`n`n备份目录：$backupDir`n（删除前会先把整键导出成 .reg；备份失败的那条不会删除）`n`n注册表删除无法用回收站还原，请确认备份文件已生成。"
+        $ans = [System.Windows.Forms.MessageBox]::Show($msg, "注册表清理确认",
+            [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+        if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+        $ctx = @{ keys = $keys; modulePath = $modulePath }
+        $started = Start-BgTask -Label "正在清理注册表残留" -ScriptText $clearRegScript -ArgList @($ctx) -OnDone {
+            param($out, $errText)
+            if ($dlg.IsDisposed) { return }
+            $res = $null
+            if (@($out).Count -gt 0) { $res = @($out)[0] }
+            if (-not $res) {
+                [void][System.Windows.Forms.MessageBox]::Show("清理失败：$("$errText".Trim())", "注册表清理结果",
+                    [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+                Start-LoadReg
+                return
+            }
+            $state.lastBackupDir = "$($res.backupDir)"
+            $state.regLoaded = $false
+            $lines = @($res.details)
+            $rmsg = "清理完成：成功 $($res.removed) 个，失败/跳过 $($res.failed) 个。`n`n备份目录：$($res.backupDir)"
+            if ($lines.Count -gt 0) {
+                $rmsg += "`n`n" + ((@($lines) | Select-Object -First 10) -join "`n")
+                if ($lines.Count -gt 10) { $rmsg += "`n…… 其余 $($lines.Count - 10) 条见操作记录" }
+            }
+            $icon = if ($res.failed -gt 0) { [System.Windows.Forms.MessageBoxIcon]::Warning } else { [System.Windows.Forms.MessageBoxIcon]::Information }
+            [void][System.Windows.Forms.MessageBox]::Show($rmsg, "注册表清理结果",
+                [System.Windows.Forms.MessageBoxButtons]::OK, $icon)
+            $statusLbl.Text = "注册表清理完成 · 成功 $($res.removed) 个"
+            $hasBackup = ("$($res.backupDir)" -ne '' -and (Test-Path -LiteralPath "$($res.backupDir)"))
+            $btnOpenBackup.Visible = ($state.tab -eq 'reg' -and $hasBackup)
+            Start-LoadReg
+        }
+        if (-not $started) { $statusLbl.Text = "正在处理其他任务，请稍后重试" }
+    }
+
+    $btnScanReg.Add_Click({ Start-LoadReg })
+    $btnClearReg.Add_Click({ Start-ClearReg })
+    $btnOpenBackup.Add_Click({
+        $dir = "$($state.lastBackupDir)"
+        if (-not $dir) { $dir = Join-Path (Join-Path $script:AppRoot 'backups') 'registry' }
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+            $lblRegStatus.Text = "备份目录还不存在：$dir"
+            return
+        }
+        try { Start-Process explorer.exe $dir } catch { $lblRegStatus.Text = "打开备份目录失败：$($_.Exception.Message)" }
+    })
+
+    $btnRefresh.Add_Click({
+        if ($state.tab -eq 'link') { Start-LoadLinks }
+        elseif ($state.tab -eq 'reg') { Start-LoadReg }
+        else { Start-LoadDisk }
+    })
+
+    # --- 页签切换（同时切换底部按钮可见性） ---
+    function Switch-DiskTab([string]$tab) {
+        $state.tab = $tab
+        foreach ($c in $dlg.Controls) {
+            if ($c.Tag -eq 'mode') {
+                $c.BackColor = [System.Drawing.Color]::Empty
+                $c.ForeColor = $T.Text
+            }
+        }
+        if ($tab -eq 'disk') {
+            $tabDisk.BackColor = $T.Accent; $tabDisk.ForeColor = [System.Drawing.Color]::White
+        } elseif ($tab -eq 'link') {
+            $tabLink.BackColor = $T.Accent; $tabLink.ForeColor = [System.Drawing.Color]::White
+        } else {
+            $tabReg.BackColor = $T.Accent; $tabReg.ForeColor = [System.Drawing.Color]::White
+        }
+        $panelDisk.Visible = ($tab -eq 'disk')
+        $panelLink.Visible = ($tab -eq 'link')
+        $panelReg.Visible = ($tab -eq 'reg')
+        $btnRestore.Visible = ($tab -eq 'link')
+        $btnScanReg.Visible = ($tab -eq 'reg')
+        $btnClearReg.Visible = ($tab -eq 'reg')
+        $btnOpenBackup.Visible = ($tab -eq 'reg' -and [bool]$state.lastBackupDir)
+        # 联接健康 / 注册表残留都按需首次加载；之后靠「刷新」或「扫描」按钮
+        if ($tab -eq 'link' -and -not $state.linkLoaded -and -not $script:worker) { Start-LoadLinks }
+        if ($tab -eq 'reg' -and -not $state.regLoaded -and -not $script:worker) { Start-LoadReg }
+    }
+
+    # --- 还原选中联接：复用模块的 Restore-TransferredDirectory（同空间搬家「还原」） ---
+    $btnRestore.Add_Click({
+        $sel = $lvLink.SelectedItems
+        if ($sel.Count -ne 1) { return }
+        $row = $sel[0]
+        $link = "$($row.Text)"
+        $target = "$($row.SubItems[1].Text)"
+        if ($script:worker) {
+            [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务，请稍候…", "磁盘", 'OK', 'Information')
+            return
+        }
+        $msg = "确认把该目录还原到原位置？`n`n原位置：$link`n目标位置：$target`n`n还原会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据。`n`n注意：还原前请先退出对应的 AI 程序；原位置所在磁盘需要足够空间。"
+        $ans = [System.Windows.Forms.MessageBox]::Show($msg, "还原确认",
+            [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
+        if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+        $ctx = @{ link = $link; progress = $script:progress; modulePath = $modulePath }
+        $started = Start-BgTask -Label "正在还原目录" -ScriptText $script:restoreScript -ArgList @($ctx) -OnDone {
+            param($out, $errText)
+            if ($dlg.IsDisposed) { return }
+            $res = $null
+            if (@($out).Count -gt 0) { $res = @($out)[0] }
+            if (-not $res) {
+                [void][System.Windows.Forms.MessageBox]::Show("还原失败：$("$errText".Trim())", "还原结果",
+                    [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+                Start-LoadLinks
+                return
+            }
+            if ($res.ok) {
+                $det = "已还原到原位置 $($ctx.link)，新位置副本已删除"
+                if ($res.leftover) { $det += "；新位置残留被占用文件：$($res.leftover)" }
+                Add-OpLog -Action '还原' -Target $ctx.link -SizeBytes ([long]$res.sizeBytes) -Result 'ok' -Detail $det -ToolId ''
+                $rmsg = "还原完成！`n`n数据已回到：$($ctx.link)`n新位置副本已删除。"
+                if ($res.leftover) { $rmsg += "`n`n注意：新位置有 $($res.leftover) 个被占用文件未能删除，可稍后手动清理。" }
+                [void][System.Windows.Forms.MessageBox]::Show($rmsg, "还原结果",
+                    [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+                $statusLbl.Text = "还原完成 · 建议按 F5 重新扫描"
+            } else {
+                Add-OpLog -Action '还原' -Target $ctx.link -SizeBytes ([long]$res.sizeBytes) -Result 'fail' -Detail "$($res.error)" -ToolId ''
+                [void][System.Windows.Forms.MessageBox]::Show("还原失败：`n$($res.error)", "还原结果",
+                    [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+                $statusLbl.Text = "还原失败"
+            }
+            # 无论成败都重新体检，保证列表反映当前真实状态
+            Start-LoadLinks
+        }
+        if (-not $started) { $statusLbl.Text = "正在处理其他任务，请稍后重试" }
+    })
+
+    Switch-DiskTab 'disk'
+    Update-RestoreBtn   # 初始为「不可用」外观（ghost 空心）
+
+    # 自测钩子：AI_CLEANER_SHOT_DISK=<png> 等磁盘列表就绪后截图并自动关闭；
+    # 同时给了 AI_CLEANER_SHOT_DISK_LINK 时会切到「联接健康」再截一张，
+    # 再给了 AI_CLEANER_SHOT_DISK_REG 时会继续切到「注册表残留」截最后一张
+    $shotMain = $env:AI_CLEANER_SHOT_DISK
+    $shotLink = $env:AI_CLEANER_SHOT_DISK_LINK
+    $shotReg  = $env:AI_CLEANER_SHOT_DISK_REG
+    if ($shotMain) {
+        function Save-DiskShot([string]$path) {
+            [System.Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 250
+            $r = New-Object GuiCap+RECT
+            [void][GuiCap]::GetWindowRect($dlg.Handle, [ref]$r)
+            $w = $r.Right - $r.Left; $hh = $r.Bottom - $r.Top
+            $bmp = New-Object System.Drawing.Bitmap($w, $hh)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            [void][GuiCap]::PrintWindow($dlg.Handle, $hdc, 2)
+            $g.ReleaseHdc($hdc)
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            Log "CAPTURED disk ${w}x${hh} -> $path"
+        }
+        $shotState = @{ stage = 0; ticks = 0; busy = $false; timer = $null }
+        $dlg.Add_Shown({
+            Log-DlgDiag 'disk' $dlg $foot @($btnClose, $btnRefresh, $btnRestore)
+            $t = New-Object System.Windows.Forms.Timer
+            $t.Interval = 500
+            $shotState.timer = $t
+            $t.Add_Tick({
+                # 防重入：截图里的 DoEvents 会让定时器再次触发
+                if ($shotState.busy) { return }
+                $shotState.busy = $true
+                try {
+                    $shotState.ticks++
+                    # 磁盘列表最多等 60 次（约 30 秒）；联接体检最多等 120 次
+                    if ($shotState.stage -eq 0) {
+                        if ($lvDisk.Items.Count -le 0 -and $shotState.ticks -lt 60) { return }
+                        Save-DiskShot $shotMain
+                        $shotState.stage = 1
+                        $shotState.ticks = 0
+                        if ($shotLink) { Switch-DiskTab 'link' } else { $shotState.timer.Stop(); $dlg.Close() }
+                    } elseif ($shotState.stage -eq 1) {
+                        if (-not $state.linkLoaded -and $shotState.ticks -lt 120) { return }
+                        # 自测：选中第一条异常行，顺便验证「还原选中联接」的可用态
+                        foreach ($it in $lvLink.Items) {
+                            if ("$($it.Tag)" -and "$($it.Tag)" -ne 'ok') { $it.Selected = $true; $lvLink.Select(); break }
+                        }
+                        Save-DiskShot $shotLink
+                        $shotState.ticks = 0
+                        if ($shotReg) {
+                            $shotState.stage = 2
+                            Switch-DiskTab 'reg'
+                        } else {
+                            $shotState.stage = 3
+                            $shotState.timer.Stop(); $dlg.Close()
+                        }
+                    } elseif ($shotState.stage -eq 2) {
+                        if (-not $state.regLoaded -and $shotState.ticks -lt 120) { return }
+                        # 自测：有残留时选中第一条，顺便验证「清理选中」的可用态
+                        if ($lvReg.Items.Count -gt 0) {
+                            $lvReg.Items[0].Selected = $true
+                            $lvReg.Select()
+                        }
+                        Save-DiskShot $shotReg
+                        $shotState.stage = 3
+                        $shotState.timer.Stop(); $dlg.Close()
+                    }
+                } catch {
+                    Log "DISK CAPTURE ERROR: $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+                    try { if ($shotState.timer) { $shotState.timer.Stop() } } catch { }
+                    try { $dlg.Close() } catch { }
+                } finally {
+                    $shotState.busy = $false
+                }
+            })
+            $t.Start()
+        })
+    }
+
+    # 打开即加载磁盘详情（Shown 之后才有句柄，避免句柄提前创建导致 DPI 缩放异常）
+    $dlg.Add_Shown({ Start-LoadDisk })
+
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+}
+
+# 标题栏右侧：空间搬家 + 磁盘 + 设置（Dock Right 自动靠右）
 $btnSettingsHost = New-Object System.Windows.Forms.Panel
 $btnSettingsHost.Dock = 'Right'
-# Host 宽度 = 按钮(4+112+8+84=208) + 右边距 16 → 设置按钮距窗口右边缘 16px
-$btnSettingsHost.Width = 224
+# Host 宽度 = 按钮(4+112+8+84+8+84=300) + 右边距 16 → 设置按钮距窗口右边缘 16px
+$btnSettingsHost.Width = 316
 $btnSettingsHost.BackColor = $T.Surface
 $titleBar.Controls.Add($btnSettingsHost)
 
@@ -3475,9 +4364,16 @@ $btnTransfer.Dock = 'None'
 $btnTransfer.Add_Click({ Show-TransferDialog })
 $btnSettingsHost.Controls.Add($btnTransfer)
 
-# --- 设置按钮（叠在空间搬家右边）---
+# --- 磁盘按钮（磁盘详情 + 联接健康，只读）---
+$btnDisk = New-Btn "💾 磁盘" 'ghost' 84
+$btnDisk.Location = New-Object System.Drawing.Point(124, 15)
+$btnDisk.Dock = 'None'
+$btnDisk.Add_Click({ Show-DiskDialog })
+$btnSettingsHost.Controls.Add($btnDisk)
+
+# --- 设置按钮（叠在磁盘右边）---
 $btnSettings = New-Btn "⚙ 设置" 'ghost' 84
-$btnSettings.Location = New-Object System.Drawing.Point(124, 15)
+$btnSettings.Location = New-Object System.Drawing.Point(216, 15)
 $btnSettings.Dock = 'None'
 $btnSettings.Add_Click({ Show-SettingsDialog })
 $btnSettingsHost.Controls.Add($btnSettings)
@@ -3624,6 +4520,24 @@ public class GuiCap {
                         Log "OPLOG CAPTURE ERROR: $($_.Exception.Message)"
                     }
                 }
+                # ⑥ 自测：渲染设置对话框（内部自动截图并关闭），随后渲染关于我们 / 空间搬家对话框
+                if ($env:AI_CLEANER_TEST_SETTINGS -eq '1') {
+                    try { Show-SettingsDialog } catch { Log "SETTINGS DIALOG ERROR: $($_.Exception.Message)" }
+                    if ($env:AI_CLEANER_SHOT_ABOUT) {
+                        try { Show-AboutDialog } catch { Log "ABOUT DIALOG ERROR: $($_.Exception.Message)" }
+                    }
+                    if ($env:AI_CLEANER_SHOT_TRANSFER) {
+                        try { Show-TransferDialog } catch { Log "TRANSFER DIALOG ERROR: $($_.Exception.Message)" }
+                    }
+                    # 自测：模拟手动点「检测更新」（非静默），验证无更新时会弹出提示框
+                    if ($env:AI_CLEANER_TEST_UPDATE -eq '1') {
+                        try { Invoke-UpdateCheck } catch { Log "UPDATE CHECK ERROR: $($_.Exception.Message)" }
+                    }
+                }
+                # ⑦ 自测：渲染「磁盘」对话框（内部等数据就绪后截图并关闭）
+                if ($env:AI_CLEANER_TEST_DISK -eq '1') {
+                    try { Show-DiskDialog } catch { Log "DISK DIALOG ERROR: $($_.Exception.Message)" }
+                }
             }
             if (($script:capDone1 -and $script:capDone2 -and $script:capDone3) -or $elapsed -gt 150000) {
                 $capTimer.Stop()
@@ -3647,6 +4561,8 @@ if ($env:AI_CLEANER_THEME) { [void](Apply-Theme $env:AI_CLEANER_THEME) }
 if (-not $capPath -and -not $script:shownHookAttached) {
     $null = $form.Add_Shown({
         try {
+            # 自测：模拟手动点「检测更新」（非静默），验证无更新时会弹出提示框
+            if ($env:AI_CLEANER_TEST_UPDATE -eq '1') { Invoke-UpdateCheck; return }
             if ($script:Settings.autoScanOnStart -and -not $autoScan) { Start-Scan @() }
             elseif ($script:Settings.checkUpdateOnStart) { Invoke-UpdateCheck -Silent }
         } catch { }

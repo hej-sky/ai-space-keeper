@@ -201,7 +201,7 @@ fn volume_free(path: &Path) -> u64 {
 }
 
 /// 路径是否为重解析点（目录联接 / 符号链接）
-fn is_reparse(meta: &std::fs::Metadata) -> bool {
+pub(crate) fn is_reparse(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -367,7 +367,7 @@ pub fn inspect_path(raw: &str) -> Result<PathInspect, String> {
 }
 
 /// 去掉 Windows 扩展长度前缀 \\?\
-fn strip_extended(path: &Path) -> PathBuf {
+pub(crate) fn strip_extended(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
     if let Some(rest) = s.strip_prefix(r"\\?\") {
         PathBuf::from(rest)

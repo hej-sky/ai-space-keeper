@@ -2,7 +2,7 @@
 
 > 面向多平台（Windows 已发布，Linux/macOS 构建中）的 AI 应用数据空间管家：把 Cursor、Trae、WorkBuddy、通义灵码、Claude Code、Ollama 等 **18 款 AI 工具**产生的缓存、日志、历史、会话数据**看得懂、评估得了、清得安全、挪得走**。
 
-仓库内置两套实现：**绿色免安装的 PowerShell 版**（开箱即用）与 **Tauri 2 桌面版**（现代界面，开发中）。
+仓库内置两套实现：**轻量版**（PowerShell 5.1 + WinForms，绿色免安装，开箱即用）与 **桌面版**（Tauri 2，跨平台，开发中）。
 
 ---
 
@@ -30,24 +30,24 @@ AI 空间管家做三件事：
 - **中文解释与关联**：识别缓存/会话/工作区/历史，反显关联项目、原文件、会话标题
 - **安全清理**：默认移入回收站；二次确认；已转移的目录联接自动跳过
 - **空间搬家**：`robocopy` 搬到其他盘 + 原位置建目录联接；支持只建链接、还原、失败自动回滚
-- **占用检测**（旧版）：Restart Manager 定位占用进程，一键关闭后重试
+- **占用检测**（轻量版）：Restart Manager 定位占用进程，一键关闭后重试
 - **操作记录**：扫描/清理/搬家写入 `operations.jsonl`，界面内可查
 - **八套主题**：标准模式（星海 / 琥珀 / 极光 / 晴空）+ 护眼模式（墨夜 / 暖檀 / 苔青 / 素白），默认「星海」
-- **绿色免安装**（旧版）：单文件启动器 + 启动动画，双击即用
+- **轻量版（绿色免安装）**：单文件启动器 + 启动动画，双击即用
 
 ---
 
 ## 两套实现
 
-| 对&nbsp;比&nbsp;项 | 绿色版（PowerShell） | 桌面版（Tauri 2） |
+| 对&nbsp;比&nbsp;项 | 轻量版（PowerShell） | 桌面版（Tauri 2） |
 |---|---|---|
-| 状态 | 已发布，v0.4.1 | 开发中，2.0.0 |
+| 状态 | 已发布，v2.1.0 | 开发中，2.1.0 |
 | 目录 | `app/` | `desktop/` |
 | 运行 | 双击 `AI-SpaceKeeper.exe` | 已构建 exe：`desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | 依赖 | Windows 自带 PowerShell 5.1 / .NET Framework 4.x | WebView2（Win10/11 自带）；开发需 Rust + MSVC |
 | 界面 | WinForms 自绘深色界面 | HTML/CSS/TS + Tauri |
-| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | [dist/desktop/AI-SpaceKeeper-2.0.0-preview.zip](dist/desktop/AI-SpaceKeeper-2.0.0-preview.zip) |
-| 功能 | 全量（含占用检测、检测更新、转移还原） | 扫描/清理/设置/自定义目录/空间搬家已可用 |
+| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | Gitee 发行版 `desktop-v2.1.0`（安装包不入库） |
+| 功能 | 全量（含占用检测、检测更新、转移还原） | 全量（扫描/清理/设置/空间搬家/磁盘盘点/注册表残留） |
 
 两版共享同一份工具库 [`app/Data/tools.json`](app/Data/tools.json)。
 
@@ -55,13 +55,13 @@ AI 空间管家做三件事：
 
 ## 下载与运行
 
-### 方式一：绿色版压缩包（推荐）
+### 方式一：轻量版绿色包（推荐）
 
 下载 [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip)，解压到任意目录（例如 `D:\Tools\AI-SpaceKeeper`），双击 `AI-SpaceKeeper.exe`。
 
 > 注意：exe 是启动器，必须与 `GUI/`、`Private/`、`Public/`、`SpaceKeeper.psd1` 保持同一目录结构，不能只下载 exe。
 
-### 方式二：克隆源码运行绿色版
+### 方式二：克隆源码运行轻量版
 
 ```powershell
 git clone https://gitee.com/hejsky/ai-space-keeper.git
@@ -77,9 +77,9 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
-也可直接下载仓库内的预览版压缩包（约 3.4 MB，解压后运行）：
+也可直接下载安装包（v2.1.0，Windows x64）：
 
-https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/desktop/AI-SpaceKeeper-2.0.0-preview.zip
+https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0
 
 **从源码构建 / 开发预览**：
 
@@ -113,7 +113,7 @@ tar -xzf AI-SpaceKeeper-2.0.0-linux-x86_64.tar.gz
 Linux 使用 POSIX 符号链接，不需要 NTFS，也不需要管理员权限。构建与平台差异见
 [docs/跨平台构建.md](docs/跨平台构建.md)。
 
-### 方式五：自行打包绿色版
+### 方式五：自行打包轻量版绿色包
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
@@ -125,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 
 ## 空间搬家（无损迁移大文件夹）
 
-桌面版标题栏「⇄ 空间搬家」与旧版「转移目录」做的是同一件事：把 `AppData\Roaming\Tencent` 这类大文件夹整体搬到其他盘，原位置留下目录联接，软件照常运行。
+桌面版标题栏「⇄ 空间搬家」与轻量版「转移目录」做的是同一件事：把 `AppData\Roaming\Tencent` 这类大文件夹整体搬到其他盘，原位置留下目录联接，软件照常运行。
 
 - **模式A**：自动搬移 + 建链接，实时百分比，失败自动搬回
 - **模式B**：数据已手动搬走时，只补建链接
@@ -138,7 +138,7 @@ powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 
 ## 系统要求
 
-- 绿色版：Windows 10 / 11（x86 / x64 / AnyCPU）、PowerShell 5.1、.NET Framework 4.x（系统自带）
+- 轻量版：Windows 10 / 11（x86 / x64 / AnyCPU）、PowerShell 5.1、.NET Framework 4.x（系统自带）
 - 桌面版：Windows 10 / 11；Linux x86_64（WebKitGTK 4.1）；macOS（Intel / Apple Silicon）
 - 桌面版开发：Node.js 20+、Rust 1.90+；Windows 另需 VS2022 C++ Build Tools + Windows SDK
 - 空间搬家：Windows 要求源与目标卷均为 NTFS；Linux/macOS 使用符号链接，无 NTFS 限制
@@ -163,7 +163,7 @@ Linux / macOS 构建方式见 **[docs/跨平台构建.md](docs/跨平台构建.m
 
 ```
 ai-spaceKeeper/
-├─ app/                              # 绿色版（PowerShell 5.1 + WinForms）
+├─ app/                              # 轻量版（PowerShell 5.1 + WinForms）
 │  ├─ SpaceKeeper.psd1 / .psm1       # 模块入口
 │  ├─ Private/Helpers.ps1            # 语义、风险、关联、回收站、目录联接
 │  ├─ Public/Commands.ps1            # 扫描、清理、深度分析、转移
@@ -178,7 +178,7 @@ ai-spaceKeeper/
 │  ├─ app/src/                       # 前端（main/api/transfer/tree/types/mock）
 │  └─ scan-probe/                    # 只读扫描探针 CLI
 ├─ design/                           # 主题原型与图标设计资产
-├─ dist/AI-SpaceKeeper-Green.zip     # 绿色版完整包
+├─ dist/AI-SpaceKeeper-Green.zip     # 轻量版绿色包
 ├─ docs/                             # 文档（含调研报告与历史归档）
 ├─ AGENTS.md                         # AI / 开发者接手说明
 └─ README.md

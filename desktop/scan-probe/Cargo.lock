@@ -224,7 +224,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "scan-probe"
-version = "0.1.0"
+version = "2.1.0"
 dependencies = [
  "serde_json",
  "spacekeeper-core",
@@ -287,7 +287,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "spacekeeper-core"
-version = "0.1.0"
+version = "2.1.0"
 dependencies = [
  "chrono",
  "regex",

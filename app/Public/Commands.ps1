@@ -206,6 +206,30 @@ function Scan-AIToolStorage {
         # 在 tools.json 定义的路径之外，自动发现“项目/工作区/任务/会话”类语义目录，
         # 单独作为容器展示，并反显它关联的项目（如 workspace.json 里的项目路径）
         $pathDefs = @($tool.paths)
+
+        # 临时目录（tools.json 的 tempPaths）：归类为「临时文件」，风险缺省 safe-but-check
+        # 与 paths 去重，避免同一目录扫两次（新版 Rust 侧逻辑保持一致）
+        $tempSeen = @{}
+        foreach ($pd in $pathDefs) {
+            $rp = Resolve-EnvironmentMacros $pd.resolve
+            if ($rp) { $tempSeen[$rp.ToLowerInvariant()] = $true }
+        }
+        $tempDefs = @()
+        if ($tool.PSObject.Properties['tempPaths']) { $tempDefs = @($tool.tempPaths) }
+        foreach ($tp in $tempDefs) {
+            if (-not $tp) { continue }
+            $rp = Resolve-EnvironmentMacros $tp.resolve
+            if (-not $rp) { continue }
+            $key = $rp.ToLowerInvariant()
+            if ($tempSeen.ContainsKey($key)) { continue }
+            $tempSeen[$key] = $true
+            $pathDefs += [PSCustomObject]@{
+                name    = $(if ($tp.name) { [string]$tp.name } else { '临时文件' })
+                resolve = [string]$tp.resolve
+                risk    = $(if ($tp.risk) { [string]$tp.risk } else { 'safe-but-check' })
+                note    = [string]$tp.note
+            }
+        }
         $semanticNames = @(
             @{ dir = 'workspaceStorage'; label = '工作区状态（项目 Workspaces）' },
             @{ dir = 'globalStorage';    label = '插件数据（Extension Data）' },
@@ -793,5 +817,515 @@ function Get-AIToolInsight {
         kind    = 'file'
         summary = "$fileGuess（$(Format-FileSize $size)）"
         detail  = $sb.ToString().TrimEnd()
+    }
+}
+
+function Get-DiskInventory {
+    <#
+    .SYNOPSIS
+    只读盘点本机物理磁盘与分区（字段与新版桌面版的 disk_inventory 一致）
+
+    .DESCRIPTION
+    合并 Get-Disk / Get-Partition / Get-Volume 的结果，返回：
+      disks[].index / model / sizeBytes / partitionTable / partitions[]
+      partitions[].number / letter / fileSystem / sizeBytes / label
+      generatedAt（采集时间）
+
+    约定：
+      · 纯只读——不调用 Set-Partition / diskpart / mountvol，也不写注册表；
+      · 无盘符分区的 letter 为空串；分区表不是 GPT/MBR 时填「未知」；
+      · 读取失败抛中文错误，绝不返回伪造数据。
+
+    .EXAMPLE
+    (Get-DiskInventory).disks
+    #>
+    [CmdletBinding()]
+    param()
+
+    foreach ($cmd in @('Get-Disk', 'Get-Partition', 'Get-Volume')) {
+        if (-not (Get-Command -Name $cmd -ErrorAction SilentlyContinue)) {
+            throw "读取磁盘信息失败：系统缺少 $cmd 命令（需要 Windows 8 / Server 2012 及以上）"
+        }
+    }
+
+    $diskRows = @()
+    try {
+        $diskRows = @(Get-Disk -ErrorAction Stop)
+    } catch {
+        throw "读取磁盘信息失败：$($_.Exception.Message)"
+    }
+    if ($diskRows.Count -eq 0) {
+        throw "读取磁盘信息失败：未读取到任何磁盘，请确认系统支持 Get-Disk"
+    }
+
+    # 分区读不到不算致命：至少还能列出磁盘本体
+    $partRows = @()
+    try { $partRows = @(Get-Partition -ErrorAction Stop) } catch { $partRows = @() }
+
+    # 文件系统与卷标来自 Get-Volume，按盘符索引补齐（无盘符的卷无法归属，直接跳过）
+    $volumes = @{}
+    try {
+        foreach ($v in @(Get-Volume -ErrorAction Stop)) {
+            $vLetter = if ($v.DriveLetter) { "$($v.DriveLetter)".Trim().ToUpperInvariant() } else { '' }
+            if (-not $vLetter) { continue }
+            $volumes[$vLetter] = @{
+                fileSystem = if ($v.FileSystem) { "$($v.FileSystem)".Trim() } else { '' }
+                label      = if ($v.FileSystemLabel) { "$($v.FileSystemLabel)".Trim() } else { '' }
+            }
+        }
+    } catch { }
+
+    # 分区按磁盘号归组
+    $byDisk = @{}
+    foreach ($p in $partRows) {
+        $diskNo = [int]$p.DiskNumber
+        $pLetter = if ($p.DriveLetter) { "$($p.DriveLetter)".Trim().ToUpperInvariant() } else { '' }
+        $vol = @{ fileSystem = ''; label = '' }
+        if ($pLetter -and $volumes.ContainsKey($pLetter)) { $vol = $volumes[$pLetter] }
+        if (-not $byDisk.ContainsKey($diskNo)) { $byDisk[$diskNo] = New-Object System.Collections.ArrayList }
+        [void]$byDisk[$diskNo].Add([PSCustomObject]@{
+            number     = [int]$p.PartitionNumber
+            letter     = $pLetter
+            fileSystem = [string]$vol.fileSystem
+            sizeBytes  = [long]$p.Size
+            label      = [string]$vol.label
+        })
+    }
+
+    $disks = @()
+    foreach ($d in ($diskRows | Sort-Object Number)) {
+        $diskNo = [int]$d.Number
+
+        $model = if ($d.Model) { "$($d.Model)".Trim() } else { '' }
+        if (-not $model) { $model = '未知磁盘' }
+
+        # PartitionStyle 枚举转成界面文案：只认 GPT / MBR，其余一律「未知」
+        $style = if ($d.PartitionStyle) { "$($d.PartitionStyle)".Trim().ToUpperInvariant() } else { '' }
+        $table = '未知'
+        if ($style -eq 'GPT') { $table = 'GPT' } elseif ($style -eq 'MBR') { $table = 'MBR' }
+
+        $parts = @()
+        if ($byDisk.ContainsKey($diskNo)) { $parts = @($byDisk[$diskNo] | Sort-Object number) }
+
+        $disks += [PSCustomObject]@{
+            index          = $diskNo
+            model          = $model
+            sizeBytes      = [long]$d.Size
+            partitionTable = $table
+            partitions     = @($parts)
+        }
+    }
+
+    return [PSCustomObject]@{
+        disks       = @($disks)
+        generatedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+    }
+}
+
+function Get-LinkDiagnosis {
+    <#
+    .SYNOPSIS
+    只读体检：从操作记录恢复空间搬家的目录联接，并判定当前健康状态
+
+    .DESCRIPTION
+    只读 <AppRoot>\logs\operations.jsonl，不写日志、不动任何目录：
+      1. 从「搬家 / 建链」记录还原出原位置与目标目录（兼容新版的中文 action 与旧版的 move/link）；
+      2. 同一原位置以最后一条为准，「还原 / restore」之后的记录视为已解除、不再列出；
+      3. 逐条判定状态：
+           ok            目录联接正常，目标目录可访问
+           linkMissing   原位置已不存在
+           notLink       原位置存在但不是 ReparsePoint（目录联接）
+           targetMissing 是联接，但联接目标不可达（盘符变化 / 目标目录丢失）
+    日志不存在时返回空数组，不报错。
+
+    .PARAMETER LogPath 自定义操作记录路径（默认 <AppRoot>\logs\operations.jsonl，便于单测）
+
+    .OUTPUT
+    PSCustomObject 数组：linkPath / targetPath / status / detail / movedAt
+
+    .EXAMPLE
+    Get-LinkDiagnosis | Where-Object { $_.status -ne 'ok' }
+    #>
+    [CmdletBinding()]
+    param([string]$LogPath = '')
+
+    if (-not $LogPath) {
+        # 注意：旧版日志在 <AppRoot>\logs（与 GUI 的 Add-OpLog 一致），不是应用数据目录
+        $LogPath = Join-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'logs') 'operations.jsonl'
+    }
+    if (-not (Test-Path -LiteralPath $LogPath -PathType Leaf)) { return @() }
+
+    try {
+        $lines = @(Get-Content -LiteralPath $LogPath -Encoding UTF8 -ErrorAction Stop)
+    } catch {
+        throw "读取操作记录失败：$($_.Exception.Message)"
+    }
+
+    # 从 detail 文案里截取路径：prefix 之后、suffix 之前（suffix 为空表示取到结尾）
+    $takePath = {
+        param($detail, $prefix, $suffix)
+        $text = "$detail"
+        if (-not $text) { return $null }
+        $i = $text.IndexOf($prefix, [System.StringComparison]::Ordinal)
+        if ($i -lt 0) { return $null }
+        $rest = $text.Substring($i + $prefix.Length)
+        if ($suffix) {
+            $j = $rest.IndexOf($suffix, [System.StringComparison]::Ordinal)
+            if ($j -ge 0) { $rest = $rest.Substring(0, $j) }
+        }
+        $rest = $rest.Trim()
+        if (-not $rest) { return $null }
+        return $rest
+    }
+
+    # 按原位置归集：order 保存先后顺序，index 记录每个原位置在 order 里的下标
+    $order = New-Object System.Collections.ArrayList
+    $index = @{}
+    foreach ($line in $lines) {
+        $text = "$line".Trim().TrimStart([char]0xFEFF)
+        if (-not $text) { continue }
+        $e = $null
+        try { $e = $text | ConvertFrom-Json -ErrorAction Stop } catch { continue }   # 坏行一律跳过
+        if (-not $e) { continue }
+
+        $link = "$($e.target)".Trim().Trim('"')
+        if (-not $link) { continue }
+        $key = $link.TrimEnd('\', '/').ToLowerInvariant()
+
+        $action = "$($e.action)".Trim()
+        $target = $null
+        $resolved = $false
+        switch ($action) {
+            '搬家' { $target = & $takePath $e.detail '已搬到 ' '（原路径保留目录联接）' }
+            'move' { $target = & $takePath $e.detail '已转移到 ' '（原路径保留目录联接）' }
+            '建链' { $target = & $takePath $e.detail '原路径已指向 ' '' }
+            'link' { $target = & $takePath $e.detail '原路径已指向 ' '' }
+            '还原' { $resolved = $true }
+            'restore' { $resolved = $true }
+        }
+        if (-not $resolved -and -not $target) { continue }   # 清理等无关记录，或失败记录（detail 是错误文案）
+
+        $rec = @{
+            link     = $link
+            target   = $target
+            time     = "$($e.time)"
+            resolved = $resolved
+        }
+        if ($index.ContainsKey($key)) {
+            $order[$index[$key]] = $rec
+        } else {
+            $index[$key] = $order.Count
+            [void]$order.Add($rec)
+        }
+    }
+
+    $result = @()
+    foreach ($rec in $order) {
+        if ($rec.resolved) { continue }   # 已还原，不再体检
+
+        $link = [string]$rec.link
+        $target = [string]$rec.target
+        $status = 'ok'
+        $detail = ''
+
+        $item = $null
+        try { $item = Get-Item -LiteralPath $link -Force -ErrorAction Stop } catch { $item = $null }
+
+        if (-not $item) {
+            $status = 'linkMissing'
+            $detail = '原位置已不存在，可能被删除'
+        } elseif (-not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            $status = 'notLink'
+            $detail = '原位置已不是目录联接，可能是被覆盖或已还原'
+        } else {
+            # 联接实际指向（读不到时才退回日志里记的目标）
+            $real = ''
+            try { if ($item.Target) { $real = "$($item.Target)".TrimEnd('\') } } catch { }
+            if (-not $real) { $real = $target }
+            $target = $real
+            if ($real -and (Test-Path -LiteralPath $real -PathType Container -ErrorAction SilentlyContinue)) {
+                $status = 'ok'
+                $detail = '目录联接正常，目标目录可访问'
+            } else {
+                $status = 'targetMissing'
+                $detail = "联接目标不可访问，盘符可能已变化：$real"
+            }
+        }
+
+        $result += [PSCustomObject]@{
+            linkPath   = $link
+            targetPath = $target
+            status     = $status
+            detail     = $detail
+            movedAt    = [string]$rec.time
+        }
+    }
+
+    return @($result)
+}
+
+function ConvertTo-ToolNameKey {
+    <#
+    .SYNOPSIS
+    把工具名 / 注册表 DisplayName 归一成用于匹配的键（供注册表残留扫描与清理使用）
+
+    .DESCRIPTION
+    统一做四件事，让「WorkBuddy 5.12.1」和工具库里的「WorkBuddy」、「TRAE CN (User)」
+    和「Trae CN (国内版)」能对上：
+      · 转小写；
+      · 去掉括号里的说明（(国内版)、(User)、(CLI)…）；
+      · 去掉版本号（5.12.1、v3.4 …）；
+      · 去掉空白与连接符，以及「桌面客户端 / 桌面版 / 客户端」这类描述后缀。
+    名字里带「/」的（如「Qoder / QoderWork」）拆成多个别名，逐个返回。
+
+    .PARAMETER Name 工具名或注册表 DisplayName
+
+    .OUTPUT 归一后的字符串数组（可能含多个别名，可能为空数组）
+    #>
+    param([string]$Name)
+
+    if ([string]::IsNullOrWhiteSpace($Name)) { return @() }
+
+    $s = $Name.Trim().ToLowerInvariant()
+    $s = [regex]::Replace($s, '[\(（][^\)）]*[\)）]', ' ')              # 括号说明
+    $s = [regex]::Replace($s, 'v?\d+(\.\d+)+', ' ')                    # 版本号
+    $s = [regex]::Replace($s, '(桌面客户端|桌面版|客户端)\s*$', ' ')     # 中文描述后缀
+    $s = [regex]::Replace($s, '[\s_\-]+', '')                          # 空白与连接符
+
+    $keys = @()
+    foreach ($part in ($s -split '/')) {
+        $part = $part.Trim()
+        if ($part -and ($keys -notcontains $part)) { $keys += $part }
+    }
+    return @($keys)
+}
+
+function Get-RegistryResidue {
+    <#
+    .SYNOPSIS
+    只读扫描：找出「程序已卸载、注册表卸载项还留着」的 AI 工具残留
+
+    .DESCRIPTION
+    扫描范围**仅限**三处卸载项（其它注册表位置一律不读）：
+      · HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall
+      · HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall
+      · HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall
+
+    判定规则（两条同时成立才算残留）：
+      1. DisplayName 能匹配工具库（tools.json / custom-tools.json）里的某个工具名，
+         忽略大小写、空格与版本号后缀；不在白名单的注册表项一律忽略；
+      2. 该工具被 Test-ToolInstalled 判定为**未安装**。
+
+    注意：不能用 InstallLocation 是否为空来判定——实测 WorkBuddy 的 InstallLocation 就是空的，
+    那样会把正常安装的软件误判成残留。
+
+    .OUTPUT
+    PSCustomObject 数组：keyPath（HKEY_LOCAL_MACHINE\... 形式）/ displayName / version / publisher / toolId
+
+    .EXAMPLE
+    Get-RegistryResidue | Format-Table displayName, toolId, keyPath
+    #>
+    [CmdletBinding()]
+    param()
+
+    $roots = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+    )
+
+    # 工具库白名单：归一后的名字 → 工具 id；同时留一份 id → 工具定义，供安装检测用
+    $aliasMap = @{}
+    $toolMap = @{}
+    foreach ($tool in @(Get-AIToolData)) {
+        if (-not $tool -or -not $tool.id) { continue }
+        $toolMap["$($tool.id)"] = $tool
+        foreach ($alias in @(ConvertTo-ToolNameKey -Name "$($tool.name)")) {
+            if ($alias -and -not $aliasMap.ContainsKey($alias)) { $aliasMap[$alias] = [string]$tool.id }
+        }
+    }
+    if ($aliasMap.Count -eq 0) { return @() }   # 工具库读不到就什么都不报，绝不瞎猜
+
+    $installedCache = @{}
+    $seen = @{}
+    $result = @()
+
+    foreach ($root in $roots) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container -ErrorAction SilentlyContinue)) { continue }
+        $children = @()
+        try { $children = @(Get-ChildItem -LiteralPath $root -ErrorAction Stop) } catch { continue }
+
+        foreach ($child in $children) {
+            $props = $null
+            try { $props = Get-ItemProperty -LiteralPath $child.PSPath -ErrorAction Stop } catch { continue }
+            if (-not $props) { continue }
+
+            $displayName = if ($props.DisplayName) { "$($props.DisplayName)".Trim() } else { '' }
+            if (-not $displayName) { continue }
+
+            # 先过白名单：对不上工具库的注册表项，后面一个字段都不读
+            $toolId = $null
+            foreach ($key in @(ConvertTo-ToolNameKey -Name $displayName)) {
+                if ($aliasMap.ContainsKey($key)) { $toolId = $aliasMap[$key]; break }
+            }
+            if (-not $toolId) { continue }
+
+            # 工具仍装着 → 注册表项是正常记录，不是残留
+            if (-not $installedCache.ContainsKey($toolId)) {
+                $installedCache[$toolId] = if ($toolMap.ContainsKey($toolId)) { [bool](Test-ToolInstalled -Tool $toolMap[$toolId]) } else { $false }
+            }
+            if ($installedCache[$toolId]) { continue }
+
+            # 去掉 PowerShell 的 Microsoft.PowerShell.Core\Registry:: 前缀，统一成 reg.exe 认的写法
+            $keyPath = ("$($child.PSPath)" -replace '^Microsoft\.PowerShell\.Core\\Registry::', '')
+            if (-not $keyPath -or $seen.ContainsKey($keyPath)) { continue }
+            $seen[$keyPath] = $true
+
+            $result += [PSCustomObject]@{
+                keyPath     = $keyPath
+                displayName = $displayName
+                version     = if ($props.DisplayVersion) { "$($props.DisplayVersion)".Trim() } else { '' }
+                publisher   = if ($props.Publisher) { "$($props.Publisher)".Trim() } else { '' }
+                toolId      = $toolId
+            }
+        }
+    }
+
+    return @($result | Sort-Object displayName)
+}
+
+function Clear-RegistryResidue {
+    <#
+    .SYNOPSIS
+    先备份再删除「注册表残留」卸载项（整键删除，不做值级操作）
+
+    .DESCRIPTION
+    安全策略：
+      · 只接受 HKLM/HKCU 下 ...\CurrentVersion\Uninstall\<子键> 形式的键，其它路径一律拒绝；
+      · 删除前用 reg export 把整键备份到 <AppRoot>\backups\registry\<时间戳>-<安全化键名>.reg；
+        备份失败（或备份文件为空）就跳过该键，绝不裸删；
+      · 删除用 reg delete /f，删前再核对一次「仍在当前残留清单里」，工具已重新安装的键不删；
+      · HKLM 项需要管理员权限，失败时明确提示「需要以管理员身份运行才能清理 HKLM 项」；
+      · 每个键都写一条操作记录（action = 注册表清理，detail 含备份路径）。
+
+    注意：注册表删除无法用回收站还原，只能靠上面导出的 .reg 备份恢复。
+
+    .PARAMETER Keys 要清理的注册表键（HKEY_LOCAL_MACHINE\... 形式，取自 Get-RegistryResidue 的 keyPath）
+
+    .OUTPUT
+    PSCustomObject：removed（成功数）/ failed（失败或跳过数）/ backupDir（备份目录）/ details（逐条中文说明）
+
+    .EXAMPLE
+    $r = Get-RegistryResidue
+    Clear-RegistryResidue -Keys @($r | ForEach-Object { $_.keyPath })
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]]$Keys
+    )
+
+    # 允许删除的键：只认卸载项子键（Uninstall 下必须还有且只有一层子键）
+    $allowedPattern = '^HKEY_(LOCAL_MACHINE|CURRENT_USER)\\SOFTWARE\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Uninstall\\[^\\]+$'
+
+    $appRoot = if ($script:AppRoot) { [string]$script:AppRoot } else { Split-Path $PSScriptRoot -Parent }
+    $backupDir = Join-Path (Join-Path $appRoot 'backups') 'registry'
+    $backupReady = $true
+    if (-not (Test-Path -LiteralPath $backupDir -PathType Container -ErrorAction SilentlyContinue)) {
+        try { New-Item -ItemType Directory -Path $backupDir -Force -ErrorAction Stop | Out-Null }
+        catch { $backupReady = $false }
+    }
+
+    # 当前残留清单：只有清单里的键才允许删，防止传进来别的路径
+    $residue = @{}
+    try {
+        foreach ($r in @(Get-RegistryResidue)) { $residue["$($r.keyPath)"] = $r }
+    } catch { }
+
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
+    $removed = 0
+    $failed = 0
+    $handled = @{}
+    $details = New-Object System.Collections.ArrayList
+
+    foreach ($rawKey in @($Keys)) {
+        $key = "$rawKey".Trim().TrimEnd('\')
+        if (-not $key) { continue }
+        if ($handled.ContainsKey($key)) { continue }   # 同一键重复传入只处理一次
+        $handled[$key] = $true
+
+        # 1) 路径白名单：不在卸载项里的键直接拒绝
+        if ($key -notmatch $allowedPattern) {
+            $failed++
+            [void]$details.Add("$key — 已拒绝（只允许卸载项 Uninstall 下的子键，其它注册表位置一律不处理）")
+            continue
+        }
+
+        # 2) 删前核对：仍在当前残留清单里才继续
+        $info = $null
+        if ($residue.ContainsKey($key)) { $info = $residue[$key] }
+        $label = if ($info -and $info.displayName) { "$($info.displayName)" } else { ($key -split '\\')[-1] }
+
+        if (-not (Test-Path -LiteralPath ("Registry::" + $key) -ErrorAction SilentlyContinue)) {
+            $failed++
+            [void]$details.Add("$label — 已跳过（注册表键已不存在）")
+            continue
+        }
+        if (-not $info) {
+            $failed++
+            [void]$details.Add("$label — 已跳过（不在当前残留清单里：程序已重新安装或不属于工具库）")
+            continue
+        }
+
+        # 3) 先备份：文件名 = 时间戳-宿-安全化键名（非法字符换成下划线）
+        $hive = if ($key -match '^HKEY_LOCAL_MACHINE') { 'hklm' } else { 'hkcu' }
+        $leaf = ($key -split '\\')[-1]
+        $safeLeaf = [regex]::Replace($leaf, '[^A-Za-z0-9._-]', '_')
+        if ($safeLeaf.Length -gt 48) { $safeLeaf = $safeLeaf.Substring(0, 48) }
+        $backupFile = Join-Path $backupDir "$stamp-$hive-$safeLeaf.reg"
+
+        $backed = $false
+        if ($backupReady) {
+            try {
+                & reg.exe export "$key" "$backupFile" /y 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $backupFile -PathType Leaf)) {
+                    $backed = ((Get-Item -LiteralPath $backupFile).Length -gt 0)
+                }
+            } catch { $backed = $false }
+        }
+        if (-not $backed) {
+            $failed++
+            [void]$details.Add("$label — 备份失败，已跳过（未删除）")
+            Write-OperationLog -Action '注册表清理' -Target $key -SizeBytes 0 -Result 'fail' `
+                -Detail "备份失败，跳过删除：$key" -ToolId "$($info.toolId)"
+            continue
+        }
+
+        # 4) 整键删除
+        $okDelete = $false
+        try {
+            & reg.exe delete "$key" /f 2>$null | Out-Null
+            $okDelete = ($LASTEXITCODE -eq 0)
+        } catch { $okDelete = $false }
+
+        $backupName = Split-Path $backupFile -Leaf
+        if ($okDelete) {
+            $removed++
+            [void]$details.Add("$label — 已删除（备份：$backupName）")
+            Write-OperationLog -Action '注册表清理' -Target $key -SizeBytes 0 -Result 'ok' `
+                -Detail "已删除注册表键（备份：$backupFile）" -ToolId "$($info.toolId)"
+        } else {
+            $failed++
+            $hint = if ($hive -eq 'hklm') { '；需要以管理员身份运行才能清理 HKLM 项' } else { '' }
+            [void]$details.Add("$label — 删除失败$hint（备份：$backupName）")
+            Write-OperationLog -Action '注册表清理' -Target $key -SizeBytes 0 -Result 'fail' `
+                -Detail "删除注册表键失败$hint（备份：$backupFile）" -ToolId "$($info.toolId)"
+        }
+    }
+
+    return [PSCustomObject]@{
+        removed   = $removed
+        failed    = $failed
+        backupDir = $backupDir
+        details   = @($details)
     }
 }

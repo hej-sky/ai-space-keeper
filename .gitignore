@@ -2,6 +2,8 @@
 app/logs/
 app/GUI/gui-debug.log
 *.log
+# 注册表清理备份（含本机注册表数据，不入库）
+app/backups/
 # 临时文件
 *.tmp
 *.bak

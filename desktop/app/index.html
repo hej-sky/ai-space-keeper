@@ -18,6 +18,7 @@
       </div>
       <div class="titlebar-spacer"></div>
       <button class="mbtn" id="btnTransfer" type="button" title="把大文件夹搬到其他盘并建立目录联接">⇄ 空间搬家</button>
+      <button class="mbtn" id="btnDisk" type="button" title="查看磁盘详情与目录联接健康">▤ 磁盘</button>
       <button class="mbtn" id="btnSettings" type="button" title="打开设置">⚙ 设置</button>
     </header>
 
@@ -34,6 +35,9 @@
         </div>
         <div class="tool-list" id="toolList" role="listbox" aria-label="AI 工具列表"></div>
       </aside>
+
+      <!-- 左右侧栏拖拽分隔条 -->
+      <div class="side-divider" id="sideDivider" title="拖动调整左栏宽度"></div>
 
       <!-- 右侧主区 -->
       <main class="main">
@@ -134,10 +138,9 @@
         </div>
       </div>
       <div class="dlg-foot">
+        <span class="sp"></span>
         <button class="mbtn" id="btnCheckUpdate" type="button">检测更新</button>
         <button class="mbtn" id="btnAbout" type="button">关于我们</button>
-        <span class="sp"></span>
-        <button class="mbtn primary" id="btnSettingsDone" type="button">完成</button>
       </div>
     </section>
   </div>
@@ -155,7 +158,7 @@
           <span class="about-logo"></span>
           <div>
             <b class="about-name">AI SpaceKeeper · AI 空间管家</b>
-            <div class="about-ver">版本 v2.0.0（桌面版）</div>
+            <div class="about-ver" id="aboutVer">桌面版</div>
           </div>
         </div>
         <p class="about-desc">
@@ -173,6 +176,26 @@
       <div class="dlg-foot">
         <span class="sp"></span>
         <button class="mbtn" id="btnAboutDone" type="button">关闭</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 发现新版本 -->
+  <div class="overlay" id="updateOverlay" hidden>
+    <section class="dialog about" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="updateTitle">发现新版本</b>
+        <button class="icon-btn" id="btnCloseUpdate" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <p class="about-desc" id="updateText"></p>
+        <p class="about-info" id="updateNotes"></p>
+      </div>
+      <div class="dlg-foot">
+        <span class="sp"></span>
+        <button class="mbtn" id="btnUpdateLater" type="button">稍后</button>
+        <button class="mbtn primary" id="btnUpdateOpen" type="button">打开下载页</button>
       </div>
     </section>
   </div>
@@ -320,8 +343,51 @@
     </section>
   </div>
 
-  <div class="toast" id="toast" hidden></div>
+  <!-- 磁盘：磁盘详情（只读）+ 联接健康（诊断与还原） -->
+  <div class="overlay" id="diskOverlay" hidden>
+    <section class="dialog disk" role="dialog" aria-modal="true" aria-labelledby="diskTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="diskTitle">磁盘</b>
+        <button class="icon-btn" id="btnCloseDisk" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <div class="tabs" role="tablist">
+          <button class="tab on" id="tabDiskInfo" type="button" role="tab" aria-selected="true">磁盘详情</button>
+          <button class="tab" id="tabDiskLinks" type="button" role="tab" aria-selected="false">联接健康</button>
+          <button class="tab" id="tabDiskRegistry" type="button" role="tab" aria-selected="false">注册表残留</button>
+        </div>
+        <div class="tabpanel" id="panelDiskInfo">
+          <div class="disk-list" id="diskList"></div>
+        </div>
+        <div class="tabpanel" id="panelDiskLinks" hidden>
+          <div class="disk-list" id="linkList"></div>
+        </div>
+        <div class="tabpanel" id="panelDiskRegistry" hidden>
+          <div class="confirm reg-result" id="registryResult" hidden>
+            <div class="confirm-msg" id="registryResultText"></div>
+            <div class="confirm-acts">
+              <button class="mbtn" id="btnOpenRegBackup" type="button">打开备份目录</button>
+            </div>
+          </div>
+          <div class="disk-list" id="registryList"></div>
+          <div class="reg-foot">
+            <span class="log-hint">只读扫描「卸载项」；清理会先导出 .reg 备份</span>
+            <span class="sp"></span>
+            <button class="mbtn" id="btnScanRegistry" type="button">扫描</button>
+            <button class="mbtn danger" id="btnCleanRegistry" type="button" disabled>清理选中</button>
+          </div>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <span class="sp"></span>
+        <button class="mbtn" id="btnRefreshDisk" type="button">刷新</button>
+        <button class="mbtn" id="btnDiskDone" type="button">关闭</button>
+      </div>
+    </section>
+  </div>
 
+  <div class="toast" id="toast" hidden></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

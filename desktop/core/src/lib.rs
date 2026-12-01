@@ -22,6 +22,8 @@ use std::time::SystemTime;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+pub mod update;
+
 // ============================================================
 // 数据模型：与 app/Data/tools.json 及 custom-tools.json 对齐
 // ============================================================
@@ -47,6 +49,9 @@ pub struct ToolDef {
     pub install_checks: Vec<InstallCheck>,
     #[serde(default)]
     pub paths: Vec<PathDef>,
+    /// 临时/缓存类目录：扫描时单独归类为「临时文件」，默认需用户确认才可清理
+    #[serde(default)]
+    pub temp_paths: Vec<PathDef>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -1050,6 +1055,28 @@ pub fn scan_tool(tool: &ToolDef, now: SystemTime, out: &mut Vec<ScanItem>) {
     // 1) 展开 paths.json 中定义的路径
     let mut path_defs: Vec<PathDef> = tool.paths.clone();
 
+    // 1.1) 临时目录并入扫描：归类为「临时文件」，风险缺省取 safe-but-check
+    //      （与 paths 去重，避免同一目录扫两次）
+    let mut defined: std::collections::HashSet<String> = path_defs
+        .iter()
+        .map(|pd| resolve_macros(&pd.resolve).to_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    for tp in &tool.temp_paths {
+        let resolved = resolve_macros(&tp.resolve);
+        if resolved.is_empty() || !defined.insert(resolved.to_lowercase()) {
+            continue;
+        }
+        let mut pd = tp.clone();
+        if pd.name.trim().is_empty() {
+            pd.name = "临时文件".to_string();
+        }
+        if pd.risk.trim().is_empty() {
+            pd.risk = "safe-but-check".to_string();
+        }
+        path_defs.push(pd);
+    }
+
     // 2) 自动发现语义目录（workspaceStorage / globalStorage / History ...）
     let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
     for pd in &path_defs {
@@ -1259,6 +1286,64 @@ where
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn temp_paths_are_grouped_as_temp_and_need_confirmation() {
+        let dir = std::env::temp_dir().join(format!("aisk-temp-{}", std::process::id()));
+        let tmp = dir.join("tmp-cache");
+        fs::create_dir_all(&tmp).unwrap();
+        fs::write(tmp.join("a.bin"), vec![0u8; 2048]).unwrap();
+
+        let tool = ToolDef {
+            id: "probe".to_string(),
+            name: "Probe".to_string(),
+            category: String::new(),
+            platforms: Vec::new(),
+            install_checks: Vec::new(),
+            paths: Vec::new(),
+            temp_paths: vec![PathDef {
+                name: String::new(), // 留空应自动归为「临时文件」
+                kind: "directory".to_string(),
+                resolve: tmp.to_string_lossy().to_string(),
+                risk: String::new(), // 留空应默认 safe-but-check
+                note: String::new(),
+            }],
+        };
+        let items = scan_tool_items(&tool);
+        let hit = items
+            .iter()
+            .find(|i| i.path.eq_ignore_ascii_case(&tmp.to_string_lossy()))
+            .expect("临时目录应出现在扫描结果中");
+        assert_eq!(hit.purpose, "临时文件");
+        assert_eq!(hit.assessment, "safe-but-check");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tool_without_temp_paths_produces_no_temp_items() {
+        let dir = std::env::temp_dir().join(format!("aisk-notemp-{}", std::process::id()));
+        let root = dir.join("root");
+        fs::create_dir_all(&root).unwrap();
+
+        let tool = ToolDef {
+            id: "probe2".to_string(),
+            name: "Probe2".to_string(),
+            category: String::new(),
+            platforms: Vec::new(),
+            install_checks: Vec::new(),
+            paths: vec![PathDef {
+                name: "Home".to_string(),
+                kind: "directory".to_string(),
+                resolve: root.to_string_lossy().to_string(),
+                risk: "danger".to_string(),
+                note: String::new(),
+            }],
+            temp_paths: Vec::new(),
+        };
+        let items = scan_tool_items(&tool);
+        assert!(items.iter().all(|i| i.purpose != "临时文件"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn size_format_matches_powershell() {

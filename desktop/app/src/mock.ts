@@ -1,5 +1,5 @@
 // 浏览器预览用的模拟数据：字段形态与 Rust 后端完全一致，便于脱离 Tauri 调试界面
-import type { LogEntry, ScanItem, ToolInfo } from "./types";
+import type { DiskInventory, LinkDiagnosis, LogEntry, RegistryCleanReport, RegistryResidue, ScanItem, ToolInfo } from "./types";
 
 const HOUR = 3600 * 1000;
 
@@ -276,3 +276,93 @@ export const MOCK_LOGS: LogEntry[] = [
     toolId: "cursor",
   },
 ];
+
+// ============================================================
+// 磁盘盘点 + 联接健康（浏览器预览用）
+// ============================================================
+const GB = 1024 * 1024 * 1024;
+
+export const MOCK_DISK_INVENTORY: DiskInventory = {
+  generatedAt: new Date().toLocaleString("zh-CN", { hour12: false }),
+  disks: [
+    {
+      index: 0,
+      model: "Samsung SSD 980 PRO 1TB",
+      sizeBytes: 954 * GB,
+      partitionTable: "GPT",
+      partitions: [
+        { number: 1, letter: "", fileSystem: "", sizeBytes: Math.round(0.1 * GB), label: "EFI 系统分区" },
+        { number: 2, letter: "C:", fileSystem: "NTFS", sizeBytes: 500 * GB, label: "系统" },
+        { number: 3, letter: "D:", fileSystem: "NTFS", sizeBytes: Math.round(453.9 * GB), label: "数据" },
+      ],
+    },
+    {
+      index: 1,
+      model: "WDC WD20EZBX-00AYRA0",
+      sizeBytes: 1863 * GB,
+      partitionTable: "MBR",
+      partitions: [
+        { number: 1, letter: "E:", fileSystem: "NTFS", sizeBytes: 931 * GB, label: "备份" },
+        { number: 2, letter: "F:", fileSystem: "exFAT", sizeBytes: 932 * GB, label: "素材" },
+      ],
+    },
+  ],
+};
+
+export const MOCK_LINK_DIAGNOSES: LinkDiagnosis[] = [
+  {
+    linkPath: "C:\\Users\\Administrator\\AppData\\Roaming\\Cursor",
+    targetPath: "D:\\BigData\\Cursor",
+    status: "ok",
+    detail: "目录联接正常，软件读取不受影响",
+    movedAt: "2026-11-20 14:32:10",
+  },
+  {
+    linkPath: "C:\\Users\\Administrator\\AppData\\Roaming\\Tencent",
+    targetPath: "E:\\BigData\\Tencent",
+    status: "targetMissing",
+    detail: "目标目录 E:\\BigData\\Tencent 已不存在，原位置的联接指向空白",
+    movedAt: "2026-11-18 09:05:44",
+  },
+  {
+    linkPath: "C:\\Users\\Administrator\\.ollama\\models",
+    targetPath: "D:\\BigData\\ollama-models",
+    status: "notLink",
+    detail: "原位置是普通目录，不是目录联接（可能已手工搬回）",
+    movedAt: "2026-11-10 21:11:03",
+  },
+];
+
+// ============================================================
+// 注册表残留（浏览器预览用）
+// ============================================================
+const UNINSTALL_HKCU = "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+const UNINSTALL_HKLM = "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+
+export const MOCK_REGISTRY_RESIDUE: RegistryResidue[] = [
+  {
+    keyPath: `${UNINSTALL_HKCU}\\{6F1E2A4C-1B7D-4E58-9C33-2A5F8B7D1E64}`,
+    displayName: "Windsurf 1.2.4",
+    version: "1.2.4",
+    publisher: "Codeium",
+    toolId: "windsurf",
+  },
+  {
+    keyPath: `${UNINSTALL_HKLM}\\Trae`,
+    displayName: "Trae (国际版) 0.9.8",
+    version: "0.9.8",
+    publisher: "Trae AI",
+    toolId: "trae",
+  },
+];
+
+/** 模拟清理报告：全部删除成功，并给出一个可点开的备份目录 */
+export function mockRegistryCleanReport(keys: string[]): RegistryCleanReport {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "").replace(/^(\d{8})(\d{6})$/, "$1-$2");
+  return {
+    removed: keys.length,
+    failed: 0,
+    backupDir: "C:\\Users\\Administrator\\AppData\\Roaming\\AI SpaceKeeper\\backups\\registry",
+    details: keys.map((key, idx) => `${key} — 已删除（备份：${stamp}-${idx + 1}.reg）`),
+  };
+}

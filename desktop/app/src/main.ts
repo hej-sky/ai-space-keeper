@@ -3,13 +3,21 @@
 import {
   addCustomTool,
   cancelScan,
+  checkUpdate,
   cleanItems,
+  cleanRegistryResidue,
+  diagnoseLinks,
+  diskInventory,
+  getAppVersion,
   getSettings,
   getTools,
   isTauri,
   openPath,
+  openUrl,
   readLog,
+  restoreLink,
   saveSettings,
+  scanRegistryResidue,
   scanTools,
 } from "./api";
 import {
@@ -26,7 +34,7 @@ import {
   type ToolGroup,
   type TreeNode,
 } from "./tree";
-import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type LogEntry, type ScanItem, type ToolInfo } from "./types";
+import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ToolInfo } from "./types";
 import { closeTransfer, initTransfer } from "./transfer";
 
 // ============================================================
@@ -145,10 +153,29 @@ const el = {
   optAutoScan: $<HTMLInputElement>("optAutoScan"),
   optSilentUpdate: $<HTMLInputElement>("optSilentUpdate"),
   logOverlay: $<HTMLDivElement>("logOverlay"),
+  updateOverlay: $<HTMLDivElement>("updateOverlay"),
+  updateText: $<HTMLParagraphElement>("updateText"),
+  updateNotes: $<HTMLParagraphElement>("updateNotes"),
   logBody: $<HTMLDivElement>("logBody"),
   addOverlay: $<HTMLDivElement>("addOverlay"),
   addName: $<HTMLInputElement>("addName"),
   addPath: $<HTMLInputElement>("addPath"),
+  diskOverlay: $<HTMLDivElement>("diskOverlay"),
+  tabDiskInfo: $<HTMLButtonElement>("tabDiskInfo"),
+  tabDiskLinks: $<HTMLButtonElement>("tabDiskLinks"),
+  tabDiskRegistry: $<HTMLButtonElement>("tabDiskRegistry"),
+  panelDiskInfo: $<HTMLDivElement>("panelDiskInfo"),
+  panelDiskLinks: $<HTMLDivElement>("panelDiskLinks"),
+  panelDiskRegistry: $<HTMLDivElement>("panelDiskRegistry"),
+  diskList: $<HTMLDivElement>("diskList"),
+  linkList: $<HTMLDivElement>("linkList"),
+  registryList: $<HTMLDivElement>("registryList"),
+  registryResult: $<HTMLDivElement>("registryResult"),
+  registryResultText: $<HTMLDivElement>("registryResultText"),
+  btnOpenRegBackup: $<HTMLButtonElement>("btnOpenRegBackup"),
+  btnScanRegistry: $<HTMLButtonElement>("btnScanRegistry"),
+  btnCleanRegistry: $<HTMLButtonElement>("btnCleanRegistry"),
+  btnRefreshDisk: $<HTMLButtonElement>("btnRefreshDisk"),
   toast: $<HTMLDivElement>("toast"),
 };
 
@@ -168,6 +195,67 @@ function toast(message: string): void {
       el.toast.hidden = true;
     }, 220);
   }, 2400);
+}
+
+// ============================================================
+// 检测更新
+// ============================================================
+let updateChecking = false;
+let latestDownloadUrl: string | null = null;
+/** 启动静默检测的节流窗口：24 小时内不重复请求 */
+const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** 启动时是否需要静默检测（受设置开关与 24 小时节流控制） */
+function shouldSilentCheck(settings: AppSettings): boolean {
+  if (!settings.checkUpdateOnStart) return false;
+  const raw = settings.lastUpdateCheck;
+  if (!raw) return true;
+  const last = Date.parse(raw.replace(" ", "T"));
+  if (Number.isNaN(last)) return true;
+  return Date.now() - last >= UPDATE_CHECK_INTERVAL_MS;
+}
+
+/**
+ * 检测更新。
+ * silent=true（启动时）：只有「发现新版本」才弹窗，无更新/失败都静默；
+ * silent=false（手动点击）：三种结果都必须有明确反馈。
+ */
+async function runUpdateCheck(silent: boolean): Promise<void> {
+  if (updateChecking) return;
+  updateChecking = true;
+  const btn = $("btnCheckUpdate") as HTMLButtonElement;
+  btn.disabled = true;
+  try {
+    const r = await checkUpdate();
+    state.settings.lastUpdateCheck = r.checkedAt;
+    if (r.status === "available" && r.latestVersion) {
+      const alreadySeen = silent && state.settings.lastSeenVersion === r.latestVersion;
+      if (!alreadySeen) {
+        latestDownloadUrl = r.downloadUrl ?? r.homepage ?? null;
+        el.updateText.textContent = `发现新版本 v${r.latestVersion}（当前 v${r.currentVersion}）`;
+        el.updateNotes.textContent = r.notes ?? "";
+        el.updateOverlay.hidden = false;
+        state.settings.lastSeenVersion = r.latestVersion;
+      }
+    } else if (r.status === "error") {
+      if (!silent) toast(r.message ?? "检测更新失败");
+    } else if (!silent) {
+      toast(`已是最新版本 v${r.currentVersion}`);
+    }
+    void saveSettings(state.settings);
+  } catch (e) {
+    if (!silent) toast(`检测更新失败：${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    updateChecking = false;
+    btn.disabled = false;
+  }
+}
+
+/** 关于对话框：版本号取自 tauri.conf.json，不在 HTML 里写死 */
+async function showAbout(): Promise<void> {
+  $("aboutOverlay").hidden = false;
+  const ver = await getAppVersion();
+  if (ver) $("aboutVer").textContent = `版本 v${ver}（桌面版）`;
 }
 
 // ============================================================
@@ -780,11 +868,10 @@ function bindEvents(): void {
   $("btnSettings").addEventListener("click", () => {
     el.settingsOverlay.hidden = false;
   });
-  for (const id of ["btnCloseSettings", "btnSettingsDone"]) {
-    $(id).addEventListener("click", () => {
-      el.settingsOverlay.hidden = true;
-    });
-  }
+  // 设置：主题与开关都是即时生效并落盘，不需要「完成」确认按钮，✕ 或 Esc 关闭即可
+  $("btnCloseSettings").addEventListener("click", () => {
+    el.settingsOverlay.hidden = true;
+  });
   el.settingsOverlay.addEventListener("click", (e) => {
     if (e.target === el.settingsOverlay) el.settingsOverlay.hidden = true;
   });
@@ -796,10 +883,21 @@ function bindEvents(): void {
     state.settings.checkUpdateOnStart = el.optSilentUpdate.checked;
     void saveSettings(state.settings);
   });
-  $("btnCheckUpdate").addEventListener("click", () => toast("已是最新版本（2.0.0）"));
-  $("btnAbout").addEventListener("click", () => {
-    $("aboutOverlay").hidden = false;
+  // 检测更新：手动点击必须有反馈（无更新也要提示），启动时的静默检测不打扰用户
+  $("btnCheckUpdate").addEventListener("click", () => void runUpdateCheck(false));
+  for (const id of ["btnCloseUpdate", "btnUpdateLater"]) {
+    $(id).addEventListener("click", () => {
+      el.updateOverlay.hidden = true;
+    });
+  }
+  el.updateOverlay.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).id === "updateOverlay") el.updateOverlay.hidden = true;
   });
+  $("btnUpdateOpen").addEventListener("click", () => {
+    el.updateOverlay.hidden = true;
+    if (latestDownloadUrl) void openUrl(latestDownloadUrl);
+  });
+  $("btnAbout").addEventListener("click", () => void showAbout());
   for (const id of ["btnCloseAbout", "btnAboutDone"]) {
     $(id).addEventListener("click", () => {
       $("aboutOverlay").hidden = true;
@@ -838,13 +936,47 @@ function bindEvents(): void {
   });
   $("btnConfirmAdd").addEventListener("click", () => void confirmAddTool());
 
+  // 磁盘：磁盘详情 + 联接健康 + 注册表残留
+  $("btnDisk").addEventListener("click", () => void openDiskDialog());
+  for (const id of ["btnCloseDisk", "btnDiskDone"]) {
+    $(id).addEventListener("click", closeDiskDialog);
+  }
+  el.diskOverlay.addEventListener("click", (e) => {
+    if (e.target === el.diskOverlay) closeDiskDialog();
+  });
+  el.btnRefreshDisk.addEventListener("click", () => {
+    void loadDiskData();
+    // 停在注册表页签时，刷新也要重扫一次
+    if (diskTab === "registry") void loadRegistryResidue();
+  });
+  el.tabDiskInfo.addEventListener("click", () => setDiskTab("info"));
+  el.tabDiskLinks.addEventListener("click", () => setDiskTab("links"));
+  el.tabDiskRegistry.addEventListener("click", () => setDiskTab("registry"));
+  el.linkList.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-restore-link]");
+    if (btn?.dataset.restoreLink) void restoreFromLinkList(btn.dataset.restoreLink);
+  });
+  el.btnScanRegistry.addEventListener("click", () => void loadRegistryResidue());
+  el.btnCleanRegistry.addEventListener("click", () => void cleanRegistryChecked());
+  el.btnOpenRegBackup.addEventListener("click", () => void openRegistryBackup());
+  el.registryList.addEventListener("change", (e) => {
+    const input = e.target as HTMLInputElement;
+    const key = input.dataset.regCheck;
+    if (!key) return;
+    if (input.checked) registryChecked.add(key);
+    else registryChecked.delete(key);
+    updateRegistryActions();
+  });
+
   // 键盘
   document.addEventListener("keydown", (e) => {
     if (e.key === "F5") {
       e.preventDefault();
       scanAllTools();
     } else if (e.key === "Escape") {
-      for (const overlay of [el.settingsOverlay, el.logOverlay, el.addOverlay]) overlay.hidden = true;
+      for (const overlay of [el.settingsOverlay, el.logOverlay, el.addOverlay, el.updateOverlay, el.diskOverlay]) {
+        overlay.hidden = true;
+      }
       closeTransfer();
     }
   });
@@ -897,6 +1029,284 @@ async function showLog(): Promise<void> {
 }
 
 // ============================================================
+// 磁盘（磁盘详情 + 联接健康 + 注册表残留）
+// ============================================================
+type DiskTab = "info" | "links" | "registry";
+
+let diskTab: DiskTab = "info";
+// 防重入：刷新/打开时已有请求在跑就不再叠加
+let diskLoading = false;
+// 注册表残留：进入页签才扫一次，之后靠「扫描」按钮重扫
+let registryLoading = false;
+let registryScanned = false;
+let registryItems: RegistryResidue[] = [];
+// 勾选的注册表键（keyPath），清理成功后清空
+let registryChecked = new Set<string>();
+// 最近一次清理的备份目录，供「打开备份目录」使用
+let registryBackupDir = "";
+
+/** 联接状态 → 界面文案与徽标配色（复用 .risk 的语义色） */
+const LINK_STATUS_META: Record<LinkStatus, { label: string; cls: string }> = {
+  ok: { label: "正常", cls: "safe" },
+  targetMissing: { label: "目标缺失", cls: "danger" },
+  linkMissing: { label: "联接缺失", cls: "notice" },
+  notLink: { label: "非联接目录", cls: "confirm" },
+};
+
+/** 后端抛出的错误统一取可读文本（Rust 侧已是中文） */
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** 对话框内的空状态 / 错误提示 */
+function diskHint(text: string, isError = false): string {
+  return `<div class="log-empty${isError ? " disk-err" : ""}">${esc(text)}</div>`;
+}
+
+/** 页签只切显示；注册表残留是重量级扫描，仅首次进入该页签时触发 */
+function setDiskTab(tab: DiskTab): void {
+  diskTab = tab;
+  const isInfo = tab === "info";
+  const isLinks = tab === "links";
+  const isRegistry = tab === "registry";
+  el.tabDiskInfo.classList.toggle("on", isInfo);
+  el.tabDiskLinks.classList.toggle("on", isLinks);
+  el.tabDiskRegistry.classList.toggle("on", isRegistry);
+  el.tabDiskInfo.setAttribute("aria-selected", String(isInfo));
+  el.tabDiskLinks.setAttribute("aria-selected", String(isLinks));
+  el.tabDiskRegistry.setAttribute("aria-selected", String(isRegistry));
+  el.panelDiskInfo.hidden = !isInfo;
+  el.panelDiskLinks.hidden = !isLinks;
+  el.panelDiskRegistry.hidden = !isRegistry;
+  if (isRegistry && !registryScanned && !registryLoading) void loadRegistryResidue();
+}
+
+function renderDiskInventory(inv: DiskInventory): void {
+  if (inv.disks.length === 0) {
+    el.diskList.innerHTML = diskHint("未发现磁盘信息");
+    return;
+  }
+  el.diskList.innerHTML = inv.disks
+    .map((disk) => {
+      const rows = disk.partitions.length
+        ? disk.partitions
+            .map(
+              (p) => `<tr>
+            <td class="mono">${disk.index}:${p.number}</td>
+            <td class="mono">${p.letter ? esc(p.letter) : `<span class="dim">无盘符</span>`}</td>
+            <td>${p.fileSystem ? esc(p.fileSystem) : `<span class="dim">未知</span>`}</td>
+            <td class="num">${esc(formatSize(p.sizeBytes))}</td>
+          </tr>`,
+            )
+            .join("")
+        : `<tr><td class="dim" colspan="4">该磁盘上没有可识别的分区</td></tr>`;
+      return `<div class="disk-sec">
+        <div class="disk-head">
+          <b>${esc(disk.model)}</b>
+          <span class="dim">${esc(disk.partitionTable)} · ${esc(formatSize(disk.sizeBytes))}</span>
+        </div>
+        <table class="disk-table">
+          <thead>
+            <tr><th>磁盘:分区</th><th>盘符</th><th>文件系统</th><th class="num">大小</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderLinkDiagnoses(list: LinkDiagnosis[]): void {
+  if (list.length === 0) {
+    el.linkList.innerHTML = diskHint("未发现空间搬家的联接记录");
+    return;
+  }
+  const rows = list
+    .map((d) => {
+      const meta = LINK_STATUS_META[d.status] ?? LINK_STATUS_META.notLink;
+      // 只有状态异常的行才给「还原到原位置」
+      const act =
+        d.status === "ok"
+          ? ""
+          : `<button class="mbtn" type="button" data-restore-link="${esc(d.linkPath)}">还原到原位置</button>`;
+      const moved = d.movedAt ? ` <span class="dim">（搬于 ${esc(d.movedAt)}）</span>` : "";
+      return `<tr>
+        <td class="mono" title="${esc(d.linkPath)}">${esc(d.linkPath)}</td>
+        <td class="mono" title="${esc(d.targetPath)}">${esc(d.targetPath)}</td>
+        <td><span class="risk ${meta.cls}">${meta.label}</span></td>
+        <td class="note" title="${esc(d.detail)}">${esc(d.detail)}${moved}</td>
+        <td class="col-act">${act}</td>
+      </tr>`;
+    })
+    .join("");
+  el.linkList.innerHTML = `<table class="disk-table links">
+    <thead>
+      <tr><th>原位置</th><th>目标位置</th><th>状态</th><th>说明</th><th class="col-act"></th></tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+/** 并行拉取磁盘详情与联接健康；两个数据源互不牵连，一个失败不影响另一个 */
+async function loadDiskData(): Promise<void> {
+  if (diskLoading) return;
+  diskLoading = true;
+  el.btnRefreshDisk.disabled = true;
+  el.diskList.innerHTML = diskHint("正在读取磁盘信息…");
+  el.linkList.innerHTML = diskHint("正在检查联接健康…");
+  const [disks, links] = await Promise.allSettled([diskInventory(), diagnoseLinks()]);
+  if (disks.status === "fulfilled") renderDiskInventory(disks.value);
+  else el.diskList.innerHTML = diskHint(`读取磁盘信息失败：${errText(disks.reason)}`, true);
+  if (links.status === "fulfilled") renderLinkDiagnoses(links.value);
+  else el.linkList.innerHTML = diskHint(`检查联接健康失败：${errText(links.reason)}`, true);
+  diskLoading = false;
+  el.btnRefreshDisk.disabled = false;
+}
+
+// ============================================================
+// 注册表残留（第三个页签）
+// ============================================================
+/** 「清理选中」可用性：加载中或没勾选时禁用 */
+function updateRegistryActions(): void {
+  el.btnCleanRegistry.disabled = registryLoading || registryChecked.size === 0;
+}
+
+/** 渲染残留清单；空列表走空状态文案，不显示表格 */
+function renderRegistry(): void {
+  if (registryItems.length === 0) {
+    el.registryList.innerHTML = diskHint("未发现 AI 工具的注册表残留（工具库里的程序都已安装，或没有对应卸载项）");
+    updateRegistryActions();
+    return;
+  }
+  const rows = registryItems
+    .map((r) => {
+      const checked = registryChecked.has(r.keyPath) ? " checked" : "";
+      return `<tr>
+        <td class="col-check"><input class="ck" type="checkbox" data-reg-check="${esc(r.keyPath)}"${checked} aria-label="选择 ${esc(
+          r.displayName,
+        )}" /></td>
+        <td>${esc(r.displayName)}</td>
+        <td class="mono">${r.version ? esc(r.version) : `<span class="dim">未知</span>`}</td>
+        <td>${r.publisher ? esc(r.publisher) : `<span class="dim">未知</span>`}</td>
+        <td class="mono" title="${esc(r.keyPath)}">${esc(r.keyPath)}</td>
+      </tr>`;
+    })
+    .join("");
+  el.registryList.innerHTML = `<table class="disk-table registry">
+    <thead>
+      <tr><th class="col-check"></th><th>程序名</th><th>版本</th><th>发布者</th><th>注册表键</th></tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+  updateRegistryActions();
+}
+
+/** 扫描注册表残留（只读）；失败给出中文错误，不清空已有勾选以外的任何状态 */
+async function loadRegistryResidue(): Promise<void> {
+  if (registryLoading) return;
+  registryLoading = true;
+  el.btnScanRegistry.disabled = true;
+  el.registryList.innerHTML = diskHint("正在扫描注册表残留…");
+  updateRegistryActions();
+  try {
+    const list = await scanRegistryResidue();
+    registryItems = list;
+    // 重扫后剔除已消失的键，避免清理时带上不存在的项
+    const alive = new Set(list.map((r) => r.keyPath));
+    registryChecked = new Set([...registryChecked].filter((key) => alive.has(key)));
+    registryScanned = true;
+    renderRegistry();
+  } catch (err) {
+    registryItems = [];
+    registryChecked.clear();
+    el.registryList.innerHTML = diskHint(`扫描注册表残留失败：${errText(err)}`, true);
+  } finally {
+    registryLoading = false;
+    el.btnScanRegistry.disabled = false;
+    updateRegistryActions();
+  }
+}
+
+/** 渲染上一次清理结果：删除/失败数量 + 备份目录 + 每个键的处理结果 */
+function renderRegistryResult(report: RegistryCleanReport): void {
+  registryBackupDir = report.backupDir;
+  el.registryResult.hidden = false;
+  el.registryResult.classList.toggle("err", report.failed > 0);
+  const lines = [`已删除 ${report.removed} 个，失败 ${report.failed} 个；备份目录：${report.backupDir}`];
+  if (report.failed > 0) {
+    lines.push("失败项多为 HKLM 下的键，需要以管理员身份运行本程序后才能删除。");
+  }
+  lines.push(...report.details);
+  el.registryResultText.innerHTML = lines.map((line) => esc(line)).join("<br>");
+}
+
+/** 清理勾选的注册表键：二次确认 → 后端备份并整键删除 → 提示结果并自动重扫 */
+async function cleanRegistryChecked(): Promise<void> {
+  const keys = [...registryChecked];
+  if (keys.length === 0) return;
+  const count = keys.length;
+  const ok = window.confirm(
+    `确认清理注册表残留？\n\n` +
+      `· 将删除 ${count} 个注册表键（整键删除，对应卸载项会从「程序和功能」消失）\n` +
+      `· 删除前会在备份目录生成 .reg 文件，可用它手工还原\n` +
+      `· 注册表删除无法用回收站还原，请确认这些程序确实不再使用`,
+  );
+  if (!ok) return;
+
+  el.btnCleanRegistry.disabled = true;
+  try {
+    const report = await cleanRegistryResidue(keys);
+    registryChecked.clear();
+    renderRegistryResult(report);
+    const summary = `已删除 ${report.removed} 个，失败 ${report.failed} 个`;
+    toast(report.failed > 0 ? `${summary}（失败项可能需要管理员权限）` : summary);
+    await loadRegistryResidue();
+  } catch (err) {
+    toast(`清理注册表残留失败：${errText(err)}`);
+  } finally {
+    updateRegistryActions();
+  }
+}
+
+/** 打开最近一次清理的备份目录 */
+async function openRegistryBackup(): Promise<void> {
+  if (!registryBackupDir) return;
+  try {
+    await openPath(registryBackupDir);
+  } catch (err) {
+    toast(`打开备份目录失败：${errText(err)}`);
+  }
+}
+
+async function openDiskDialog(): Promise<void> {
+  el.diskOverlay.hidden = false;
+  // 注册表残留页签由 setDiskTab 按需触发扫描，这里不主动扫
+  setDiskTab(diskTab);
+  await loadDiskData();
+}
+
+function closeDiskDialog(): void {
+  el.diskOverlay.hidden = true;
+}
+
+/** 把某条异常的联接还原到原位置；成功后刷新联接列表 */
+async function restoreFromLinkList(link: string): Promise<void> {
+  const ok = window.confirm(`确认把该目录还原到原位置？\n\n${link}\n\n会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据。`);
+  if (!ok) return;
+  try {
+    const res = await restoreLink(link);
+    if (!res.ok) {
+      toast(`还原失败：${res.error || "未知原因"}`);
+      return;
+    }
+    toast(`已还原到原位置：${res.sizeHuman}`);
+    await loadDiskData();
+  } catch (err) {
+    toast(`还原失败：${errText(err)}`);
+  }
+}
+
+// ============================================================
 // 渲染汇总 & 启动
 // ============================================================
 function renderAll(): void {
@@ -904,9 +1314,50 @@ function renderAll(): void {
   renderTable();
 }
 
+// 左右侧栏拖拽调宽：分隔条 mousedown → 全局 mousemove 改 --sidebar-w → mouseup 记忆到 localStorage
+function initSidebarResize(): void {
+  const divider = document.getElementById("sideDivider");
+  const workspace = document.querySelector<HTMLElement>(".workspace");
+  const sidebar = document.querySelector<HTMLElement>(".sidebar");
+  if (!divider || !workspace || !sidebar) return;
+
+  const MIN_W = 180;
+  const MAX_W = 420;
+  const saved = Number(localStorage.getItem("aisk.sidebarW"));
+  if (saved >= MIN_W && saved <= MAX_W) {
+    workspace.style.setProperty("--sidebar-w", `${saved}px`);
+  }
+
+  let dragging = false;
+  let startX = 0;
+  let startW = 0;
+
+  divider.addEventListener("mousedown", (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startW = sidebar.getBoundingClientRect().width;
+    divider.classList.add("active");
+    document.body.classList.add("sidebar-resizing");
+    e.preventDefault();
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const w = Math.min(MAX_W, Math.max(MIN_W, Math.round(startW + e.clientX - startX)));
+    workspace.style.setProperty("--sidebar-w", `${w}px`);
+  });
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false;
+    divider.classList.remove("active");
+    document.body.classList.remove("sidebar-resizing");
+    localStorage.setItem("aisk.sidebarW", String(Math.round(sidebar.getBoundingClientRect().width)));
+  });
+}
+
 async function bootstrap(): Promise<void> {
   buildThemeControls();
   bindEvents();
+  initSidebarResize();
   initTransfer(() => setStatus("搬家结果已写入操作记录 · 可重新扫描查看最新占用"));
 
   try {
@@ -926,6 +1377,9 @@ async function bootstrap(): Promise<void> {
 
   const installed = state.tools.filter((t) => t.installed).length;
   setStatus(`就绪 · 已发现 ${installed} 个已安装工具 · F5 快速扫描`);
+
+  // 启动静默检测更新：无更新或失败都不打扰用户（受 24 小时节流）
+  if (shouldSilentCheck(state.settings)) void runUpdateCheck(true);
 
   if (state.settings.autoScanOnStart) {
     scanAllTools();

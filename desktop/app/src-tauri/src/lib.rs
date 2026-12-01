@@ -10,7 +10,11 @@ use serde::{Deserialize, Serialize};
 use spacekeeper_core as core;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+mod links;
+mod disk;
+mod registry;
 mod transfer;
+mod update;
 
 /// 内置工具库：编译期嵌入，保证绿色版复制到任何机器都能用
 const BUILTIN_TOOLS: &str = include_str!("../../../../app/Data/tools.json");
@@ -77,6 +81,10 @@ struct AppSettings {
     theme: String,
     auto_scan_on_start: bool,
     check_update_on_start: bool,
+    /// 上次检测更新的时间（本地时间串），用于启动时的 24 小时节流
+    last_update_check: Option<String>,
+    /// 已提示过的新版本号，避免同一版本每次启动都弹窗
+    last_seen_version: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -85,6 +93,8 @@ impl Default for AppSettings {
             theme: "deep-blue-black".to_string(),
             auto_scan_on_start: false,
             check_update_on_start: true,
+            last_update_check: None,
+            last_seen_version: None,
         }
     }
 }
@@ -343,6 +353,37 @@ fn open_path(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// 用系统默认浏览器打开 http/https 链接（检测更新时跳下载页用）
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("只允许打开 http/https 链接".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // 第一个空参数是 start 命令的窗口标题占位，不能省
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| format!("打开链接失败：{e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("打开链接失败：{e}"))?;
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("打开链接失败：{e}"))?;
+    }
+    Ok(())
+}
+
 // ============================================================
 // 自定义工具
 // ============================================================
@@ -389,6 +430,7 @@ fn add_custom_tool(
             risk: "danger".to_string(),
             note: "用户自定义目录：请确认内容后再清理".to_string(),
         }],
+        temp_paths: Vec::new(),
     };
 
     let custom_path = custom_tools_path(&app)?;
@@ -629,7 +671,13 @@ pub fn run() {
             inspect_path,
             move_with_link,
             link_existing,
-            restore_link
+            restore_link,
+            open_url,
+            update::check_update,
+            disk::disk_inventory,
+            links::diagnose_links,
+            registry::scan_registry_residue,
+            registry::clean_registry_residue
         ])
         .run(tauri::generate_context!())
         .expect("AI SpaceKeeper 启动失败");

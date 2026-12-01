@@ -15,19 +15,21 @@
 
 ## 2. 仓库里有两套实现（先搞清楚这一点）
 
-| 对&nbsp;比&nbsp;项 | 旧版（稳定、已发布） | 新版（Tauri 桌面版，开发中） |
+> **术语**：本文档（及全仓库文档）统一称 PowerShell 5.1 + WinForms 实现为「轻量版」（绿色免安装，仅 Windows），Tauri 2 + Rust 跨平台实现为「桌面版」。早期文档里出现的「绿色版 / 绿色包」「旧版 / 新版」即分别对应这两者。
+
+| 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2，开发中） |
 |---|---|---|
 | 目录 | `app/` | `desktop/` |
-| 版本 | `0.4.1`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.0.0`（`desktop/app/package.json`、`tauri.conf.json`、`Cargo.toml`） |
+| 版本 | `2.1.0`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.1.0`（`desktop/app/package.json`、`tauri.conf.json`、`Cargo.toml`） |
 | 技术栈 | PowerShell 5.1 + WinForms + C# 启动器 | Tauri 2 + Rust（`spacekeeper-core`）+ 原生 TS/Vite |
 | 入口 | `app/AI-SpaceKeeper.exe`（由 `app/build-exe.ps1` 生成）或 `app/启动AI空间管家.bat` | `desktop/app`（`npx tauri dev` / `npx tauri build`） |
 | 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，约 3200 行） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
 | 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 尚未发布安装包 |
 | 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家已可用；发布链路待完善 |
 
-**两套实现共享同一份工具库**：`app/Data/tools.json`。新版的 Rust 后端在编译期用
+**两套实现共享同一份工具库**：`app/Data/tools.json`。桌面版的 Rust 后端在编译期用
 `include_str!("../../../../app/Data/tools.json")` 把它嵌进二进制（见
-[desktop/app/src-tauri/src/lib.rs](desktop/app/src-tauri/src/lib.rs)）。**改工具库只需改这一个 JSON，但改完必须重新编译新版。**
+[desktop/app/src-tauri/src/lib.rs](desktop/app/src-tauri/src/lib.rs)）。**改工具库只需改这一个 JSON，但改完必须重新编译桌面版。**
 
 两套实现的关系是「同一产品的两条技术路线」，不是主从关系。修 bug 前先确认用户说的是哪一版。
 
@@ -37,7 +39,7 @@
 
 ```
 ai-spaceKeeper/
-├─ app/                              # 旧版 PowerShell 绿色版
+├─ app/                              # 轻量版（PowerShell 5.1 + WinForms）
 │  ├─ SpaceKeeper.psd1 / .psm1       # 模块清单与入口
 │  ├─ Private/
 │  │  ├─ ToolDatabase.ps1            # 18 款 AI 工具定义（与 Data/tools.json 配套）
@@ -51,13 +53,16 @@ ai-spaceKeeper/
 │  ├─ build-exe.ps1                  # 用系统 csc 编译启动器
 │  ├─ AI-SpaceKeeper.exe             # 已编译启动器（入库）
 │  └─ 启动AI空间管家.bat
-├─ desktop/                          # 新版 Tauri 2 桌面版
+├─ desktop/                          # 桌面版（Tauri 2）
 │  ├─ core/                          # Rust 扫描核心 crate：spacekeeper-core
 │  │  └─ src/lib.rs                  # 数据模型、路径解析、体积统计、风险评估、关联识别、扫描主流程
 │  ├─ app/                           # Tauri 应用
 │  │  ├─ src-tauri/src/single_instance.rs  # 全局单实例（Win: CreateMutexW / Unix: sem_open）
 │  │  ├─ src-tauri/src/lib.rs        # 命令层：工具库/扫描/清理/日志/设置/自定义目录
 │  │  ├─ src-tauri/src/transfer.rs   # 空间搬家：预检、robocopy、目录联接、还原、单测
+│  │  ├─ src-tauri/src/disk.rs       # 只读磁盘盘点（Windows PowerShell / Linux lsblk），单测
+│  │  ├─ src-tauri/src/links.rs      # 空间搬家联接体检：从操作日志还原联接并判定状态，单测
+│  │  ├─ src-tauri/src/update.rs     # 检测更新：拉取 app/version.json 并比对版本，单测
 │  │  ├─ src-tauri/src/main.rs       # 调用 ai_spacekeeper_lib::run()
 │  │  ├─ index.html                  # 界面骨架（标题栏/侧栏/表格/详情/各对话框）
 │  │  └─ src/
@@ -68,9 +73,9 @@ ai-spaceKeeper/
 │  │     ├─ types.ts                 # 与 Rust serde 模型对应的 TS 类型
 │  │     ├─ mock.ts                  # 浏览器调试用模拟数据
 │  │     └─ styles/tokens.css|app.css# 主题变量与界面样式
-│  └─ scan-probe/                    # 只读 CLI：输出扫描 JSON，用于和旧版逐字段比对
+│  └─ scan-probe/                    # 只读 CLI：输出扫描 JSON，用于和轻量版逐字段比对
 ├─ design/                           # 主题原型、图标生成与预览（设计资产，不参与构建）
-├─ dist/AI-SpaceKeeper-Green.zip     # 旧版绿色包（下载产物，故意入库）
+├─ dist/AI-SpaceKeeper-Green.zip     # 轻量版绿色包（下载产物，故意入库）
 ├─ docs/                             # 文档集合，见第 9 节
 │  ├─ 调研报告.md                     # 18 款工具数据目录调研原始数据
 │  └─ archive/                        # 历史归档（竞品分析、早期对话），不作为现状依据
@@ -82,7 +87,7 @@ ai-spaceKeeper/
 
 ## 4. 运行、构建、测试（命令都验证过）
 
-### 4.1 旧版（PowerShell）
+### 4.1 轻量版（PowerShell）
 
 ```powershell
 # 直接运行（无需打包）
@@ -92,14 +97,14 @@ ai-spaceKeeper/
 Import-Module .\app\SpaceKeeper.psd1 -Force -DisableNameChecking
 (Get-Command -Module SpaceKeeper).Name
 
-# 重新编译绿色版启动器
+# 重新编译轻量版启动器
 powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1
 ```
 
 无单元测试框架。验证靠：PowerShell 语法解析 0 错误 + 编译成功 + GUI 截图/进程/日志（见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 7 节）。
 
-### 4.2 新版（Tauri 2）
+### 4.2 桌面版（Tauri 2）
 
 ```powershell
 cd desktop\app
@@ -128,7 +133,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 3. **`npx tauri dev` 需要 cargo 在 PATH 里**，否则报“cargo not found”。
 4. Vite 固定端口 `5183`（见 `tauri.conf.json` 的 `devUrl`）；端口被占用时先结束旧进程。
 5. 本仓库的自动化 Shell 环境不支持 `cmd /c`；需要命令行时用 PowerShell 语法。
-6. **不要修改** `dist/AI-SpaceKeeper-Green.zip` 之外的发布产物；绿色包更新流程见
+6. **不要修改** `dist/AI-SpaceKeeper-Green.zip` 之外的发布产物；轻量版绿色包更新流程见
    [docs/项目说明.md](docs/项目说明.md) 第 8 节。
 7. 本地日志/设置/编译产物已被 `.gitignore` 排除：`app/logs/`、`app/GUI/*.log`、
    `desktop/**/target/`、`desktop/app/node_modules/`、`desktop/app/dist/`、`app/Data/settings.json`。
@@ -137,7 +142,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 
 ## 5. 代码约定（改之前必须遵守）
 
-### 5.1 旧版 PowerShell
+### 5.1 轻量版 PowerShell
 
 1. 所有 `.ps1/.psm1/.psd1` **必须 UTF-8 with BOM**（PS 5.1 读无 BOM 的 UTF-8 会乱码/解析错）。
 2. 按钮只能通过 `New-Btn` 创建，`kind` 只能是 `primary / danger / ghost`；`Tag` 记录语义，
@@ -150,7 +155,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
    `op_Addition` 崩溃）。
 8. 新增模块命令要同步导出到 `SpaceKeeper.psd1` 的 `FunctionsToExport`。
 
-### 5.2 新版 Rust / TypeScript
+### 5.2 桌面版 Rust / TypeScript
 
 1. **校验放后端**：路径合法性、NTFS、空间、关键目录保护都在 Rust 里做，前端只展示预检结果。
 2. 命令返回 `Result<T, String>`，错误信息必须是**能直接给用户看的中文**。
@@ -177,11 +182,11 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 - **安全清理**：默认移入回收站；清理前二次确认；检测目录联接并跳过。
 - **空间搬家（核心差异功能）**：`robocopy /MOVE` 搬到其他盘 → 原位置建**目录联接**
   （`mklink /J`，普通权限）→ 软件无感知。失败自动搬回；支持只建链接（模式B）与还原。
-- **全局单实例**：新旧两版共用同一命名互斥量 `Global\AI_SpaceKeeper_SingleInstance_v2`，
-  全局同时只允许一个实例。**互斥由旧版 C# Launcher（或新版 Rust）持锁负责；
+- **全局单实例**：轻量版与桌面版共用同一命名互斥量 `Global\AI_SpaceKeeper_SingleInstance_v2`，
+  全局同时只允许一个实例。**互斥由轻量版 C# Launcher（或桌面版 Rust）持锁负责；
   GUI.ps1 只做进程兜底并激活已有窗口，绝不能再自建同名 Mutex**——GUI 与 Launcher
   各自持锁会互相冲突，导致 GUI 永远被拦（已踩过的坑，详见 docs/本次修复总结.md）。
-- **操作日志**：`operations.jsonl`（旧版在 `app/logs/`，新版在应用数据目录 `logs/`）。
+- **操作日志**：`operations.jsonl`（轻量版在 `app/logs/`，桌面版在应用数据目录 `logs/`）。
 - **八套主题**：标准模式（星海/琥珀/极光/晴空）+ 护眼模式（墨夜/暖檀/苔青/素白），
   两版默认均为「星海」。
 
@@ -189,15 +194,15 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 
 ## 7. 当前状态与已知问题
 
-**旧版 v0.4.1**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
+**轻量版 v2.1.0**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
 转移功能端到端回归、停止清理时的结果汇总、打包版本号一致性（详见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
 
-**新版 2.0.0**：扫描/清理/设置/自定义目录/空间搬家可用；`cargo test` Windows 6/6、Linux 3/3、`npm run build` 通过；
-已有真实 GUI 搬家与还原实测记录。尚未完成：安装包发布、托盘/定时、部分旧版功能对齐
+**桌面版 2.1.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新可用；`cargo test` Windows 6/6、Linux 3/3、`npm run build` 通过；
+已有真实 GUI 搬家与还原实测记录。尚未完成：安装包发布、托盘/定时、部分轻量版功能对齐
 （占用检测、检测更新 UI、深度分析详情等，具体以实际代码为准）。
 
-**平台限制**：绿色版仅 Windows；桌面版支持 Windows / Linux / macOS，后两者使用 POSIX 符号链接，
+**平台限制**：轻量版仅 Windows；桌面版支持 Windows / Linux / macOS，后两者使用 POSIX 符号链接，
 无 NTFS 限制，构建方式见 [docs/跨平台构建.md](docs/跨平台构建.md)。Windows 版无代码签名，
 首次运行可能触发 SmartScreen。
 
@@ -238,22 +243,23 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 
 | 需求 | 改哪里 |
 |---|---|
-| 新增/修正某款 AI 工具的路径 | `app/Data/tools.json`（必要时同步 `app/Private/ToolDatabase.ps1`），然后重编新版 |
-| 调整风险判断规则 | 旧版 `app/Private/Helpers.ps1`；新版 `desktop/core/src/lib.rs` 的 `rules()` / `assess()` |
-| 调整路径中文解释 | 旧版 `Get-PathDescription`；新版 `path_description()` |
-| 调整关联反显 | 旧版 `Get-PathAssociation`；新版 `path_association()` |
-| 改界面/交互 | 旧版 `app/GUI/AI-SpaceKeeper-GUI.ps1`；新版 `desktop/app/index.html` + `src/main.ts` + `styles/` |
-| 改主题 | 旧版 `$script:ThemeDefs` + `Apply-Theme`；新版 `styles/tokens.css` + `THEMES` |
+| 新增/修正某款 AI 工具的路径 | `app/Data/tools.json`（必要时同步 `app/Private/ToolDatabase.ps1`），然后重编桌面版 |
+| 调整风险判断规则 | 轻量版 `app/Private/Helpers.ps1`；桌面版 `desktop/core/src/lib.rs` 的 `rules()` / `assess()` |
+| 调整路径中文解释 | 轻量版 `Get-PathDescription`；桌面版 `path_description()` |
+| 调整关联反显 | 轻量版 `Get-PathAssociation`；桌面版 `path_association()` |
+| 改界面/交互 | 轻量版 `app/GUI/AI-SpaceKeeper-GUI.ps1`；桌面版 `desktop/app/index.html` + `src/main.ts` + `styles/` |
+| 改主题 | 轻量版 `$script:ThemeDefs` + `Apply-Theme`；桌面版 `styles/tokens.css` + `THEMES` |
 | 改空间搬家逻辑 | `desktop/app/src-tauri/src/transfer.rs`（+ `src/transfer.ts` 交互） |
-| 改旧版转移目录 | `app/Private/Helpers.ps1` 的 `Move-ToLinkedLocation` / `New-DirectoryJunction` |
+| 改轻量版转移目录 | `app/Private/Helpers.ps1` 的 `Move-ToLinkedLocation` / `New-DirectoryJunction` |
 | 改发布流程 | `app/build-exe.ps1`、`app/version.json`、`dist/`（注意版本号一致性） |
 
 ---
 
 ## 11. 不要做的事
 
-- 不要引入注册表清理、驱动管理、全盘 MFT 快扫（与产品定位冲突）。
-- 不要把删除改成永久删除（默认必须回收站）。
+- 注册表**只允许受限清理**：仅限三个 `Uninstall` 根键（HKLM / HKLM\WOW6432Node / HKCU）下、能匹配 `tools.json` 工具名且该工具判定为未安装的残留项；删除前必须 `reg export` 备份、备份失败即跳过、只整键删除。禁止触碰 `HKEY_CLASSES_ROOT`、`Services`、`COM`、`Policies`、`Run`，禁止值级"无效项"扫描。
+- 不要引入改盘符/盘符整理/挂载隐藏分区、驱动管理、全盘 MFT 快扫（与产品定位冲突）。
+- 不要把删除改成永久删除（默认必须回收站；注册表属例外，必须备份）。
 - 不要在前端伪造后端校验（安全校验必须在 Rust / PowerShell 层）。
 - 不要提交 `app/logs/`、`app/Data/settings.json`、`node_modules/`、`target/`、截图等本地产物。
 - 不要在未验证的情况下声称修复完成；不要未经要求提交/推送。

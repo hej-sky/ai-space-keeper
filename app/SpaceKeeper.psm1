@@ -20,5 +20,9 @@ Export-ModuleMember -Function @(
     'Get-PathLinkage',
     'Move-ToLinkedLocation',
     'Restore-TransferredDirectory',
-    'Stop-LockProcess'
+    'Stop-LockProcess',
+    'Get-DiskInventory',
+    'Get-LinkDiagnosis',
+    'Get-RegistryResidue',
+    'Clear-RegistryResidue'
 )

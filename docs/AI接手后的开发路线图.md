@@ -46,14 +46,14 @@
 | --- | --- | --- | --- |
 | 0 接手校准 | 确认环境、基线、版本、文档可信 | 无 | 构建与测试全绿，基线记录入库 |
 | 1 质量基线 | 让「改坏了」能被立刻发现，文档不漂移 | 阶段 0 | 两版扫描一致性可自动比对；发布检查可复现；文档链接 0 失效 |
-| 2 旧版稳定化 | 修完绿色版 v0.4.1 的 P0 体验问题 | 阶段 0 | 新绿色包通过全部回归清单 |
-| 3 桌面版发布 | 让新版可以被普通用户安装/运行 | 阶段 1 | 安装包/便携包可分发，版本号统一 |
-| 4 桌面版对齐 | 补齐旧版已有能力，减少两版差异 | 阶段 3 | 功能对照表中「缺失」项清零 |
+| 2 轻量版稳定化 | 修完轻量版 2.1.0 的 P0 体验问题 | 阶段 0 | 新轻量版绿色包通过全部回归清单 |
+| 3 桌面版发布 | 让桌面版可以被普通用户安装/运行 | 阶段 1 | 安装包/便携包可分发，版本号统一 |
+| 4 桌面版对齐 | 补齐轻量版已有能力，减少两版差异 | 阶段 3 | 功能对照表中「缺失」项清零 |
 | 5 成熟能力 | 排序、排除、缓存、报告、托盘定时 | 阶段 2/4 | 至少 3 项上线且可验证 |
 | 6 远期 | 撤销向导、可视化、多语言、卸载联动 | 阶段 5 | 按需启动，不阻塞主线 |
 
-> 为什么先做旧版而不是新版：绿色版是**当前唯一已发布、用户能下载**的形态，
-> 它的 P0 问题直接影响现有用户；新版发布链路没打通前，不应把全部精力压在功能对齐上。
+> 为什么先做轻量版而不是桌面版：轻量版是**当前唯一已发布、用户能下载**的形态，
+> 它的 P0 问题直接影响现有用户；桌面版发布链路没打通前，不应把全部精力压在功能对齐上。
 
 ---
 
@@ -61,11 +61,11 @@
 
 ### AI-00 建立本机基线
 
-- [ ] 读 [AGENTS.md](../AGENTS.md) 第 2–5 节，确认「旧版 / 新版」边界。
-- [ ] 旧版：`powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1` 成功。
-- [ ] 新版前端：`cd desktop\app; npm install; npm run build` 成功。
-- [ ] 新版核心：`cd desktop\core; cargo test` → 8 passed。
-- [ ] 新版壳：`cd desktop\app\src-tauri; cargo test` → 6 passed（需 MSVC 环境）。
+- [ ] 读 [AGENTS.md](../AGENTS.md) 第 2–5 节，确认「轻量版 / 桌面版」边界。
+- [ ] 轻量版：`powershell -ExecutionPolicy Bypass -File .\app\build-exe.ps1` 成功。
+- [ ] 桌面版前端：`cd desktop\app; npm install; npm run build` 成功。
+- [ ] 桌面版核心：`cd desktop\core; cargo test` → 8 passed。
+- [ ] 桌面版壳：`cd desktop\app\src-tauri; cargo test` → 6 passed（需 MSVC 环境）。
 - [ ] 记录版本：`app/version.json`、`SpaceKeeper.psd1`、`package.json`、`tauri.conf.json`、`Cargo.toml` 是否一致。
 - [ ] 检查文档链接：README / AGENTS / docs 下所有 `.md` 相对链接可打开。
 
@@ -79,7 +79,7 @@
 | `cargo` 找不到 | 用 `%USERPROFILE%\.cargo\bin\cargo.exe`，或加入 PATH |
 | `cl.exe` / `link.exe` 找不到 | 先跑 `vcvars64.bat`，或按 AGENTS 4.3 设置 `PATH/INCLUDE/LIB` |
 | `npm run build` 类型错误 | 先修类型，不要绕过 `tsc --noEmit` |
-| 旧版编译失败 | 检查 `csc.exe` 是否存在、`AI-SpaceKeeper.ico` 是否被占用 |
+| 轻量版编译失败 | 检查 `csc.exe` 是否存在、`AI-SpaceKeeper.ico` 是否被占用 |
 
 ---
 
@@ -87,12 +87,12 @@
 
 ### AI-01 两版扫描结果一致性比对
 
-**问题**：旧版 PowerShell 与新版 Rust 各有一份扫描/风险评估实现，规则容易分叉。
+**问题**：轻量版 PowerShell 与桌面版 Rust 各有一份扫描/风险评估实现，规则容易分叉。
 
 **做法**：
 
 1. 用 `desktop/scan-probe` 对指定工具输出 JSON；
-2. 用旧版模块输出同工具 JSON；
+2. 用轻量版模块输出同工具 JSON；
 3. 写一个**只读**比对脚本（建议 `tools/compare-scan.ps1`，不入产品包），比较：
    `path`、`sizeBytes`（允许 ±1% 误差）、`assessment`、`description`、`relatedTo`；
 4. 对差异分类：路径解析差异 / 体积误差 / 规则差异 / 关联读取差异；
@@ -110,11 +110,11 @@ cargo run -- --tool workbuddy --pretty --out D:\tmp\probe-workbuddy.json
 
 **文档回填**：AGENTS 第 6 节、桌面版开发指南 9.3。
 
-> 注意：probe 与旧版扫描都只读，不得在比对脚本里做删除/移动。
+> 注意：probe 与轻量版扫描都只读，不得在比对脚本里做删除/移动。
 
 ### AI-02 发布检查清单脚本化
 
-**问题**：绿色包曾出现「包里是旧 exe / 版本号不一致」。
+**问题**：轻量版绿色包曾出现「包里是旧 exe / 版本号不一致」。
 
 **做法**：新增 `tools/verify-release.ps1`（只读校验，不打包）：
 
@@ -172,9 +172,9 @@ Select-String -Path README.md,AGENTS.md,docs\*.md,docs\archive\*.md -Pattern '\]
 
 ---
 
-## 4. 阶段 2：旧版稳定化（v0.4.2）
+## 4. 阶段 2：轻量版稳定化（2.1.x）
 
-> 目标：解决绿色版真实用户能感知的问题。改动集中在
+> 目标：解决轻量版真实用户能感知的问题。改动集中在
 > `app/GUI/AI-SpaceKeeper-GUI.ps1`、`app/Private/Helpers.ps1`、打包脚本。
 
 ### AI-10 工具栏窄宽度裁切
@@ -210,21 +210,21 @@ Select-String -Path README.md,AGENTS.md,docs\*.md,docs\archive\*.md -Pattern '\]
   exe 时间戳；打包后列出包内清单。
 - **验收**：AI-02 的校验脚本对最终包通过；解压到空目录可直接启动。
 
-**阶段完成标准**：重新生成 `dist/AI-SpaceKeeper-Green.zip`（v0.4.2），
-通过 [项目现状与待办](项目现状与待办.md) 7.5 旧版回归清单，并更新版本记录。
+**阶段完成标准**：重新生成 `dist/AI-SpaceKeeper-Green.zip`（2.1.x），
+通过 [项目现状与待办](项目现状与待办.md) 7.5 轻量版回归清单，并更新版本记录。
 
 ---
 
-## 5. 阶段 3：桌面版发布（2.0.x）
+## 5. 阶段 3：桌面版发布（2.1.x）
 
-> 目标：让普通用户不装 Rust 也能用新版。改动集中在
+> 目标：让普通用户不装 Rust 也能用桌面版。改动集中在
 > `desktop/app/src-tauri/tauri.conf.json`、打包配置与发布文档。
 
 ### AI-20 安装包 / 便携包
 
 - [ ] `npx tauri build` 在干净环境可复现；
 - [ ] 确定分发形态：NSIS/MSI 安装包 + 便携 zip（二选一或都出）；
-- [ ] 图标、产品名、版本、标识符与旧版不冲突；
+- [ ] 图标、产品名、版本、标识符与轻量版不冲突；
 - [ ] 校验安装后能启动、能扫描、能打开数据目录。
 
 **验收**：在未安装 Rust 的机器上安装/解压后可用；卸载不残留用户数据（或明确保留策略）。
@@ -232,17 +232,17 @@ Select-String -Path README.md,AGENTS.md,docs\*.md,docs\archive\*.md -Pattern '\]
 ### AI-21 版本与更新检查
 
 - [ ] 统一版本来源（建议 `tauri.conf.json` + 一个 `version.json`）；
-- [ ] 启动检查更新（可复用旧版 `app/version.json` 的 Gitee raw 地址）；
+- [ ] 启动检查更新（可复用轻量版 `app/version.json` 的 Gitee raw 地址）；
 - [ ] 更新提示包含版本号、说明、下载入口；
 - [ ] 网络失败静默降级，不阻塞启动。
 
-**验收**：断网启动无报错；有新版时能提示并跳转下载。
+**验收**：断网启动无报错；有新版本时能提示并跳转下载。
 
 ### AI-22 发布文档与下载入口
 
 - [ ] README「下载与运行」增加桌面版入口；
 - [ ] 新增/更新发布说明（版本、变更、已知问题）；
-- [ ] 明确「绿色版 / 桌面版」选择建议；
+- [ ] 明确「轻量版 / 桌面版」选择建议；
 - [ ] 更新 [项目现状与待办](项目现状与待办.md) 9.2 状态。
 
 **验收**：新用户只读 README 能完成下载、运行、确认版本。
@@ -255,8 +255,8 @@ Select-String -Path README.md,AGENTS.md,docs\*.md,docs\archive\*.md -Pattern '\]
 
 ### AI-30 占用检测与一键关闭重试
 
-- **旧版参考**：`app/Private/Helpers.ps1` 的 Restart Manager 相关实现。
-- **新版做法**：在 Rust 侧实现文件占用查询（Restart Manager API 或 `RmStartSession` 封装），
+- **轻量版参考**：`app/Private/Helpers.ps1` 的 Restart Manager 相关实现。
+- **桌面版做法**：在 Rust 侧实现文件占用查询（Restart Manager API 或 `RmStartSession` 封装），
   清理/搬家失败时返回占用进程列表；前端提供「关闭并重试」。
 - **验收**：用被占用文件构造失败场景 → 能列出进程 → 关闭后重试成功。
 
@@ -267,14 +267,14 @@ Select-String -Path README.md,AGENTS.md,docs\*.md,docs\archive\*.md -Pattern '\]
 
 ### AI-32 深度分析详情
 
-- **旧版参考**：`Get-AIToolInsight`。
-- **新版做法**：`core` 增加 insight 生成（用途、体积构成、建议），前端详情面板展示。
-- **验收**：选中目录/文件能看到用途、体积构成、风险与建议；与旧版文案一致或更清晰。
+- **轻量版参考**：`Get-AIToolInsight`。
+- **桌面版做法**：`core` 增加 insight 生成（用途、体积构成、建议），前端详情面板展示。
+- **验收**：选中目录/文件能看到用途、体积构成、风险与建议；与轻量版文案一致或更清晰。
 
 ### AI-33 转移方案预判（可选）
 
-- 旧版 `Get-ToolTransferPlan` 会判断「整个应用目录是否可转移」。
-- 新版可在工具列表行显示「可搬家 / 无法搬家」及原因，复用 `guard_critical` 与 NTFS/空间校验。
+- 轻量版 `Get-ToolTransferPlan` 会判断「整个应用目录是否可转移」。
+- 桌面版可在工具列表行显示「可搬家 / 无法搬家」及原因，复用 `guard_critical` 与 NTFS/空间校验。
 - **验收**：系统目录/程序目录显示不可搬家；普通数据目录可一键打开搬家对话框并带好路径。
 
 ### AI-34 扫描性能与错误处理
@@ -345,8 +345,8 @@ Select-String -Path README.md,AGENTS.md,docs\*.md,docs\archive\*.md -Pattern '\]
 2. **定位**：写出涉及文件与函数（用 `文件:行号`），不要凭印象改。
 3. **最小改动**：只改必要代码；不顺手重构无关部分。
 4. **验证**：
-   - 旧版：语法 0 错误 → 构建 → 启动 → 看日志/截图；
-   - 新版：`npm run build` + 对应 `cargo test` + 必要的 GUI 实测。
+   - 轻量版：语法 0 错误 → 构建 → 启动 → 看日志/截图；
+   - 桌面版：`npm run build` + 对应 `cargo test` + 必要的 GUI 实测。
 5. **回归**：跑 [项目现状与待办](项目现状与待办.md) 7.5 对应版本清单中受影响的项。
 6. **回填文档**：更新本文任务状态、现状第 9 节；新坑写进第 6 节。
 7. **提交**：`fix:/feat:/docs:/chore:` + 中文摘要，说明「现象 → 根因 → 方案」。
