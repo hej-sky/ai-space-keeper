@@ -247,24 +247,19 @@ body.sidebar-resizing {
   flex: none;
 }
 
-.tool-row .sc {
+.tool-row .acts {
   position: absolute;
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 12px;
-  color: var(--accent-secondary);
+  display: flex;
+  gap: 4px;
   opacity: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 1px 6px;
-  background: var(--bg-secondary);
-  transition: opacity 0.15s, background 0.15s;
-  flex: none;
+  transition: opacity 0.15s;
 }
 
-.tool-row:hover .sc,
-.tool-row.selected .sc {
+.tool-row:hover .acts,
+.tool-row.selected .acts {
   opacity: 1;
 }
 
@@ -273,9 +268,43 @@ body.sidebar-resizing {
   opacity: 0;
 }
 
-.tool-row .sc:hover {
+.tool-row .acts button {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--accent-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 5px 6px;
+  background: var(--bg-secondary);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.tool-row .acts button.mv {
+  color: #fff;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.tool-row .acts button:hover {
   background: var(--accent-soft);
   border-color: var(--accent-primary);
+}
+
+/* 侧栏仅 224px：只留 68px 给两个图标按钮，其余宽度留给工具名，避免被压成「C…」 */
+.tool-row:hover .nm,
+.tool-row.selected .nm {
+  padding-right: 68px;
+}
+
+/* 扫描中：整行锁定，操作按钮隐藏，避免误触其它工具或切换筛选打断扫描 */
+.tool-row.busy {
+  opacity: 0.5;
+  cursor: progress;
+  pointer-events: none;
+}
+
+.tool-row.busy .acts {
+  display: none;
 }
 
 .side-empty {
@@ -1616,6 +1645,19 @@ tr.scanning td {
 
 .dialog.disk .dlg-body {
   gap: 12px;
+}
+
+/* 系统体检总览条：三段用「 · 」连接；某段加载中显示 …，失败转危险色且不影响其它段 */
+.sys-ov {
+  flex: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.sys-ov .ov-fail {
+  color: var(--danger);
 }
 
 .disk-list {

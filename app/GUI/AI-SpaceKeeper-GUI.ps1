@@ -322,9 +322,22 @@ $fontTitle = New-Object System.Drawing.Font("Microsoft YaHei UI", 13.5, [System.
 $fontH2    = New-Object System.Drawing.Font("Microsoft YaHei UI", 12, [System.Drawing.FontStyle]::Bold)   # 16px 区块标题
 $fontMono  = New-Object System.Drawing.Font("Consolas", 9)                                             # 12px 路径/等宽
 
+# 按「文字实际宽度 + 左右内边距」算按钮宽度：不写死宽度，文字变长不会被截断，也不会留一大块空白
+function Measure-BtnWidth([string]$text, $btn) {
+    $dpi = if ($script:DpiScale) { [double]$script:DpiScale } else { 1.0 }
+    $padX = [int](15 * $dpi)
+    $font = if ($btn -and $btn.Font) { $btn.Font } else { $fontBase }
+    $tw = [System.Windows.Forms.TextRenderer]::MeasureText($text, $font).Width
+    $iconW = 0
+    if ($btn -and $btn.Image) { $iconW = $btn.Image.Width + [int](6 * $script:DpiScale) }
+    return [int]($tw + $iconW + $padX * 2)
+}
+
 function New-Btn([string]$text, [string]$kind, [int]$width) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $text
+    $b.Font = $fontBase
+    if ($width -le 0) { $width = Measure-BtnWidth $text $b }   # 0/负数 = 按内容自适应
     $b.Size = New-Object System.Drawing.Size($width, 34)
     $b.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
     $b.FlatAppearance.BorderSize = 0
@@ -399,6 +412,31 @@ function New-Btn([string]$text, [string]$kind, [int]$width) {
                 [Math]::Min(255, [int]($fc.B * 0.65)))
         }
         $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter
+        # 带图标的按钮：自行把「图标 + 文字」作为一个整体水平居中，图标按客户区高度垂直居中。
+        # 为什么不用 TextImageRelation：上面的 FillRectangle 会覆盖系统绘制的图片，且文字里
+        # 直接写「■」时该字符字形在微软雅黑中偏下，位图图标才能与汉字真正对齐
+        if ($s.Image) {
+            $gap = [int](6 * $script:DpiScale)
+            # 用 GDI+ 测量文字实际宽度（TextRenderer.MeasureText 在本项目 FlatStyle 自绘下偏大，
+            # 会导致图标被推到左侧、文字单独居中）
+            $textW = [int][Math]::Ceiling($e.Graphics.MeasureString($s.Text, $s.Font, 1000, [System.Drawing.StringFormat]::GenericTypographic).Width)
+            $iconX = [int][Math]::Round(($r.Width - ($s.Image.Width + $gap + $textW)) / 2)
+            $iconY = [int][Math]::Round(($r.Height - $s.Image.Height) / 2)
+            if ($s.Enabled) {
+                $g.DrawImage($s.Image, $iconX, $iconY, $s.Image.Width, $s.Image.Height)
+            } else {
+                # 禁用态与文字同样压暗，避免图标比文字更亮
+                $ia = New-Object System.Drawing.Imaging.ImageAttributes
+                $cm = New-Object System.Drawing.Imaging.ColorMatrix
+                $cm.Matrix33 = 0.65
+                $ia.SetColorMatrix($cm)
+                $g.DrawImage($s.Image, (New-Object System.Drawing.Rectangle($iconX, $iconY, $s.Image.Width, $s.Image.Height)), 0, 0, $s.Image.Width, $s.Image.Height, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+                $ia.Dispose()
+            }
+            $textRect = New-Object System.Drawing.Rectangle(($iconX + $s.Image.Width + $gap), 0, $textW, $r.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $textRect, $textColor, ($flags -bor [System.Windows.Forms.TextFormatFlags]::NoPadding))
+            return
+        }
         [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $r, $textColor, $flags)
     })
     return $b
@@ -696,16 +734,16 @@ $lblDetailName.AutoEllipsis = $true
 $detailCard.Controls.Add($lblDetailName)
 
 # 深度分析 / 预览（针对当前选中项）
-$btnInspect = New-Btn "深度分析" 'ghost' 96
-$btnInspect.Size = New-Object System.Drawing.Size(96, 26)
+$btnInspect = New-Btn "📊 深度分析" 'ghost' 118
+$btnInspect.Size = New-Object System.Drawing.Size(118, 32)
 $btnInspect.Location = New-Object System.Drawing.Point(200, 11)
 $btnInspect.Enabled = $false
 $btnInspect.Add_Click({ Invoke-Inspect })
 $detailCard.Controls.Add($btnInspect)
 
 # 转移目录（把目录搬到其他盘，原路径建立目录联接）
-$btnMove = New-Btn "转移目录" 'ghost' 96
-$btnMove.Size = New-Object System.Drawing.Size(96, 26)
+$btnMove = New-Btn "⇄ 转移目录" 'ghost' 118
+$btnMove.Size = New-Object System.Drawing.Size(118, 32)
 $btnMove.Location = New-Object System.Drawing.Point(104, 11)
 $btnMove.Enabled = $false
 $btnMove.Add_Click({ Invoke-MoveDirectory })
@@ -762,14 +800,14 @@ function Update-DetailLayout {
         $w = $detailCard.ClientSize.Width
         if ($w -le 0) { return }
         $textW = [Math]::Max(120, $w - 36)              # 全行文字左右各留 18
-        $nameW = [Math]::Max(100, $w - 120 - 232)       # 名称行右侧避开按钮组
+        $nameW = [Math]::Max(100, $w - 120 - 276)       # 名称行右侧避开按钮组
         $lblDetailName.Width = $nameW
         $lblDetailDesc.Width = $textW
         $lblDetailReason.Width = $textW
         $lblDetailSuggest.Width = $textW
         $lblDetailPath.Width = $textW
-        $btnInspect.Location = [System.Drawing.Point]::new([Math]::Max(112, $w - 114), 11)
-        $btnMove.Location = [System.Drawing.Point]::new([Math]::Max(8, $w - 218), 11)
+        $btnInspect.Location = [System.Drawing.Point]::new([Math]::Max(112, $w - 136), 12)
+        $btnMove.Location = [System.Drawing.Point]::new([Math]::Max(8, $w - 262), 12)
     } catch { }
 }
 $detailCard.Add_Resize({ Update-DetailLayout })
@@ -816,13 +854,23 @@ $flowLeftBtns.WrapContents = $false
 $flowLeftBtns.Padding = New-Object System.Windows.Forms.Padding(16, 11, 0, 12)
 $btnBar.Controls.Add($flowLeftBtns)
 
-$btnScanAll = New-Btn "扫描全部" 'primary' 100
+$btnScanAll = New-Btn "🔍 扫描全部" 'primary' 118
 $btnScanAll.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnScanAll.Add_Click({ Start-Scan @() })
 $flowLeftBtns.Controls.Add($btnScanAll)
 
 # 停止按钮：有后台任务（扫描/清理/转移）时显示，点击可中断
-$btnStop = New-Btn "■ 停止" 'danger' 76
+# 方块图标改用位图绘制：文字里直接写「■」时该字符在微软雅黑中字形偏下，
+# 无法用 Padding/TextAlign 单独修正，改为 Image + TextImageRelation 由框架保证与文字垂直居中
+$script:stopIcon = [System.Drawing.Bitmap]::new([int](10 * $script:DpiScale), [int](12 * $script:DpiScale))
+$igStop = [System.Drawing.Graphics]::FromImage($script:stopIcon)
+$igStop.Clear([System.Drawing.Color]::Transparent)
+$brStop = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
+$igStop.FillRectangle($brStop, 0, [int](2 * $script:DpiScale), [int](10 * $script:DpiScale), [int](10 * $script:DpiScale))
+$brStop.Dispose()
+$igStop.Dispose()
+$btnStop = New-Btn "停止" 'danger' 76
+$btnStop.Image = $script:stopIcon
 $btnStop.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnStop.Visible = $false
 $btnStop.Add_Click({
@@ -836,7 +884,7 @@ $btnStop.Add_Click({
 })
 $flowLeftBtns.Controls.Add($btnStop)
 
-$btnSafe = New-Btn "仅选可清理" 'ghost' 96
+$btnSafe = New-Btn "✅ 仅选可清理" 'ghost' 116
 $btnSafe.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnSafe.Add_Click({
     $script:suppressCheck = $true
@@ -851,7 +899,7 @@ $btnSafe.Add_Click({
 })
 $flowLeftBtns.Controls.Add($btnSafe)
 
-$btnInvert = New-Btn "全选 / 反选" 'ghost' 88
+$btnInvert = New-Btn "☑ 全选 / 反选" 'ghost' 108
 $btnInvert.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnInvert.Add_Click({
     $script:suppressCheck = $true
@@ -867,7 +915,7 @@ $btnInvert.Add_Click({
 $flowLeftBtns.Controls.Add($btnInvert)
 
 $script:allExpanded = $false
-$btnExpand = New-Btn "展开全部" 'ghost' 84
+$btnExpand = New-Btn "⬇ 展开全部" 'ghost' 104
 $btnExpand.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnExpand.Add_Click({
     if ($treeItems.Nodes.Count -eq 0) { return }
@@ -875,10 +923,10 @@ $btnExpand.Add_Click({
     $treeItems.BeginUpdate()
     if ($script:allExpanded) {
         WalkNodes $treeItems.Nodes { param($n) if ($n.Nodes.Count -gt 0) { $n.Expand() } }
-        $btnExpand.Text = "折叠全部"
+        $btnExpand.Text = "⬆ 折叠全部"
     } else {
         WalkNodes $treeItems.Nodes { param($n) if ($n.Nodes.Count -gt 0) { $n.Collapse() } }
-        $btnExpand.Text = "展开全部"
+        $btnExpand.Text = "⬇ 展开全部"
     }
     $treeItems.EndUpdate()
 })
@@ -886,7 +934,7 @@ $flowLeftBtns.Controls.Add($btnExpand)
 
 # 只看关联（开关式按钮，视觉上比系统复选框更统一）
 $script:onlyRelated = $false
-$btnOnlyRelated = New-Btn "只看关联" 'ghost' 80
+$btnOnlyRelated = New-Btn "🔗 只看关联" 'ghost' 104
 $btnOnlyRelated.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
 $btnOnlyRelated.Add_Click({
     $script:onlyRelated = -not $script:onlyRelated
@@ -895,33 +943,38 @@ $btnOnlyRelated.Add_Click({
         $btnOnlyRelated.ForeColor = [System.Drawing.Color]::White
         $btnOnlyRelated.FlatAppearance.BorderSize = 0
         $btnOnlyRelated.FlatAppearance.MouseOverBackColor = $T.Hover1
-        $btnOnlyRelated.Text = "只看关联 ●"
+        $btnOnlyRelated.Text = "🔗 只看关联 ●"
     } else {
         $btnOnlyRelated.BackColor = $T.Surface2
         $btnOnlyRelated.ForeColor = $T.Text
         $btnOnlyRelated.FlatAppearance.BorderSize = 1
         $btnOnlyRelated.FlatAppearance.BorderColor = $T.Border
         $btnOnlyRelated.FlatAppearance.MouseOverBackColor = $T.HoverG1
-        $btnOnlyRelated.Text = "只看关联"
+        $btnOnlyRelated.Text = "🔗 只看关联"
     }
     if ($script:allScanItems) { Show-TreeNodes $script:allScanItems }
 })
 $flowLeftBtns.Controls.Add($btnOnlyRelated)
 
 # 右侧按钮组：固定宽度面板 + 先定位后锚定，保证始终贴主区右边缘
+# 右边距 = 14 + 竖直滚动条宽度：主区内容有滚动条时，滚动条会占掉最右 17px，
+# 只留 14px 会让「清理选中」被滚动条压住/贴脸
+$script:RightGroupPad = 14 + [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth
 $rightBtns = New-Object System.Windows.Forms.Panel
 $rightBtns.Dock = 'Right'
-$rightBtns.Width = 284   # 操作记录 92 + 间隙 8 + 清理 156 + 右边距 14 + 左侧余量 14
+$rightBtns.Width = 282 + $script:RightGroupPad   # 操作记录 110 + 间隙 16 + 清理按钮最宽 156
 $rightBtns.BackColor = $T.Surface
 $btnBar.Controls.Add($rightBtns)
 
-$btnLog = New-Btn "操作记录" 'ghost' 92
+$btnLog = New-Btn "📋 操作记录" 'ghost' 110
 $btnLog.Location = New-Object System.Drawing.Point(14, 12)
 $btnLog.Add_Click({ Show-OperationLog })
 $rightBtns.Controls.Add($btnLog)
 
-$btnClean = New-Btn "清理选中" 'danger' 156   # 宽度需容纳"清理 22.33 MB"
-$btnClean.Location = New-Object System.Drawing.Point(($rightBtns.Width - 156 - 14), 12)
+$btnClean = New-Btn "🗑 清理选中" 'danger' 0   # 宽度=0：按「文字 + 内边距」自适应（文字会随体积变化）
+$btnClean.Top = 12
+$btnClean.Left = $rightBtns.Width - $btnClean.Width - $script:RightGroupPad
+$btnLog.Left = $btnClean.Left - $btnLog.Width - 16   # 操作记录贴着清理按钮左侧，间距固定 16
 $btnClean.Add_Click({ Start-Clean })
 $rightBtns.Controls.Add($btnClean)
 # 锚点最后设置：以最终坐标为基准记录右缘距离，避免早期定位值被锚点记住
@@ -1001,7 +1054,7 @@ $lstTools.BackColor = $T.Surface
 $lstTools.ForeColor = $T.Text
 $lstTools.BorderStyle = 'None'
 $lstTools.Font = $fontBase
-$lstTools.ItemHeight = 34  # 14px 字号 + 行内按钮，留足行间距（与新版 tool-row ~35px 对齐）
+$lstTools.ItemHeight = 40  # 14px 字号 + 行内按钮，留足行间距（与新版 tool-row 对齐）
 $lstTools.Indent = 16
 $lstTools.ShowLines = $false
 $lstTools.ShowRootLines = $false
@@ -1012,6 +1065,12 @@ $lstTools.DrawMode = [System.Windows.Forms.TreeViewDrawMode]::OwnerDrawAll
 $lstTools.ShowNodeToolTips = $true
 $script:suppressSelectUntil = [DateTime]::MinValue
 $script:toolPlans = @{}
+# 扫描/搬家进行中：禁止切换左侧工具（整列表锁定），与桌面版 busy 行为一致
+$lstTools.Add_BeforeSelect({
+    param($s, $e)
+    if ($script:worker) { $e.Cancel = $true }
+})
+
 $lstTools.Add_AfterSelect({
     if ([DateTime]::Now -lt $script:suppressSelectUntil) { return }
     $node = $lstTools.SelectedNode
@@ -1025,7 +1084,7 @@ function Get-LineBtnRect([System.Windows.Forms.TreeNode]$node) {
     if (-not $node -or $node.Tag -isnot [hashtable]) { return $null }
     $plan = $script:toolPlans[$node.Tag.toolId]
     $installed = $node.Tag.installed
-    $scanW = 34; $moveW = 42; $gap = 6; $padRight = 8
+    $scanW = 58; $moveW = 58; $gap = 6; $padRight = 8
     $hasMove = ($installed -and $plan -and $plan.movable)
     $hasBlock = ($installed -and $plan -and -not $plan.movable)
     $rightW = $scanW
@@ -1060,8 +1119,11 @@ $lstTools.Add_MouseMove({
         $rects = Get-LineBtnRect $hit
         if (-not $rects) { return }
         $onBtn = $false
-        if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) { $onBtn = $true }
-        if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y)) { $onBtn = $true }
+        # 扫描进行中按钮为禁用态，不显示手型光标
+        if (-not $script:worker) {
+            if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) { $onBtn = $true }
+            if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y)) { $onBtn = $true }
+        }
         $target = if ($onBtn) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default }
         if ($lstTools.Cursor -ne $target) { $lstTools.Cursor = $target }
     } catch {
@@ -1083,17 +1145,16 @@ $lstTools.Add_MouseDown({
         $rects = Get-LineBtnRect $hit
         if (-not $rects) { return }
 
-        # 点「扫描」
+        # 点「扫描」（扫描进行中按钮为禁用态，点了不响应，也不再弹状态栏提示）
         if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) {
             $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
-            if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…" }
-            else { Start-Scan @($hit.Tag.toolId) }
+            if (-not $script:worker) { Start-Scan @($hit.Tag.toolId) }
             return
         }
         # 点「转移」
         if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y) -and $rects['hasMove']) {
             $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
-            Start-ToolMove $hit.Tag.toolId
+            if (-not $script:worker) { Start-ToolMove $hit.Tag.toolId }
         }
     } catch {
         Log "MouseDown 异常: $($_.Exception.Message) @L$($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"
@@ -1151,14 +1212,14 @@ $lstTools.Add_DrawNode({
     $db.Dispose()
 
     $plan = $script:toolPlans[$n.Tag.toolId]
-    $scanW = 34; $moveW = 42; $gap = 6; $padRight = 8
+    $scanW = 58; $moveW = 58; $gap = 6; $padRight = 8
     $hasMove = ($installed -and $plan -and $plan.movable)
     $hasBlock = ($installed -and $plan -and -not $plan.movable)
     $rightW = 0
     if ($installed) {
         $rightW = $scanW
         if ($hasMove) { $rightW += $gap + $moveW }
-        elseif ($hasBlock) { $rightW += $gap + 58 }
+        elseif ($hasBlock) { $rightW += $gap + 64 }
     }
 
     $nameColor = if (-not $installed) { $T.TextDim } elseif ($isSel) { [System.Drawing.Color]::White } else { $T.Text }
@@ -1173,27 +1234,29 @@ $lstTools.Add_DrawNode({
         return
     }
 
-    $bh = 20
+    $bh = 26
     $by = $rb.Top + [int](($rb.Height - $bh) / 2)
     $scanX = $clientW - $padRight - $rightW
+    # 扫描进行中：行内按钮画成禁用态（灰底灰字），明确告诉用户当前不能点
+    $busy = [bool]$script:worker
 
     # 扫描按钮：只扫描该工具
     $sr = New-Object System.Drawing.Rectangle($scanX, $by, $scanW, $bh)
-    $sb = New-Object System.Drawing.SolidBrush($T.ScanBg)
+    $sb = New-Object System.Drawing.SolidBrush($(if ($busy) { $T.Surface2 } else { $T.ScanBg }))
     $g.FillRectangle($sb, $sr)
     $sb.Dispose()
-    [System.Windows.Forms.TextRenderer]::DrawText($g, "扫描", $fontSmall, $sr, $T.Text,
+    [System.Windows.Forms.TextRenderer]::DrawText($g, "🔍 扫描", $fontSmall, $sr, $(if ($busy) { $T.TextDim } else { $T.Text }),
         ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
 
     if ($hasMove) {
         $br = New-Object System.Drawing.Rectangle(($scanX + $scanW + $gap), $by, $moveW, $bh)
-        $bb = New-Object System.Drawing.SolidBrush($T.AccentBg)
+        $bb = New-Object System.Drawing.SolidBrush($(if ($busy) { $T.Surface2 } else { $T.AccentBg }))
         $g.FillRectangle($bb, $br)
         $bb.Dispose()
-        [System.Windows.Forms.TextRenderer]::DrawText($g, "转移", $fontSmall, $br, [System.Drawing.Color]::White,
+        [System.Windows.Forms.TextRenderer]::DrawText($g, "⇄ 转移", $fontSmall, $br, $(if ($busy) { $T.TextDim } else { [System.Drawing.Color]::White }),
             ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
     } elseif ($hasBlock) {
-        $stRect = New-Object System.Drawing.Rectangle(($scanX + $scanW + 2), $rb.Top, 56, $rb.Height)
+        $stRect = New-Object System.Drawing.Rectangle(($scanX + $scanW + 2), $rb.Top, 62, $rb.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($g, "无法转移", $fontSmall, $stRect, $T.TextDim,
             ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::Right))
     }
@@ -1215,7 +1278,7 @@ $btnAddDir.Add_Click({ Add-CustomToolDialog })
 $leftToolbar.Controls.Add($btnAddDir)
 
 $script:showUninstalled = $false
-$btnShowAll = New-Btn "显示未安装" 'ghost' 92
+$btnShowAll = New-Btn "👁 显示未安装" 'ghost' 108
 $btnShowAll.Location = New-Object System.Drawing.Point(114, 7)
 $btnShowAll.Height = 27
 $btnShowAll.Font = $fontSmall
@@ -1225,13 +1288,13 @@ $btnShowAll.Add_Click({
         $btnShowAll.BackColor = $T.AccentBg
         $btnShowAll.ForeColor = [System.Drawing.Color]::White
         $btnShowAll.FlatAppearance.BorderSize = 0
-        $btnShowAll.Text = "显示未安装 ●"
+        $btnShowAll.Text = "👁 显示未安装 ●"
     } else {
         $btnShowAll.BackColor = $T.Surface2
         $btnShowAll.ForeColor = $T.Text
         $btnShowAll.FlatAppearance.BorderSize = 1
         $btnShowAll.FlatAppearance.BorderColor = $T.Border
-        $btnShowAll.Text = "显示未安装"
+        $btnShowAll.Text = "👁 显示未安装"
     }
     Populate-ToolList
 })
@@ -1429,7 +1492,7 @@ function Set-ButtonsEnabled([bool]$enabled) {
     if ($enabled) { Update-MoveButton } else { $btnMove.Enabled = $false }
     # 注意：绝不要禁用 TreeView。禁用的 TreeView 会丢弃深色 BackColor 变成白底，
     # 导致白色文字看不见（点击左侧后变白块就是这个原因）。
-    # 重复点击由 AfterSelect 里的 $script:worker 判断阻断。
+    # 忙碌时的锁定由 BeforeSelect 拦截 + 行内按钮灰化实现。
     $lstTools.Invalidate()
 }
 
@@ -1654,14 +1717,22 @@ function Show-Detail($item) {
     $lblDetailPath.Text = $item.path
 }
 
+# 改清理按钮文字：宽度随之自适应，并保持「清理选中」右对齐、「操作记录」紧贴其左侧
+function Set-CleanBtnText([string]$text) {
+    $btnClean.Text = $text
+    $btnClean.Width = Measure-BtnWidth $text $btnClean
+    $btnClean.Left = $rightBtns.Width - $btnClean.Width - $script:RightGroupPad
+    if ($btnLog) { $btnLog.Left = $btnClean.Left - $btnLog.Width - 16 }
+}
+
 function Update-CheckedInfo {
     $items = Get-CheckedItems
     if (-not $items -or $items.Count -eq 0) {
-        $btnClean.Text = "清理选中"
+        Set-CleanBtnText "🗑 清理选中"
         return
     }
     $sz = ($items | Measure-Object sizeBytes -Sum).Sum
-    $btnClean.Text = "清理 $(Format-Sz $sz)"
+    Set-CleanBtnText "🗑 清理 $(Format-Sz $sz)"
 }
 
 function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switch]$Modeless) {
@@ -1732,15 +1803,15 @@ function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switc
     $btnClose.Add_Click({ $dlg.Close() })
     $bar.Controls.Add($btnClose)
 
-    $btnCopy = New-Btn "复制报告" 'ghost' 100
+    $btnCopy = New-Btn "📋 复制报告" 'ghost' 118
     $btnCopy.Anchor = 'Top,Right'
-    $btnCopy.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16 - 100 - 8), 10)
+    $btnCopy.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16 - 118 - 8), 10)
     $btnCopy.Add_Click({ try { [System.Windows.Forms.Clipboard]::SetText($Body) } catch {} })
     $bar.Controls.Add($btnCopy)
 
-    $btnOpen = New-Btn "打开位置" 'ghost' 100
+    $btnOpen = New-Btn "📂 打开位置" 'ghost' 118
     $btnOpen.Anchor = 'Top,Right'
-    $btnOpen.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16 - 100 - 8 - 100 - 8), 10)
+    $btnOpen.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 96 - 16 - 118 - 8 - 118 - 8), 10)
     $btnOpen.Add_Click({
         if ($Path -and (Test-Path -LiteralPath $Path)) {
             if (Test-Path -LiteralPath $Path -PathType Container) { Start-Process explorer.exe "`"$Path`"" }
@@ -1843,10 +1914,10 @@ function Update-MoveButton {
         }
     }
     if ($isJunction) {
-        $btnMove.Text = "还原位置"
+        $btnMove.Text = "↩ 还原位置"
         $btnMove.Enabled = (-not $script:worker)
     } else {
-        $btnMove.Text = "转移目录"
+        $btnMove.Text = "⇄ 转移目录"
         $btnMove.Enabled = ($isDir -and -not $script:worker)
     }
 }
@@ -2284,7 +2355,7 @@ function Show-TransferDialog {
     $tabLink.Add_Click({ Switch-TransferTab 'link' })
     $dlg.Controls.Add($tabLink)
 
-    $tabRestore = New-Btn "还原" 'ghost' 80
+    $tabRestore = New-Btn "↩ 还原" 'ghost' 96
     $tabRestore.Location = New-Object System.Drawing.Point(320, 12)
     $tabRestore.Tag = 'mode'
     $tabRestore.Add_Click({ Switch-TransferTab 'restore' })
@@ -2444,7 +2515,7 @@ function Show-TransferDialog {
     $btnClose.Add_Click({ $dlg.Close() })
     $flowFoot.Controls.Add($btnClose)
 
-    $btnDoMove = New-Btn "开始搬家" 'primary' 130
+    $btnDoMove = New-Btn "🚚 开始搬家" 'primary' 148
     $btnDoMove.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $flowFoot.Controls.Add($btnDoMove)
     $btnDoMove.Add_Click({
@@ -2455,7 +2526,7 @@ function Show-TransferDialog {
         $dlg.Close()
     })
 
-    $btnDoLink = New-Btn "建立链接" 'primary' 130
+    $btnDoLink = New-Btn "🔗 建立链接" 'primary' 148
     $btnDoLink.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $flowFoot.Controls.Add($btnDoLink)
     $btnDoLink.Add_Click({
@@ -2465,7 +2536,7 @@ function Show-TransferDialog {
         $dlg.Close()
     })
 
-    $btnDoRestore = New-Btn "还原到原位置" 'danger' 140
+    $btnDoRestore = New-Btn "↩ 还原到原位置" 'danger' 158
     $btnDoRestore.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $flowFoot.Controls.Add($btnDoRestore)
     $btnDoRestore.Add_Click({
@@ -2701,13 +2772,13 @@ function Show-TreeNodes($items) {
     # 扫描完成后自动展开第一个工具及其容器，避免用户以为没有结果
     # 注意：不自动选中节点，否则蓝底蓝字（强调色）看不清
     $script:allExpanded = $false
-    $btnExpand.Text = "展开全部"
+    $btnExpand.Text = "⬇ 展开全部"
     Sync-CheckState
     if ($treeItems.Nodes.Count -gt 0) {
         if ($script:onlyRelated) {
             WalkNodes $treeItems.Nodes { param($n) if ($n.Nodes.Count -gt 0) { $n.Expand() } }
             $script:allExpanded = $true
-            $btnExpand.Text = "折叠全部"
+            $btnExpand.Text = "⬆ 折叠全部"
         } else {
             $first = $treeItems.Nodes[0]
             $first.Expand()
@@ -3050,7 +3121,7 @@ function Add-CustomToolDialog {
     $lblTip.Font = $fontSmall
     $dlg.Controls.Add($lblTip)
 
-    $btnOk = New-Btn "添加并扫描" 'primary' 110
+    $btnOk = New-Btn "➕ 添加并扫描" 'primary' 128
     $btnOk.Location = New-Object System.Drawing.Point(222, 130)
     $dlg.Controls.Add($btnOk)
 
@@ -3650,7 +3721,7 @@ function Show-SettingsDialog {
     $btnAbout.Add_Click({ Show-AboutDialog })
     $flowFoot.Controls.Add($btnAbout)
 
-    $btnUpdate = New-Btn "检测更新" 'ghost' 96
+    $btnUpdate = New-Btn "🔄 检测更新" 'ghost' 114
     $btnUpdate.Margin = New-Object System.Windows.Forms.Padding(0)
     $btnUpdate.Add_Click({ Invoke-UpdateCheck })
     $flowFoot.Controls.Add($btnUpdate)
@@ -3685,26 +3756,341 @@ function Show-SettingsDialog {
     $dlg.Dispose()
 }
 
-# ============ 磁盘（磁盘详情 + 联接健康，对应新版桌面版的「磁盘」） ============
+# ============ 系统体检（磁盘 + 联接健康 + 注册表残留，对应新版桌面版的「磁盘」） ============
+# 入口按钮已改名「系统体检」：磁盘/联接/注册表残留属于同一类只读体检，统一收在这个对话框里。
+#
+# 【为什么下面的渲染 / 加载函数放在脚本作用域，而不是对话框内部】
+# 后台读取走 Start-BgTask，它的 OnDone 回调是在任务结束后、由主窗口的定时器统一调度的，
+# 执行时调用栈里没有 Show-DiskDialog 的函数作用域，取不到对话框内定义的局部函数与局部变量
+# （现象就是 ThreadException：无法将“Fill-DiskList”项识别为 cmdlet、函数、脚本文件…）。
+# 所以这里把渲染 / 加载函数全部提到脚本作用域，界面控件通过显式上下文 $ctx 传入；
+# 回调只从 $script:healthCtx 取上下文，不依赖对话框内的任何局部名字。
+$script:healthCtx = $null
+
+# 后台读取 / 清理脚本（runspace 内重新导入模块，与扫描 / 清理一致）
+$script:healthDiskScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Get-DiskInventory
+'@
+$script:healthLinkScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Get-LinkDiagnosis
+'@
+$script:healthRegScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Get-RegistryResidue
+'@
+$script:healthClearRegScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+Clear-RegistryResidue -Keys $ctx.keys
+'@
+
+# 单段文案：加载中显示占位，失败显示「读取失败」，成功拼成「前缀 片段」
+function Format-HealthSegment([string]$prefix, [string]$value, [string]$loading) {
+    if ($value -eq '!fail') { return "$prefix 读取失败" }
+    if ($value -eq '') { return $loading }
+    return "$prefix $value"
+}
+
+# 重绘总览行：三段互不影响，某段失败 / 未完成都不妨碍其它段显示真实数字
+function Update-HealthOverview($ctx) {
+    $ov = $ctx.ov
+    $ctx.lblOverview.Text = (@(
+        (Format-HealthSegment '本机' $ov.disk '本机 … 块磁盘'),
+        (Format-HealthSegment '联接' $ov.link '联接 … 条'),
+        (Format-HealthSegment '注册表残留' $ov.reg '注册表残留 …')
+    ) -join ' · ')
+}
+
+# 联接状态 → 文案与配色（与新版桌面版一致）
+function Get-HealthLinkMeta([string]$status) {
+    switch ($status) {
+        'ok'            { return @{ label = '正常'; color = $T.Safe } }
+        'targetMissing' { return @{ label = '目标缺失'; color = $T.Danger } }
+        'linkMissing'   { return @{ label = '联接缺失'; color = $T.Warn } }
+        default         { return @{ label = '非联接目录'; color = $T.Warn } }
+    }
+}
+
+# 渲染：磁盘
+function Set-HealthDiskRows($ctx, $inv) {
+    $lvDisk = $ctx.lvDisk
+    $lvDisk.BeginUpdate()
+    try {
+        $lvDisk.Items.Clear()
+        $list = @()
+        if ($inv -and $inv.PSObject.Properties['disks']) { $list = @($inv.disks) }
+        $ctx.state.diskLoaded = $true
+        if ($list.Count -eq 0) {
+            $ctx.lblDiskStatus.Text = "未读取到磁盘信息"
+            $ctx.ov.disk = '0 块磁盘'; Update-HealthOverview $ctx
+            return
+        }
+        foreach ($d in $list) {
+            # 标题行：磁盘序号 + 型号 + 分区表 + 容量，用于把分区按磁盘分组
+            $head = New-Object System.Windows.Forms.ListViewItem("磁盘 $($d.index) · $($d.model)")
+            [void]$head.SubItems.Add('')
+            [void]$head.SubItems.Add('')
+            [void]$head.SubItems.Add("$($d.partitionTable)")
+            [void]$head.SubItems.Add((Format-Sz ([long]$d.sizeBytes)))
+            $head.Font = $fontBold
+            $head.ForeColor = $T.Accent
+            [void]$lvDisk.Items.Add($head)
+
+            $parts = @()
+            if ($d.PSObject.Properties['partitions']) { $parts = @($d.partitions) }
+            if ($parts.Count -eq 0) {
+                $empty = New-Object System.Windows.Forms.ListViewItem("该磁盘上没有可识别的分区")
+                for ($i = 0; $i -lt 4; $i++) { [void]$empty.SubItems.Add('') }
+                $empty.ForeColor = $T.TextDim
+                [void]$lvDisk.Items.Add($empty)
+                continue
+            }
+            foreach ($p in $parts) {
+                $letter = if ($p.letter) { "$($p.letter):" } else { '无盘符' }
+                $fs = if ($p.fileSystem) { "$($p.fileSystem)" } else { '未知' }
+                $row = New-Object System.Windows.Forms.ListViewItem("磁盘 $($d.index)")
+                [void]$row.SubItems.Add("分区 $($p.number)")
+                [void]$row.SubItems.Add($letter)
+                [void]$row.SubItems.Add($fs)
+                [void]$row.SubItems.Add((Format-Sz ([long]$p.sizeBytes)))
+                if (-not $p.letter) { $row.ForeColor = $T.TextDim }   # 无盘符：弱化显示
+                [void]$lvDisk.Items.Add($row)
+            }
+        }
+        $ctx.lblDiskStatus.Text = "共 $($list.Count) 块磁盘 · 采集于 $($inv.generatedAt)"
+        $ctx.ov.disk = "$($list.Count) 块磁盘"; Update-HealthOverview $ctx
+    } finally {
+        $lvDisk.EndUpdate()
+    }
+}
+
+# 渲染：联接健康
+function Set-HealthLinkRows($ctx, $list) {
+    $ctx.state.links = @($list)
+    $ctx.state.linkLoaded = $true
+    $lvLink = $ctx.lvLink
+    $lvLink.BeginUpdate()
+    try {
+        $lvLink.Items.Clear()
+        if ($ctx.state.links.Count -eq 0) {
+            $ctx.lblLinkStatus.Text = "未发现空间搬家的联接记录（操作记录里没有搬家 / 建链记录）"
+            $ctx.ov.link = '0 条'; Update-HealthOverview $ctx
+            return
+        }
+        foreach ($d in $ctx.state.links) {
+            $meta = Get-HealthLinkMeta "$($d.status)"
+            $row = New-Object System.Windows.Forms.ListViewItem("$($d.linkPath)")
+            [void]$row.SubItems.Add("$($d.targetPath)")
+            [void]$row.SubItems.Add($meta.label)
+            $desc = "$($d.detail)"
+            if ($d.movedAt) { $desc = "$desc（搬于 $($d.movedAt)）" }
+            [void]$row.SubItems.Add($desc)
+            $row.Tag = "$($d.status)"
+            if ("$($d.status)" -ne 'ok') { $row.ForeColor = $meta.color }
+            [void]$lvLink.Items.Add($row)
+        }
+        $bad = @($ctx.state.links | Where-Object { "$($_.status)" -ne 'ok' }).Count
+        $ctx.lblLinkStatus.Text = "共 $($ctx.state.links.Count) 条联接记录 · 异常 $bad 条"
+        $ctx.ov.link = "$($ctx.state.links.Count) 条（异常 $bad）"; Update-HealthOverview $ctx
+    } finally {
+        $lvLink.EndUpdate()
+        Update-HealthRestoreBtn $ctx
+    }
+}
+
+# 渲染：注册表残留
+function Set-HealthRegRows($ctx, $list) {
+    $ctx.state.reg = @($list)
+    $ctx.state.regLoaded = $true
+    $lvReg = $ctx.lvReg
+    $lvReg.BeginUpdate()
+    try {
+        $lvReg.Items.Clear()
+        if ($ctx.state.reg.Count -eq 0) {
+            $ctx.lblRegStatus.Text = "共 0 条残留（工具库里的程序都已安装，或没有对应的卸载项）"
+            $ctx.ov.reg = '0 条'; Update-HealthOverview $ctx
+            return
+        }
+        foreach ($d in $ctx.state.reg) {
+            $row = New-Object System.Windows.Forms.ListViewItem("$($d.displayName)")
+            [void]$row.SubItems.Add("$($d.version)")
+            [void]$row.SubItems.Add("$($d.publisher)")
+            [void]$row.SubItems.Add("$($d.keyPath)")
+            $row.Tag = "$($d.keyPath)"   # Tag 存注册表键，清理时直接取
+            $row.ForeColor = $T.Warn
+            [void]$lvReg.Items.Add($row)
+        }
+        $ctx.lblRegStatus.Text = "共 $($ctx.state.reg.Count) 条残留 · 只扫卸载项（Uninstall），清理前会先备份"
+        $ctx.ov.reg = "$($ctx.state.reg.Count) 条"; Update-HealthOverview $ctx
+    } finally {
+        $lvReg.EndUpdate()
+        Update-HealthClearBtn $ctx
+    }
+}
+
+# 「还原选中联接」：只有选中「异常」行才可用；可用 = danger 实心，不可用 = ghost 空心
+function Update-HealthRestoreBtn($ctx) {
+    $btn = $ctx.btnRestore
+    $sel = $ctx.lvLink.SelectedItems
+    $enable = $false
+    if ($sel.Count -eq 1 -and "$($sel[0].Tag)" -and "$($sel[0].Tag)" -ne 'ok') { $enable = $true }
+    $btn.Enabled = $enable
+    $fa = $btn.FlatAppearance
+    if ($enable) {
+        $btn.BackColor = $T.DangerBg
+        $btn.ForeColor = [System.Drawing.Color]::White
+        $fa.BorderSize = 0
+        $fa.BorderColor = $T.Danger
+        $fa.MouseOverBackColor = $T.HoverD1
+        $fa.MouseDownBackColor = $T.HoverD2
+    } else {
+        $btn.BackColor = $T.Surface2
+        $btn.ForeColor = $T.TextDim
+        $fa.BorderSize = 1
+        $fa.BorderColor = $T.Border
+    }
+    $btn.Invalidate()
+}
+
+# 「清理选中」：选中至少一条才可用（外观规则同上）
+function Update-HealthClearBtn($ctx) {
+    $btn = $ctx.btnClearReg
+    $enable = ($ctx.lvReg.SelectedItems.Count -gt 0)
+    $btn.Enabled = $enable
+    $fa = $btn.FlatAppearance
+    if ($enable) {
+        $btn.BackColor = $T.DangerBg
+        $btn.ForeColor = [System.Drawing.Color]::White
+        $fa.BorderSize = 0
+        $fa.BorderColor = $T.Danger
+        $fa.MouseOverBackColor = $T.HoverD1
+        $fa.MouseDownBackColor = $T.HoverD2
+    } else {
+        $btn.BackColor = $T.Surface2
+        $btn.ForeColor = $T.TextDim
+        $fa.BorderSize = 1
+        $fa.BorderColor = $T.Border
+    }
+    $btn.Invalidate()
+}
+
+# 上一个后台任务结束后，若当前页签还没加载过，接着加载它（顺序衔接，不用定时器调度）
+function Resume-HealthLoad($ctx) {
+    if (-not $ctx -or $script:worker) { return }
+    if ($ctx.state.tab -eq 'disk' -and -not $ctx.state.diskLoaded) { [void](Start-HealthDiskLoad $ctx); return }
+    if ($ctx.state.tab -eq 'link' -and -not $ctx.state.linkLoaded) { [void](Start-HealthLinkLoad $ctx); return }
+    if ($ctx.state.tab -eq 'reg' -and -not $ctx.state.regLoaded) { [void](Start-HealthRegLoad $ctx) }
+}
+
+# 加载：磁盘
+function Start-HealthDiskLoad($ctx) {
+    $ctx.lblDiskStatus.Text = "正在读取磁盘信息…"
+    $ctx.lvDisk.Items.Clear()
+    $ctx.ov.disk = ''; Update-HealthOverview $ctx
+    $started = Start-BgTask -Label "正在读取磁盘信息" -ScriptText $script:healthDiskScript `
+        -ArgList @(@{ modulePath = $ctx.modulePath }) -OnDone {
+        param($out, $errText)
+        $statusLbl.Text = "就绪 · F5 可快速扫描"
+        $c = $script:healthCtx
+        if (-not $c -or $c.dlg.IsDisposed) { return }
+        $inv = $null
+        if (@($out).Count -gt 0) { $inv = @($out)[0] }
+        if ($errText) {
+            $c.lblDiskStatus.Text = "读取磁盘信息失败：$("$errText".Trim())"
+            $c.ov.disk = '!fail'; Update-HealthOverview $c
+            $c.state.diskLoaded = $true   # 失败也算「已读过」，避免自动重试打转，用户可点「刷新」
+        } elseif (-not $inv) {
+            $c.lblDiskStatus.Text = "读取磁盘信息失败：没有返回结果"
+            $c.ov.disk = '!fail'; Update-HealthOverview $c
+            $c.state.diskLoaded = $true
+        } else {
+            Set-HealthDiskRows $c $inv
+        }
+        Resume-HealthLoad $c
+    }
+    if (-not $started) { $ctx.lblDiskStatus.Text = "正在处理其他任务，请稍后点「刷新」重试" }
+    return $started
+}
+
+# 加载：联接健康
+function Start-HealthLinkLoad($ctx) {
+    $ctx.lblLinkStatus.Text = "正在检查联接健康…"
+    $ctx.lvLink.Items.Clear()
+    $ctx.btnRestore.Enabled = $false
+    $ctx.ov.link = ''; Update-HealthOverview $ctx
+    $started = Start-BgTask -Label "正在检查联接健康" -ScriptText $script:healthLinkScript `
+        -ArgList @(@{ modulePath = $ctx.modulePath }) -OnDone {
+        param($out, $errText)
+        $statusLbl.Text = "就绪 · F5 可快速扫描"
+        $c = $script:healthCtx
+        if (-not $c -or $c.dlg.IsDisposed) { return }
+        if ($errText) {
+            $c.lblLinkStatus.Text = "检查联接健康失败：$("$errText".Trim())"
+            $c.ov.link = '!fail'; Update-HealthOverview $c
+            $c.state.linkLoaded = $true   # 失败也算「已读过」，避免自动重试打转
+        } else {
+            Set-HealthLinkRows $c @($out)
+        }
+        Resume-HealthLoad $c
+    }
+    if (-not $started) { $ctx.lblLinkStatus.Text = "正在处理其他任务，请稍后点「刷新」重试" }
+    return $started
+}
+
+# 加载：注册表残留
+function Start-HealthRegLoad($ctx) {
+    $ctx.lblRegStatus.Text = "正在扫描注册表残留…"
+    $ctx.lvReg.Items.Clear()
+    Update-HealthClearBtn $ctx
+    $ctx.ov.reg = ''; Update-HealthOverview $ctx
+    $started = Start-BgTask -Label "正在扫描注册表残留" -ScriptText $script:healthRegScript `
+        -ArgList @(@{ modulePath = $ctx.modulePath }) -OnDone {
+        param($out, $errText)
+        $statusLbl.Text = "就绪 · F5 可快速扫描"
+        $c = $script:healthCtx
+        if (-not $c -or $c.dlg.IsDisposed) { return }
+        if ($errText) {
+            $c.lblRegStatus.Text = "扫描注册表残留失败：$("$errText".Trim())"
+            $c.ov.reg = '!fail'; Update-HealthOverview $c
+            $c.state.regLoaded = $true   # 失败也算「已读过」，避免自动重试打转
+        } else {
+            Set-HealthRegRows $c @($out)
+        }
+        Resume-HealthLoad $c
+    }
+    if (-not $started) { $ctx.lblRegStatus.Text = "正在处理其他任务，请稍后点「扫描」重试" }
+    return $started
+}
+
 function Show-DiskDialog {
     <#
     .SYNOPSIS
-    「磁盘」对话框：磁盘详情 / 联接健康 / 注册表残留 三个页签
+    「系统体检」对话框：磁盘 / 联接健康 / 注册表残留 三个页签
 
     .DESCRIPTION
-    · 磁盘详情：Get-DiskInventory 的磁盘与分区清单（标题行区分磁盘）
+    · 磁盘：Get-DiskInventory 的磁盘与分区清单（标题行区分磁盘）
     · 联接健康：Get-LinkDiagnosis 的搬家联接状态，可对异常行发起「还原选中联接」
     · 注册表残留：Get-RegistryResidue 的卸载项残留（只扫 Uninstall），
       可先备份再 Clear-RegistryResidue 删除选中项
+    · 页签上方有一行总览：本机磁盘数 · 联接条数（异常数） · 注册表残留条数
     所有读取与清理都走 Start-BgTask 后台 Runspace，不阻塞 UI。
     #>
     if ($script:worker) { $statusLbl.Text = "正在处理中，请稍候…"; return }
 
     $dlg = New-Object System.Windows.Forms.Form
-    $dlg.Text = "磁盘 · 磁盘详情 / 联接健康 / 注册表残留"
+    $dlg.Text = "系统体检"
     $dlg.StartPosition = 'CenterParent'
-    $dlg.ClientSize = New-Object System.Drawing.Size(860, 560)
-    $dlg.MinimumSize = New-Object System.Drawing.Size(760, 520)
+    $dlg.ClientSize = New-Object System.Drawing.Size(860, 584)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(760, 544)
     $dlg.BackColor = $T.Surface
     $dlg.ForeColor = $T.Text
     $dlg.Font = $fontBase
@@ -3716,26 +4102,39 @@ function Show-DiskDialog {
     try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
 
     # 页签状态与数据缓存（hashtable 便于事件处理器里原地修改）
-    $state = @{ tab = 'disk'; linkLoaded = $false; links = @(); regLoaded = $false; reg = @(); lastBackupDir = '' }
+    # 总览三段数据按页签首次载入时回填，不额外做预加载（避免异步回调访问局部变量踩空）。
+    $state = @{ tab = 'disk'; diskLoaded = $false; linkLoaded = $false; links = @(); regLoaded = $false; reg = @(); lastBackupDir = '' }
 
     # --- 顶部页签（同空间搬家的做法：ghost 按钮 + Tag='mode'） ---
-    $tabDisk = New-Btn "磁盘详情" 'ghost' 110
+    $tabDisk = New-Btn "💽 磁盘" 'ghost' 126
     $tabDisk.Location = New-Object System.Drawing.Point(16, 12)
     $tabDisk.Tag = 'mode'
     $tabDisk.Add_Click({ Switch-DiskTab 'disk' })
     $dlg.Controls.Add($tabDisk)
 
-    $tabLink = New-Btn "联接健康" 'ghost' 110
+    $tabLink = New-Btn "🔗 联接健康" 'ghost' 126
     $tabLink.Location = New-Object System.Drawing.Point(134, 12)
     $tabLink.Tag = 'mode'
     $tabLink.Add_Click({ Switch-DiskTab 'link' })
     $dlg.Controls.Add($tabLink)
 
-    $tabReg = New-Btn "注册表残留" 'ghost' 110
+    $tabReg = New-Btn "📝 注册表残留" 'ghost' 126
     $tabReg.Location = New-Object System.Drawing.Point(252, 12)
     $tabReg.Tag = 'mode'
     $tabReg.Add_Click({ Switch-DiskTab 'reg' })
     $dlg.Controls.Add($tabReg)
+
+    # --- 总览行（页签行下方）：磁盘 / 联接 / 注册表残留 三段各自独立回填 ---
+    # 段值约定：'' = 还在加载（显示「…」）；'!fail' = 读取失败；其余为可直接拼接的文案片段
+    $ov = @{ disk = ''; link = ''; reg = '' }
+
+    $lblOverview = New-Object System.Windows.Forms.Label
+    $lblOverview.Location = New-Object System.Drawing.Point(16, 50)
+    $lblOverview.Size = New-Object System.Drawing.Size(828, 24)
+    $lblOverview.Font = $fontSmall
+    $lblOverview.ForeColor = $T.TextDim
+    $lblOverview.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $dlg.Controls.Add($lblOverview)
 
     # --- 统一的 Details 列表工厂（列宽按 96 DPI 基准书写，这里乘缩放系数） ---
     function New-DiskList([object[]]$columns) {
@@ -3755,9 +4154,10 @@ function Show-DiskDialog {
         return $lv
     }
 
-    $panelY = 56; $panelW = 828; $panelH = 424
+    # 页签行占 12~46，总览行占 50~74，列表从 82 开始（底部按钮栏 Dock=Bottom）
+    $panelY = 82; $panelW = 828; $panelH = 422
 
-    # --- 页签①：磁盘详情 ---
+    # --- 页签①：磁盘 ---
     $panelDisk = New-Object System.Windows.Forms.Panel
     $panelDisk.Location = New-Object System.Drawing.Point(16, $panelY)
     $panelDisk.Size = New-Object System.Drawing.Size($panelW, $panelH)
@@ -3797,7 +4197,7 @@ function Show-DiskDialog {
         @('说明', 160)
     )
     $panelLink.Controls.Add($lvLink)
-    $lvLink.Add_SelectedIndexChanged({ Update-RestoreBtn })
+    $lvLink.Add_SelectedIndexChanged({ Update-HealthRestoreBtn $ctx })
 
     $lblLinkStatus = New-Object System.Windows.Forms.Label
     $lblLinkStatus.Text = "正在检查联接健康…"
@@ -3824,7 +4224,7 @@ function Show-DiskDialog {
     )
     $lvReg.MultiSelect = $true   # 可多选，一次清理多条残留
     $panelReg.Controls.Add($lvReg)
-    $lvReg.Add_SelectedIndexChanged({ Update-ClearBtn })
+    $lvReg.Add_SelectedIndexChanged({ Update-HealthClearBtn $ctx })
 
     $lblRegStatus = New-Object System.Windows.Forms.Label
     $lblRegStatus.Text = "正在扫描注册表残留…"
@@ -3852,267 +4252,56 @@ function Show-DiskDialog {
     $btnClose.Add_Click({ $dlg.Close() })
     $flowFoot.Controls.Add($btnClose)
 
-    $btnRefresh = New-Btn "刷新" 'ghost' 80
+    $btnRefresh = New-Btn "🔄 刷新" 'ghost' 96
     $btnRefresh.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $flowFoot.Controls.Add($btnRefresh)
 
-    $btnRestore = New-Btn "还原选中联接" 'danger' 140
+    $btnRestore = New-Btn "↩ 还原选中联接" 'danger' 158
     $btnRestore.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $btnRestore.Enabled = $false
     $btnRestore.Visible = $false
     $flowFoot.Controls.Add($btnRestore)
 
     # 「注册表残留」页签专用按钮（FlowDirection=RightToLeft，先加入的靠右）
-    $btnOpenBackup = New-Btn "打开备份目录" 'ghost' 120
+    $btnOpenBackup = New-Btn "📂 打开备份目录" 'ghost' 138
     $btnOpenBackup.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $btnOpenBackup.Visible = $false
     $flowFoot.Controls.Add($btnOpenBackup)
 
-    $btnClearReg = New-Btn "清理选中" 'danger' 106
+    $btnClearReg = New-Btn "🗑 清理选中" 'danger' 122
     $btnClearReg.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $btnClearReg.Enabled = $false
     $btnClearReg.Visible = $false
     $flowFoot.Controls.Add($btnClearReg)
 
-    $btnScanReg = New-Btn "扫描" 'ghost' 80
+    $btnScanReg = New-Btn "🔍 扫描" 'ghost' 96
     $btnScanReg.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $btnScanReg.Visible = $false
     $flowFoot.Controls.Add($btnScanReg)
 
     $foot.Height = $btnClose.Height + 28
 
-    # --- 状态文案 → 界面文字与配色（与新版一致） ---
-    function Get-LinkStatusMeta([string]$status) {
-        switch ($status) {
-            'ok'            { return @{ label = '正常'; color = $T.Safe } }
-            'targetMissing' { return @{ label = '目标缺失'; color = $T.Danger } }
-            'linkMissing'   { return @{ label = '联接缺失'; color = $T.Warn } }
-            default         { return @{ label = '非联接目录'; color = $T.Warn } }
-        }
+    # 渲染 / 加载函数都在脚本作用域（见本节开头说明），这里只搭界面并把控件登记进显式上下文 $ctx。
+    # 后台回调通过 $script:healthCtx 取这份上下文，不再按名字访问对话框内的局部函数 / 局部变量。
+    $ctx = @{
+        dlg           = $dlg
+        state         = $state
+        ov            = $ov
+        modulePath    = $modulePath
+        lblOverview   = $lblOverview
+        lvDisk        = $lvDisk
+        lblDiskStatus = $lblDiskStatus
+        lvLink        = $lvLink
+        lblLinkStatus = $lblLinkStatus
+        lvReg         = $lvReg
+        lblRegStatus  = $lblRegStatus
+        btnRestore    = $btnRestore
+        btnClearReg   = $btnClearReg
+        btnOpenBackup = $btnOpenBackup
+        op            = @{}
     }
-
-    # --- 渲染：磁盘详情 ---
-    function Fill-DiskList($inv) {
-        $lvDisk.BeginUpdate()
-        try {
-            $lvDisk.Items.Clear()
-            $list = @()
-            if ($inv -and $inv.PSObject.Properties['disks']) { $list = @($inv.disks) }
-            if ($list.Count -eq 0) {
-                $lblDiskStatus.Text = "未读取到磁盘信息"
-                return
-            }
-            foreach ($d in $list) {
-                # 标题行：磁盘序号 + 型号 + 分区表 + 容量，用于把分区按磁盘分组
-                $head = New-Object System.Windows.Forms.ListViewItem("磁盘 $($d.index) · $($d.model)")
-                [void]$head.SubItems.Add('')
-                [void]$head.SubItems.Add('')
-                [void]$head.SubItems.Add("$($d.partitionTable)")
-                [void]$head.SubItems.Add((Format-Sz ([long]$d.sizeBytes)))
-                $head.Font = $fontBold
-                $head.ForeColor = $T.Accent
-                [void]$lvDisk.Items.Add($head)
-
-                $parts = @()
-                if ($d.PSObject.Properties['partitions']) { $parts = @($d.partitions) }
-                if ($parts.Count -eq 0) {
-                    $empty = New-Object System.Windows.Forms.ListViewItem("该磁盘上没有可识别的分区")
-                    for ($i = 0; $i -lt 4; $i++) { [void]$empty.SubItems.Add('') }
-                    $empty.ForeColor = $T.TextDim
-                    [void]$lvDisk.Items.Add($empty)
-                    continue
-                }
-                foreach ($p in $parts) {
-                    $letter = if ($p.letter) { "$($p.letter):" } else { '无盘符' }
-                    $fs = if ($p.fileSystem) { "$($p.fileSystem)" } else { '未知' }
-                    $row = New-Object System.Windows.Forms.ListViewItem("磁盘 $($d.index)")
-                    [void]$row.SubItems.Add("分区 $($p.number)")
-                    [void]$row.SubItems.Add($letter)
-                    [void]$row.SubItems.Add($fs)
-                    [void]$row.SubItems.Add((Format-Sz ([long]$p.sizeBytes)))
-                    if (-not $p.letter) { $row.ForeColor = $T.TextDim }   # 无盘符：弱化显示
-                    [void]$lvDisk.Items.Add($row)
-                }
-            }
-            $lblDiskStatus.Text = "共 $($list.Count) 块磁盘 · 采集于 $($inv.generatedAt)"
-        } finally {
-            $lvDisk.EndUpdate()
-        }
-    }
-
-    # --- 渲染：联接健康 ---
-    function Fill-LinkList($list) {
-        $state.links = @($list)
-        $state.linkLoaded = $true
-        $lvLink.BeginUpdate()
-        try {
-            $lvLink.Items.Clear()
-            if ($state.links.Count -eq 0) {
-                $lblLinkStatus.Text = "未发现空间搬家的联接记录（操作记录里没有搬家/建链记录）"
-                return
-            }
-            foreach ($d in $state.links) {
-                $meta = Get-LinkStatusMeta "$($d.status)"
-                $row = New-Object System.Windows.Forms.ListViewItem("$($d.linkPath)")
-                [void]$row.SubItems.Add("$($d.targetPath)")
-                [void]$row.SubItems.Add($meta.label)
-                $desc = "$($d.detail)"
-                if ($d.movedAt) { $desc = "$desc（搬于 $($d.movedAt)）" }
-                [void]$row.SubItems.Add($desc)
-                $row.Tag = "$($d.status)"
-                if ("$($d.status)" -ne 'ok') { $row.ForeColor = $meta.color }
-                [void]$lvLink.Items.Add($row)
-            }
-            $bad = @($state.links | Where-Object { "$($_.status)" -ne 'ok' }).Count
-            $lblLinkStatus.Text = "共 $($state.links.Count) 条联接记录 · 异常 $bad 条"
-        } finally {
-            $lvLink.EndUpdate()
-            Update-RestoreBtn
-        }
-    }
-
-    # 只有选中「异常」行才允许还原
-    # 同时切换视觉：可用 = danger 实心，不可用 = ghost 空心，避免禁用态看起来仍可点
-    function Update-RestoreBtn {
-        $sel = $lvLink.SelectedItems
-        $enable = $false
-        if ($sel.Count -eq 1 -and "$($sel[0].Tag)" -and "$($sel[0].Tag)" -ne 'ok') { $enable = $true }
-        $btnRestore.Enabled = $enable
-        $fa = $btnRestore.FlatAppearance
-        if ($enable) {
-            $btnRestore.BackColor = $T.DangerBg
-            $btnRestore.ForeColor = [System.Drawing.Color]::White
-            $fa.BorderSize = 0
-            $fa.BorderColor = $T.Danger
-            $fa.MouseOverBackColor = $T.HoverD1
-            $fa.MouseDownBackColor = $T.HoverD2
-        } else {
-            $btnRestore.BackColor = $T.Surface2
-            $btnRestore.ForeColor = $T.TextDim
-            $fa.BorderSize = 1
-            $fa.BorderColor = $T.Border
-        }
-        $btnRestore.Invalidate()
-    }
-
-    # --- 渲染：注册表残留 ---
-    function Fill-RegList($list) {
-        $state.reg = @($list)
-        $state.regLoaded = $true
-        $lvReg.BeginUpdate()
-        try {
-            $lvReg.Items.Clear()
-            if ($state.reg.Count -eq 0) {
-                $lblRegStatus.Text = "共 0 条残留（工具库里的程序都已安装，或没有对应的卸载项）"
-                return
-            }
-            foreach ($d in $state.reg) {
-                $row = New-Object System.Windows.Forms.ListViewItem("$($d.displayName)")
-                [void]$row.SubItems.Add("$($d.version)")
-                [void]$row.SubItems.Add("$($d.publisher)")
-                [void]$row.SubItems.Add("$($d.keyPath)")
-                $row.Tag = "$($d.keyPath)"   # Tag 存注册表键，清理时直接取
-                $row.ForeColor = $T.Warn
-                [void]$lvReg.Items.Add($row)
-            }
-            $lblRegStatus.Text = "共 $($state.reg.Count) 条残留 · 只扫卸载项（Uninstall），清理前会先备份"
-        } finally {
-            $lvReg.EndUpdate()
-            Update-ClearBtn
-        }
-    }
-
-    # 选中至少一条才允许清理
-    # 同时切换视觉：可用 = danger 实心，不可用 = ghost 空心（与「还原选中联接」一致）
-    function Update-ClearBtn {
-        $enable = ($lvReg.SelectedItems.Count -gt 0)
-        $btnClearReg.Enabled = $enable
-        $fa = $btnClearReg.FlatAppearance
-        if ($enable) {
-            $btnClearReg.BackColor = $T.DangerBg
-            $btnClearReg.ForeColor = [System.Drawing.Color]::White
-            $fa.BorderSize = 0
-            $fa.BorderColor = $T.Danger
-            $fa.MouseOverBackColor = $T.HoverD1
-            $fa.MouseDownBackColor = $T.HoverD2
-        } else {
-            $btnClearReg.BackColor = $T.Surface2
-            $btnClearReg.ForeColor = $T.TextDim
-            $fa.BorderSize = 1
-            $fa.BorderColor = $T.Border
-        }
-        $btnClearReg.Invalidate()
-    }
-
-    # --- 后台读取脚本（runspace 内重新导入模块，与扫描/清理一致） ---
-    $diskScript = @'
-param($ctx)
-$ErrorActionPreference = 'Stop'
-Import-Module $ctx.modulePath -Force -ErrorAction Stop
-Get-DiskInventory
-'@
-    $diagScript = @'
-param($ctx)
-$ErrorActionPreference = 'Stop'
-Import-Module $ctx.modulePath -Force -ErrorAction Stop
-Get-LinkDiagnosis
-'@
-    $regScript = @'
-param($ctx)
-$ErrorActionPreference = 'Stop'
-Import-Module $ctx.modulePath -Force -ErrorAction Stop
-Get-RegistryResidue
-'@
-    $clearRegScript = @'
-param($ctx)
-$ErrorActionPreference = 'Stop'
-Import-Module $ctx.modulePath -Force -ErrorAction Stop
-Clear-RegistryResidue -Keys $ctx.keys
-'@
-
-    function Start-LoadDisk {
-        $lblDiskStatus.Text = "正在读取磁盘信息…"
-        $lvDisk.Items.Clear()
-        $started = Start-BgTask -Label "正在读取磁盘信息" -ScriptText $diskScript -ArgList @(@{ modulePath = $modulePath }) -OnDone {
-            param($out, $errText)
-            $statusLbl.Text = "就绪 · F5 可快速扫描"
-            if ($dlg.IsDisposed) { return }
-            if ($errText) { $lblDiskStatus.Text = "读取磁盘信息失败：$("$errText".Trim())"; return }
-            $inv = $null
-            if (@($out).Count -gt 0) { $inv = @($out)[0] }
-            if (-not $inv) { $lblDiskStatus.Text = "读取磁盘信息失败：没有返回结果"; return }
-            Fill-DiskList $inv
-        }
-        if (-not $started) { $lblDiskStatus.Text = "正在处理其他任务，请稍后点「刷新」重试" }
-    }
-
-    function Start-LoadLinks {
-        $lblLinkStatus.Text = "正在检查联接健康…"
-        $lvLink.Items.Clear()
-        $btnRestore.Enabled = $false
-        $started = Start-BgTask -Label "正在检查联接健康" -ScriptText $diagScript -ArgList @(@{ modulePath = $modulePath }) -OnDone {
-            param($out, $errText)
-            $statusLbl.Text = "就绪 · F5 可快速扫描"
-            if ($dlg.IsDisposed) { return }
-            if ($errText) { $lblLinkStatus.Text = "检查联接健康失败：$("$errText".Trim())"; return }
-            Fill-LinkList @($out)
-        }
-        if (-not $started) { $lblLinkStatus.Text = "正在处理其他任务，请稍后点「刷新」重试" }
-    }
-
-    function Start-LoadReg {
-        $lblRegStatus.Text = "正在扫描注册表残留…"
-        $lvReg.Items.Clear()
-        Update-ClearBtn
-        $started = Start-BgTask -Label "正在扫描注册表残留" -ScriptText $regScript -ArgList @(@{ modulePath = $modulePath }) -OnDone {
-            param($out, $errText)
-            $statusLbl.Text = "就绪 · F5 可快速扫描"
-            if ($dlg.IsDisposed) { return }
-            if ($errText) { $lblRegStatus.Text = "扫描注册表残留失败：$("$errText".Trim())"; return }
-            Fill-RegList @($out)
-        }
-        if (-not $started) { $lblRegStatus.Text = "正在处理其他任务，请稍后点「扫描」重试" }
-    }
+    $script:healthCtx = $ctx
+    Update-HealthOverview $ctx
 
     # 清理选中：二次确认 → 后台备份+删除 → 结果提示（含备份目录）
     function Start-ClearReg {
@@ -4134,20 +4323,22 @@ Clear-RegistryResidue -Keys $ctx.keys
             [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
         if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
-        $ctx = @{ keys = $keys; modulePath = $modulePath }
-        $started = Start-BgTask -Label "正在清理注册表残留" -ScriptText $clearRegScript -ArgList @($ctx) -OnDone {
+        $ctx.op = @{ keys = $keys }
+        $started = Start-BgTask -Label "正在清理注册表残留" -ScriptText $script:healthClearRegScript `
+            -ArgList @(@{ keys = $keys; modulePath = $ctx.modulePath }) -OnDone {
             param($out, $errText)
-            if ($dlg.IsDisposed) { return }
+            $c = $script:healthCtx
+            if (-not $c -or $c.dlg.IsDisposed) { return }
             $res = $null
             if (@($out).Count -gt 0) { $res = @($out)[0] }
             if (-not $res) {
                 [void][System.Windows.Forms.MessageBox]::Show("清理失败：$("$errText".Trim())", "注册表清理结果",
                     [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
-                Start-LoadReg
+                [void](Start-HealthRegLoad $c)
                 return
             }
-            $state.lastBackupDir = "$($res.backupDir)"
-            $state.regLoaded = $false
+            $c.state.lastBackupDir = "$($res.backupDir)"
+            $c.state.regLoaded = $false
             $lines = @($res.details)
             $rmsg = "清理完成：成功 $($res.removed) 个，失败/跳过 $($res.failed) 个。`n`n备份目录：$($res.backupDir)"
             if ($lines.Count -gt 0) {
@@ -4159,13 +4350,13 @@ Clear-RegistryResidue -Keys $ctx.keys
                 [System.Windows.Forms.MessageBoxButtons]::OK, $icon)
             $statusLbl.Text = "注册表清理完成 · 成功 $($res.removed) 个"
             $hasBackup = ("$($res.backupDir)" -ne '' -and (Test-Path -LiteralPath "$($res.backupDir)"))
-            $btnOpenBackup.Visible = ($state.tab -eq 'reg' -and $hasBackup)
-            Start-LoadReg
+            $c.btnOpenBackup.Visible = ($c.state.tab -eq 'reg' -and $hasBackup)
+            [void](Start-HealthRegLoad $c)
         }
         if (-not $started) { $statusLbl.Text = "正在处理其他任务，请稍后重试" }
     }
 
-    $btnScanReg.Add_Click({ Start-LoadReg })
+    $btnScanReg.Add_Click({ [void](Start-HealthRegLoad $ctx) })
     $btnClearReg.Add_Click({ Start-ClearReg })
     $btnOpenBackup.Add_Click({
         $dir = "$($state.lastBackupDir)"
@@ -4178,9 +4369,9 @@ Clear-RegistryResidue -Keys $ctx.keys
     })
 
     $btnRefresh.Add_Click({
-        if ($state.tab -eq 'link') { Start-LoadLinks }
-        elseif ($state.tab -eq 'reg') { Start-LoadReg }
-        else { Start-LoadDisk }
+        if ($state.tab -eq 'link') { [void](Start-HealthLinkLoad $ctx) }
+        elseif ($state.tab -eq 'reg') { [void](Start-HealthRegLoad $ctx) }
+        else { [void](Start-HealthDiskLoad $ctx) }
     })
 
     # --- 页签切换（同时切换底部按钮可见性） ---
@@ -4206,9 +4397,11 @@ Clear-RegistryResidue -Keys $ctx.keys
         $btnScanReg.Visible = ($tab -eq 'reg')
         $btnClearReg.Visible = ($tab -eq 'reg')
         $btnOpenBackup.Visible = ($tab -eq 'reg' -and [bool]$state.lastBackupDir)
-        # 联接健康 / 注册表残留都按需首次加载；之后靠「刷新」或「扫描」按钮
-        if ($tab -eq 'link' -and -not $state.linkLoaded -and -not $script:worker) { Start-LoadLinks }
-        if ($tab -eq 'reg' -and -not $state.regLoaded -and -not $script:worker) { Start-LoadReg }
+        # 各页签首次切入时按需加载；之后靠「刷新」/「扫描」按钮重读。
+        # 后台任务正忙时加载函数会给出提示，任务结束后由 Resume-HealthLoad 接着加载当前页签。
+        if ($tab -eq 'disk' -and -not $state.diskLoaded) { [void](Start-HealthDiskLoad $ctx) }
+        if ($tab -eq 'link' -and -not $state.linkLoaded) { [void](Start-HealthLinkLoad $ctx) }
+        if ($tab -eq 'reg' -and -not $state.regLoaded) { [void](Start-HealthRegLoad $ctx) }
     }
 
     # --- 还原选中联接：复用模块的 Restore-TransferredDirectory（同空间搬家「还原」） ---
@@ -4219,7 +4412,7 @@ Clear-RegistryResidue -Keys $ctx.keys
         $link = "$($row.Text)"
         $target = "$($row.SubItems[1].Text)"
         if ($script:worker) {
-            [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务，请稍候…", "磁盘", 'OK', 'Information')
+            [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务，请稍候…", "系统体检", 'OK', 'Information')
             return
         }
         $msg = "确认把该目录还原到原位置？`n`n原位置：$link`n目标位置：$target`n`n还原会先删除联接，再把数据搬回原位置；中途失败会自动恢复联接，不会丢数据。`n`n注意：还原前请先退出对应的 AI 程序；原位置所在磁盘需要足够空间。"
@@ -4227,41 +4420,44 @@ Clear-RegistryResidue -Keys $ctx.keys
             [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
         if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
-        $ctx = @{ link = $link; progress = $script:progress; modulePath = $modulePath }
-        $started = Start-BgTask -Label "正在还原目录" -ScriptText $script:restoreScript -ArgList @($ctx) -OnDone {
+        $ctx.op = @{ link = $link }
+        $started = Start-BgTask -Label "正在还原目录" -ScriptText $script:restoreScript `
+            -ArgList @(@{ link = $link; progress = $script:progress; modulePath = $ctx.modulePath }) -OnDone {
             param($out, $errText)
-            if ($dlg.IsDisposed) { return }
+            $c = $script:healthCtx
+            if (-not $c -or $c.dlg.IsDisposed) { return }
+            $linkNow = "$($c.op.link)"
             $res = $null
             if (@($out).Count -gt 0) { $res = @($out)[0] }
             if (-not $res) {
                 [void][System.Windows.Forms.MessageBox]::Show("还原失败：$("$errText".Trim())", "还原结果",
                     [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
-                Start-LoadLinks
+                [void](Start-HealthLinkLoad $c)
                 return
             }
             if ($res.ok) {
-                $det = "已还原到原位置 $($ctx.link)，新位置副本已删除"
+                $det = "已还原到原位置 $linkNow，新位置副本已删除"
                 if ($res.leftover) { $det += "；新位置残留被占用文件：$($res.leftover)" }
-                Add-OpLog -Action '还原' -Target $ctx.link -SizeBytes ([long]$res.sizeBytes) -Result 'ok' -Detail $det -ToolId ''
-                $rmsg = "还原完成！`n`n数据已回到：$($ctx.link)`n新位置副本已删除。"
+                Add-OpLog -Action '还原' -Target $linkNow -SizeBytes ([long]$res.sizeBytes) -Result 'ok' -Detail $det -ToolId ''
+                $rmsg = "还原完成！`n`n数据已回到：$linkNow`n新位置副本已删除。"
                 if ($res.leftover) { $rmsg += "`n`n注意：新位置有 $($res.leftover) 个被占用文件未能删除，可稍后手动清理。" }
                 [void][System.Windows.Forms.MessageBox]::Show($rmsg, "还原结果",
                     [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
                 $statusLbl.Text = "还原完成 · 建议按 F5 重新扫描"
             } else {
-                Add-OpLog -Action '还原' -Target $ctx.link -SizeBytes ([long]$res.sizeBytes) -Result 'fail' -Detail "$($res.error)" -ToolId ''
+                Add-OpLog -Action '还原' -Target $linkNow -SizeBytes ([long]$res.sizeBytes) -Result 'fail' -Detail "$($res.error)" -ToolId ''
                 [void][System.Windows.Forms.MessageBox]::Show("还原失败：`n$($res.error)", "还原结果",
                     [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
                 $statusLbl.Text = "还原失败"
             }
             # 无论成败都重新体检，保证列表反映当前真实状态
-            Start-LoadLinks
+            [void](Start-HealthLinkLoad $c)
         }
         if (-not $started) { $statusLbl.Text = "正在处理其他任务，请稍后重试" }
     })
 
     Switch-DiskTab 'disk'
-    Update-RestoreBtn   # 初始为「不可用」外观（ghost 空心）
+    Update-HealthRestoreBtn $ctx   # 初始为「不可用」外观（ghost 空心）
 
     # 自测钩子：AI_CLEANER_SHOT_DISK=<png> 等磁盘列表就绪后截图并自动关闭；
     # 同时给了 AI_CLEANER_SHOT_DISK_LINK 时会切到「联接健康」再截一张，
@@ -4341,19 +4537,17 @@ Clear-RegistryResidue -Keys $ctx.keys
             $t.Start()
         })
     }
-
-    # 打开即加载磁盘详情（Shown 之后才有句柄，避免句柄提前创建导致 DPI 缩放异常）
-    $dlg.Add_Shown({ Start-LoadDisk })
-
     [void]$dlg.ShowDialog($form)
+    # 对话框关闭后注销上下文：此时若仍有后台读取在跑，回调会因为取不到上下文而直接返回
+    $script:healthCtx = $null
     $dlg.Dispose()
 }
 
-# 标题栏右侧：空间搬家 + 磁盘 + 设置（Dock Right 自动靠右）
+# 标题栏右侧：空间搬家 + 系统体检 + 设置（Dock Right 自动靠右）
 $btnSettingsHost = New-Object System.Windows.Forms.Panel
 $btnSettingsHost.Dock = 'Right'
-# Host 宽度 = 按钮(4+112+8+84+8+84=300) + 右边距 16 → 设置按钮距窗口右边缘 16px
-$btnSettingsHost.Width = 316
+# Host 宽度 = 按钮(4+112+8+112+8+84=328) + 右边距 16 → 设置按钮距窗口右边缘 16px
+$btnSettingsHost.Width = 344
 $btnSettingsHost.BackColor = $T.Surface
 $titleBar.Controls.Add($btnSettingsHost)
 
@@ -4364,16 +4558,16 @@ $btnTransfer.Dock = 'None'
 $btnTransfer.Add_Click({ Show-TransferDialog })
 $btnSettingsHost.Controls.Add($btnTransfer)
 
-# --- 磁盘按钮（磁盘详情 + 联接健康，只读）---
-$btnDisk = New-Btn "💾 磁盘" 'ghost' 84
+# --- 系统体检按钮（磁盘 + 联接健康 + 注册表残留，只读体检）---
+$btnDisk = New-Btn "🩺 系统体检" 'ghost' 112
 $btnDisk.Location = New-Object System.Drawing.Point(124, 15)
 $btnDisk.Dock = 'None'
 $btnDisk.Add_Click({ Show-DiskDialog })
 $btnSettingsHost.Controls.Add($btnDisk)
 
-# --- 设置按钮（叠在磁盘右边）---
+# --- 设置按钮（叠在系统体检右边）---
 $btnSettings = New-Btn "⚙ 设置" 'ghost' 84
-$btnSettings.Location = New-Object System.Drawing.Point(216, 15)
+$btnSettings.Location = New-Object System.Drawing.Point(244, 15)
 $btnSettings.Dock = 'None'
 $btnSettings.Add_Click({ Show-SettingsDialog })
 $btnSettingsHost.Controls.Add($btnSettings)
@@ -4420,7 +4614,13 @@ public class GuiCap {
     $script:capDone2 = $false
     $capTimer = New-Object System.Windows.Forms.Timer
     $capTimer.Interval = 300
+    $script:capBusy = $false
     $capTimer.Add_Tick({
+        # 防重入：Save-FormShot 里的 DoEvents 会让定时器再次触发。重入的那一次会看到
+        # 三个 capDone 都已置位而直接关掉主窗口，后续步骤（如「系统体检」的后台读取）
+        # 就失去了主窗口的 worker 定时器，表现为数据一直读不回来。
+        if ($script:capBusy) { return }
+        $script:capBusy = $true
         try {
             if (-not $script:capStart) { $script:capStart = Get-Date }
             $elapsed = ((Get-Date) - $script:capStart).TotalMilliseconds
@@ -4546,6 +4746,8 @@ public class GuiCap {
         } catch {
             Log "CAPTURE ERROR: $($_.Exception.Message)"
             $capTimer.Stop(); $form.Close()
+        } finally {
+            $script:capBusy = $false
         }
     })
     $null = $form.Add_Shown({

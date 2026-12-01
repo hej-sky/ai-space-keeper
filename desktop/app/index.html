@@ -18,7 +18,7 @@
       </div>
       <div class="titlebar-spacer"></div>
       <button class="mbtn" id="btnTransfer" type="button" title="把大文件夹搬到其他盘并建立目录联接">⇄ 空间搬家</button>
-      <button class="mbtn" id="btnDisk" type="button" title="查看磁盘详情与目录联接健康">▤ 磁盘</button>
+      <button class="mbtn" id="btnDisk" type="button" title="系统体检：磁盘详情 / 联接健康 / 注册表残留">🩺 系统体检</button>
       <button class="mbtn" id="btnSettings" type="button" title="打开设置">⚙ 设置</button>
     </header>
 
@@ -31,7 +31,7 @@
         </div>
         <div class="side-tools">
           <button class="mbtn" id="btnAddTool" type="button" title="添加自定义扫描目录">＋ 添加目录</button>
-          <button class="mbtn" id="btnShowUninstalled" type="button" aria-pressed="false">显示未安装</button>
+          <button class="mbtn" id="btnShowUninstalled" type="button" aria-pressed="false">👁 显示未安装</button>
         </div>
         <div class="tool-list" id="toolList" role="listbox" aria-label="AI 工具列表"></div>
       </aside>
@@ -51,17 +51,17 @@
 
         <div class="actionbar">
           <div class="grp">
-            <button class="mbtn primary" id="btnScanAll" type="button">▶ 扫描全部</button>
+            <button class="mbtn primary" id="btnScanAll" type="button">🔍 扫描全部</button>
             <button class="mbtn danger" id="btnStop" type="button" disabled>■ 停止</button>
-            <button class="mbtn" id="btnOnlyCleanable" type="button" aria-pressed="false">仅选可清理</button>
-            <button class="mbtn" id="btnCheckAll" type="button">全选 / 反选</button>
-            <button class="mbtn" id="btnExpandAll" type="button" aria-pressed="false">展开全部</button>
-            <button class="mbtn" id="btnOnlyRelated" type="button" aria-pressed="false">只看关联</button>
+            <button class="mbtn" id="btnOnlyCleanable" type="button" aria-pressed="false">✅ 仅选可清理</button>
+            <button class="mbtn" id="btnCheckAll" type="button">☑ 全选 / 反选</button>
+            <button class="mbtn" id="btnExpandAll" type="button" aria-pressed="false">⬇ 展开全部</button>
+            <button class="mbtn" id="btnOnlyRelated" type="button" aria-pressed="false">🔗 只看关联</button>
           </div>
           <span class="sp"></span>
           <div class="grp">
-            <button class="mbtn" id="btnLog" type="button">操作记录</button>
-            <button class="mbtn danger" id="btnClean" type="button" disabled>清理选中</button>
+            <button class="mbtn" id="btnLog" type="button">📋 操作记录</button>
+            <button class="mbtn danger" id="btnClean" type="button" disabled>🗑 清理选中</button>
           </div>
         </div>
 
@@ -139,7 +139,7 @@
       </div>
       <div class="dlg-foot">
         <span class="sp"></span>
-        <button class="mbtn" id="btnCheckUpdate" type="button">检测更新</button>
+        <button class="mbtn" id="btnCheckUpdate" type="button">🔄 检测更新</button>
         <button class="mbtn" id="btnAbout" type="button">关于我们</button>
       </div>
     </section>
@@ -212,7 +212,7 @@
       <div class="dlg-foot">
         <span class="log-hint">记录文件：Data\logs\operations.jsonl</span>
         <span class="sp"></span>
-        <button class="mbtn" id="btnRefreshLog" type="button">刷新</button>
+        <button class="mbtn" id="btnRefreshLog" type="button">🔄 刷新</button>
         <button class="mbtn primary" id="btnLogDone" type="button">关闭</button>
       </div>
     </section>
@@ -260,7 +260,7 @@
         <div class="tabs" role="tablist">
           <button class="tab on" id="tabMove" type="button" role="tab" aria-selected="true">模式A · 搬家并建链接</button>
           <button class="tab" id="tabLink" type="button" role="tab" aria-selected="false">模式B · 只建链接</button>
-          <button class="tab" id="tabRestore" type="button" role="tab" aria-selected="false">还原</button>
+          <button class="tab" id="tabRestore" type="button" role="tab" aria-selected="false">↩ 还原</button>
         </div>
 
         <!-- 模式A -->
@@ -335,28 +335,30 @@
       <div class="dlg-foot">
         <span class="log-hint">搬移与还原都会写入操作记录 · 目录联接无需管理员权限</span>
         <span class="sp"></span>
-        <button class="mbtn primary tfact" id="btnStartMove" type="button">开始搬家</button>
-        <button class="mbtn primary tfact" id="btnStartLink" type="button" hidden>建立链接</button>
-        <button class="mbtn danger tfact" id="btnStartRestore" type="button" hidden>还原到原位置</button>
+        <button class="mbtn primary tfact" id="btnStartMove" type="button">🚚 开始搬家</button>
+        <button class="mbtn primary tfact" id="btnStartLink" type="button" hidden>🔗 建立链接</button>
+        <button class="mbtn danger tfact" id="btnStartRestore" type="button" hidden>↩ 还原到原位置</button>
         <button class="mbtn" id="btnTransferDone" type="button">关闭</button>
       </div>
     </section>
   </div>
 
-  <!-- 磁盘：磁盘详情（只读）+ 联接健康（诊断与还原） -->
+  <!-- 系统体检：磁盘详情（只读）+ 联接健康（诊断与还原）+ 注册表残留 -->
   <div class="overlay" id="diskOverlay" hidden>
     <section class="dialog disk" role="dialog" aria-modal="true" aria-labelledby="diskTitle">
       <div class="dlg-title">
         <span class="ti"></span>
-        <b id="diskTitle">磁盘</b>
+        <b id="diskTitle">系统体检</b>
         <button class="icon-btn" id="btnCloseDisk" type="button" aria-label="关闭">✕</button>
       </div>
       <div class="dlg-body">
         <div class="tabs" role="tablist">
-          <button class="tab on" id="tabDiskInfo" type="button" role="tab" aria-selected="true">磁盘详情</button>
-          <button class="tab" id="tabDiskLinks" type="button" role="tab" aria-selected="false">联接健康</button>
-          <button class="tab" id="tabDiskRegistry" type="button" role="tab" aria-selected="false">注册表残留</button>
+          <button class="tab on" id="tabDiskInfo" type="button" role="tab" aria-selected="true">💽 磁盘详情</button>
+          <button class="tab" id="tabDiskLinks" type="button" role="tab" aria-selected="false">🔗 联接健康</button>
+          <button class="tab" id="tabDiskRegistry" type="button" role="tab" aria-selected="false">📝 注册表残留</button>
         </div>
+        <!-- 总览条：磁盘 / 联接 / 注册表三段并行加载，哪段先完成就先更新 -->
+        <div class="sys-ov" id="sysOverview" aria-live="polite"></div>
         <div class="tabpanel" id="panelDiskInfo">
           <div class="disk-list" id="diskList"></div>
         </div>
@@ -367,21 +369,21 @@
           <div class="confirm reg-result" id="registryResult" hidden>
             <div class="confirm-msg" id="registryResultText"></div>
             <div class="confirm-acts">
-              <button class="mbtn" id="btnOpenRegBackup" type="button">打开备份目录</button>
+              <button class="mbtn" id="btnOpenRegBackup" type="button">📂 打开备份目录</button>
             </div>
           </div>
           <div class="disk-list" id="registryList"></div>
           <div class="reg-foot">
             <span class="log-hint">只读扫描「卸载项」；清理会先导出 .reg 备份</span>
             <span class="sp"></span>
-            <button class="mbtn" id="btnScanRegistry" type="button">扫描</button>
-            <button class="mbtn danger" id="btnCleanRegistry" type="button" disabled>清理选中</button>
+            <button class="mbtn" id="btnScanRegistry" type="button">🔍 扫描</button>
+            <button class="mbtn danger" id="btnCleanRegistry" type="button" disabled>🗑 清理选中</button>
           </div>
         </div>
       </div>
       <div class="dlg-foot">
         <span class="sp"></span>
-        <button class="mbtn" id="btnRefreshDisk" type="button">刷新</button>
+        <button class="mbtn" id="btnRefreshDisk" type="button">🔄 刷新</button>
         <button class="mbtn" id="btnDiskDone" type="button">关闭</button>
       </div>
     </section>

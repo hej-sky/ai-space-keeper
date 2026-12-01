@@ -35,7 +35,7 @@ import {
   type TreeNode,
 } from "./tree";
 import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ToolInfo } from "./types";
-import { closeTransfer, initTransfer } from "./transfer";
+import { closeTransfer, initTransfer, openTransferWith } from "./transfer";
 
 // ============================================================
 // 主题定义（与 design/index.html 的 8 套皮肤一一对应）
@@ -161,6 +161,7 @@ const el = {
   addName: $<HTMLInputElement>("addName"),
   addPath: $<HTMLInputElement>("addPath"),
   diskOverlay: $<HTMLDivElement>("diskOverlay"),
+  sysOverview: $<HTMLDivElement>("sysOverview"),
   tabDiskInfo: $<HTMLButtonElement>("tabDiskInfo"),
   tabDiskLinks: $<HTMLButtonElement>("tabDiskLinks"),
   tabDiskRegistry: $<HTMLButtonElement>("tabDiskRegistry"),
@@ -333,6 +334,8 @@ function renderToolList(): void {
       if (t.installed) cls.push("installed");
       else cls.push("uninstalled");
       if (state.toolFilter === t.id) cls.push("selected");
+      // 扫描中整行锁死：不显示操作按钮、不可点击（避免误触其它工具或切换筛选打断扫描）
+      if (state.scanning) cls.push("busy");
       const tag = size !== null ? formatSize(size) : t.installed ? "已安装" : "未安装";
       return `<div class="${cls.join(" ")}" data-tool-id="${esc(t.id)}" role="option" aria-selected="${
         state.toolFilter === t.id
@@ -340,7 +343,10 @@ function renderToolList(): void {
         <span class="dot"></span>
         <span class="nm">${esc(t.name)}</span>
         <span class="tag2">${esc(tag)}</span>
-        <button class="sc" data-scan-tool="${esc(t.id)}" type="button" title="扫描 ${esc(t.name)}">扫描</button>
+        <span class="acts">
+          <button data-scan-tool="${esc(t.id)}" type="button" ${state.scanning ? "disabled" : ""} title="扫描 ${esc(t.name)}">🔍</button>
+          <button class="mv" data-move-tool="${esc(t.id)}" type="button" ${state.scanning ? "disabled" : ""} title="转移 ${esc(t.name)} 的目录">⇄</button>
+        </span>
       </div>`;
     })
     .join("");
@@ -458,7 +464,7 @@ function updateStats(): void {
     ? `总计 ${total} · ${new Date(state.lastScanAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
     : "";
   el.btnClean.disabled = state.scanning || state.checked.size === 0;
-  el.btnClean.textContent = stats.checkedCount > 0 ? `清理选中（${stats.checkedCount}）` : "清理选中";
+  el.btnClean.textContent = stats.checkedCount > 0 ? `🗑 清理选中（${stats.checkedCount}）` : "🗑 清理选中";
 }
 
 function updateActionState(): void {
@@ -468,9 +474,10 @@ function updateActionState(): void {
   el.btnOnlyRelated.classList.toggle("on", state.onlyRelated);
   const expandedAll = state.collapsed.size === 0;
   el.btnExpandAll.classList.remove("on");
-  el.btnExpandAll.textContent = expandedAll ? "收起全部" : "展开全部";
+  el.btnExpandAll.textContent = expandedAll ? "⬆ 收起全部" : "⬇ 展开全部";
   el.btnShowUninstalled.classList.toggle("on", state.showUninstalled);
   el.btnShowUninstalled.setAttribute("aria-pressed", String(state.showUninstalled));
+  renderToolList();   // 扫描开始/结束时同步左侧列表的禁用态
 }
 
 function setStatus(text: string): void {
@@ -530,10 +537,10 @@ function updateDetail(): void {
     : `<div class="hint">该条目没有可展开的子项</div>`;
 
   const ops = node.isTool
-    ? `<button class="mbtn primary" data-op="scan-tool" data-tool-id="${esc(item.toolId)}">▶ 扫描此工具</button>`
-    : `<button class="mbtn danger" data-op="clean-one" ${isLocked(item) ? "disabled" : ""}>清理此项</button>
-       <button class="mbtn" data-op="open" ${item.path ? "" : "disabled"}>打开所在目录</button>
-       <button class="mbtn" data-op="move" disabled title="目录联接转移将在下一阶段开放">转移目录</button>`;
+    ? `<button class="mbtn primary" data-op="scan-tool" data-tool-id="${esc(item.toolId)}">🔍 扫描此工具</button>`
+    : `<button class="mbtn danger" data-op="clean-one" ${isLocked(item) ? "disabled" : ""}>🗑 清理此项</button>
+       <button class="mbtn" data-op="open" ${item.path ? "" : "disabled"}>📂 打开所在目录</button>
+       <button class="mbtn" data-op="move" disabled title="目录联接转移将在下一阶段开放">⇄ 转移目录</button>`;
 
   const detail = item.description ?? item.reason;
   el.detailPanel.innerHTML = `
@@ -733,6 +740,15 @@ async function cleanChecked(): Promise<void> {
 function bindEvents(): void {
   // 工具列表
   el.toolList.addEventListener("click", (e) => {
+    if (state.scanning) return;   // 扫描中锁定左侧列表（按钮已 disabled，这里兜底）
+    const mv = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-move-tool]");
+    if (mv?.dataset.moveTool) {
+      e.stopPropagation();
+      const first = state.items.find((i) => i.toolId === mv.dataset.moveTool && i.path);
+      openTransferWith(first?.path ?? "");
+      if (!first) toast("该工具还没有扫描结果，请在搬家面板里手动选择目录");
+      return;
+    }
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-scan-tool]");
     if (btn?.dataset.scanTool) {
       e.stopPropagation();
@@ -936,7 +952,7 @@ function bindEvents(): void {
   });
   $("btnConfirmAdd").addEventListener("click", () => void confirmAddTool());
 
-  // 磁盘：磁盘详情 + 联接健康 + 注册表残留
+  // 系统体检：磁盘详情 + 联接健康 + 注册表残留
   $("btnDisk").addEventListener("click", () => void openDiskDialog());
   for (const id of ["btnCloseDisk", "btnDiskDone"]) {
     $(id).addEventListener("click", closeDiskDialog);
@@ -945,9 +961,8 @@ function bindEvents(): void {
     if (e.target === el.diskOverlay) closeDiskDialog();
   });
   el.btnRefreshDisk.addEventListener("click", () => {
-    void loadDiskData();
-    // 停在注册表页签时，刷新也要重扫一次
-    if (diskTab === "registry") void loadRegistryResidue();
+    // 刷新 = 三段一起重读（非 Windows 的隐藏段由 loadDiskData 内部跳过）
+    void loadDiskData(true);
   });
   el.tabDiskInfo.addEventListener("click", () => setDiskTab("info"));
   el.tabDiskLinks.addEventListener("click", () => setDiskTab("links"));
@@ -1029,14 +1044,25 @@ async function showLog(): Promise<void> {
 }
 
 // ============================================================
-// 磁盘（磁盘详情 + 联接健康 + 注册表残留）
+// 系统体检（磁盘详情 + 联接健康 + 注册表残留）
 // ============================================================
 type DiskTab = "info" | "links" | "registry";
+
+/**
+ * 平台判断：磁盘盘点走 PowerShell（macOS 无实现）、注册表扫描走 reg.exe，
+ * 这两个页签只在 Windows 上保证有数据，其它平台隐藏、只留联接健康。
+ * Tauri 各平台 WebView 的 UA 都带系统标识，前端据此判断即可。
+ */
+const IS_WINDOWS = /Windows/i.test(navigator.userAgent);
+// 磁盘盘点：Windows 走 PowerShell，Linux 走 lsblk，仅 macOS 不支持
+const CAN_DISK = /Windows|Linux/i.test(navigator.userAgent);
+// 注册表：只有 Windows 有注册表，其它平台没有可清理的对象
+const CAN_REGISTRY = IS_WINDOWS;
 
 let diskTab: DiskTab = "info";
 // 防重入：刷新/打开时已有请求在跑就不再叠加
 let diskLoading = false;
-// 注册表残留：进入页签才扫一次，之后靠「扫描」按钮重扫
+// 注册表残留：打开对话框时预加载一次，进入页签直接复用，之后靠「扫描」按钮重扫
 let registryLoading = false;
 let registryScanned = false;
 let registryItems: RegistryResidue[] = [];
@@ -1044,6 +1070,44 @@ let registryItems: RegistryResidue[] = [];
 let registryChecked = new Set<string>();
 // 最近一次清理的备份目录，供「打开备份目录」使用
 let registryBackupDir = "";
+
+/** 总览条的一段：loading 显示「…」，ok/fail 显示最终文案 */
+interface OvCell {
+  state: "loading" | "ok" | "fail";
+  text: string;
+}
+
+let ovDisk: OvCell = { state: "loading", text: "本机 …" };
+let ovLinks: OvCell = { state: "loading", text: "联接 …" };
+let ovRegistry: OvCell = { state: "loading", text: "注册表残留 …" };
+
+/** 单段渲染：失败段用危险色，其它段用总览条默认色 */
+function ovSegment(cell: OvCell): string {
+  return cell.state === "fail" ? `<span class="ov-fail">${esc(cell.text)}</span>` : esc(cell.text);
+}
+
+/** 重绘总览条；非 Windows 的磁盘/注册表页签已隐藏，总览只保留联接段 */
+function renderOverview(): void {
+  const parts: string[] = [];
+  if (CAN_DISK) parts.push(ovSegment(ovDisk));
+  parts.push(ovSegment(ovLinks));
+  if (CAN_REGISTRY) parts.push(ovSegment(ovRegistry));
+  el.sysOverview.innerHTML = parts.join(" · ");
+}
+
+/** 非 Windows/Linux：隐藏磁盘详情；非 Windows：隐藏注册表残留；默认页签落到联接健康 */
+function applyPlatform(): void {
+  if (!CAN_DISK) {
+    el.tabDiskInfo.hidden = true;
+    if (diskTab === "info") diskTab = "links";
+  }
+  if (!CAN_REGISTRY) {
+    el.tabDiskRegistry.hidden = true;
+    if (diskTab === "registry") diskTab = "links";
+  }
+  // 先渲染一次「…」，打开对话框后由各段加载结果刷新
+  renderOverview();
+}
 
 /** 联接状态 → 界面文案与徽标配色（复用 .risk 的语义色） */
 const LINK_STATUS_META: Record<LinkStatus, { label: string; cls: string }> = {
@@ -1063,8 +1127,11 @@ function diskHint(text: string, isError = false): string {
   return `<div class="log-empty${isError ? " disk-err" : ""}">${esc(text)}</div>`;
 }
 
-/** 页签只切显示；注册表残留是重量级扫描，仅首次进入该页签时触发 */
+/** 页签只切显示；注册表残留是重量级扫描，预加载过就直接复用，没扫过才补扫一次 */
 function setDiskTab(tab: DiskTab): void {
+  // 平台不支持的页签不可用，兜底落到联接健康
+  if (tab === "info" && !CAN_DISK) tab = "links";
+  if (tab === "registry" && !CAN_REGISTRY) tab = "links";
   diskTab = tab;
   const isInfo = tab === "info";
   const isLinks = tab === "links";
@@ -1147,18 +1214,55 @@ function renderLinkDiagnoses(list: LinkDiagnosis[]): void {
   </table>`;
 }
 
-/** 并行拉取磁盘详情与联接健康；两个数据源互不牵连，一个失败不影响另一个 */
-async function loadDiskData(): Promise<void> {
+/** 磁盘详情：独立加载，失败只影响本段与本页签，不影响联接/注册表 */
+async function loadDiskSection(): Promise<void> {
+  el.diskList.innerHTML = diskHint("正在读取磁盘信息…");
+  try {
+    const inv = await diskInventory();
+    renderDiskInventory(inv);
+    ovDisk = { state: "ok", text: `本机 ${inv.disks.length} 块磁盘` };
+  } catch (err) {
+    el.diskList.innerHTML = diskHint(`读取磁盘信息失败：${errText(err)}`, true);
+    ovDisk = { state: "fail", text: "磁盘读取失败" };
+  }
+  renderOverview();
+}
+
+/** 联接健康：异常 = 状态不是 ok 的行（目标缺失 / 联接缺失 / 非联接目录） */
+async function loadLinkSection(): Promise<void> {
+  el.linkList.innerHTML = diskHint("正在检查联接健康…");
+  try {
+    const list = await diagnoseLinks();
+    renderLinkDiagnoses(list);
+    const bad = list.filter((d) => d.status !== "ok").length;
+    ovLinks = { state: "ok", text: `联接 ${list.length} 条（异常 ${bad}）` };
+  } catch (err) {
+    el.linkList.innerHTML = diskHint(`检查联接健康失败：${errText(err)}`, true);
+    ovLinks = { state: "fail", text: "联接读取失败" };
+  }
+  renderOverview();
+}
+
+/**
+ * 并行拉取体检数据，各数据源互不牵连，一个失败不影响另一个：
+ * · 打开对话框时磁盘 / 联接 / 注册表三段一起跑，哪段先完成就先更新总览；
+ * · 注册表扫描较重，结果缓存在 registryItems 里供页签复用，进页签不再重扫；
+ * · withRegistry=false（如联接还原后刷新）只重读磁盘与联接。
+ */
+async function loadDiskData(withRegistry = false): Promise<void> {
   if (diskLoading) return;
   diskLoading = true;
   el.btnRefreshDisk.disabled = true;
-  el.diskList.innerHTML = diskHint("正在读取磁盘信息…");
-  el.linkList.innerHTML = diskHint("正在检查联接健康…");
-  const [disks, links] = await Promise.allSettled([diskInventory(), diagnoseLinks()]);
-  if (disks.status === "fulfilled") renderDiskInventory(disks.value);
-  else el.diskList.innerHTML = diskHint(`读取磁盘信息失败：${errText(disks.reason)}`, true);
-  if (links.status === "fulfilled") renderLinkDiagnoses(links.value);
-  else el.linkList.innerHTML = diskHint(`检查联接健康失败：${errText(links.reason)}`, true);
+  ovDisk = { state: "loading", text: "本机 …" };
+  ovLinks = { state: "loading", text: "联接 …" };
+  if (withRegistry) ovRegistry = { state: "loading", text: "注册表残留 …" };
+  renderOverview();
+
+  const tasks: Promise<void>[] = [loadLinkSection()];
+  if (CAN_DISK) tasks.push(loadDiskSection());
+  if (CAN_REGISTRY && withRegistry) tasks.push(loadRegistryResidue());
+  await Promise.all(tasks);
+
   diskLoading = false;
   el.btnRefreshDisk.disabled = false;
 }
@@ -1207,6 +1311,8 @@ async function loadRegistryResidue(): Promise<void> {
   registryLoading = true;
   el.btnScanRegistry.disabled = true;
   el.registryList.innerHTML = diskHint("正在扫描注册表残留…");
+  ovRegistry = { state: "loading", text: "注册表残留 …" };
+  renderOverview();
   updateRegistryActions();
   try {
     const list = await scanRegistryResidue();
@@ -1215,15 +1321,18 @@ async function loadRegistryResidue(): Promise<void> {
     const alive = new Set(list.map((r) => r.keyPath));
     registryChecked = new Set([...registryChecked].filter((key) => alive.has(key)));
     registryScanned = true;
+    ovRegistry = { state: "ok", text: `注册表残留 ${list.length} 条` };
     renderRegistry();
   } catch (err) {
     registryItems = [];
     registryChecked.clear();
     el.registryList.innerHTML = diskHint(`扫描注册表残留失败：${errText(err)}`, true);
+    ovRegistry = { state: "fail", text: "注册表残留读取失败" };
   } finally {
     registryLoading = false;
     el.btnScanRegistry.disabled = false;
     updateRegistryActions();
+    renderOverview();
   }
 }
 
@@ -1280,9 +1389,11 @@ async function openRegistryBackup(): Promise<void> {
 
 async function openDiskDialog(): Promise<void> {
   el.diskOverlay.hidden = false;
-  // 注册表残留页签由 setDiskTab 按需触发扫描，这里不主动扫
+  applyPlatform();
+  // 先发起三段并行预加载（registryLoading 立刻置位），再切页签，进注册表页签就不会重复扫
+  const loading = loadDiskData(true);
   setDiskTab(diskTab);
-  await loadDiskData();
+  await loading;
 }
 
 function closeDiskDialog(): void {
@@ -1357,6 +1468,7 @@ function initSidebarResize(): void {
 async function bootstrap(): Promise<void> {
   buildThemeControls();
   bindEvents();
+  applyPlatform(); // 非 Windows 隐藏磁盘/注册表页签，并初始化总览条
   initSidebarResize();
   initTransfer(() => setStatus("搬家结果已写入操作记录 · 可重新扫描查看最新占用"));
 

@@ -449,6 +449,15 @@ export function openTransfer(): void {
   void refreshMove();
 }
 
+/** 从左侧工具行的「转移」入口打开搬家面板，并预填源目录 */
+export function openTransferWith(path: string): void {
+  openTransfer();
+  if (path) {
+    dom.mvSource().value = path;
+    void refreshMove();
+  }
+}
+
 export function closeTransfer(): void {
   if (busy) {
     toast("正在执行，请等当前任务结束");
