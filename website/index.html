@@ -13,7 +13,7 @@
    ========================================================== */
 :root{
   --font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;
-  --font-mono:"Cascadia Code","Consolas",monospace;
+  --font-mono:"Cascadia Code","Consolas","Microsoft YaHei",monospace; /* 中文回退雅黑：等宽字体无汉字字形，避免中英混排字体突兀 */
   --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
 }
 /* 1 星海（标准） */
@@ -109,7 +109,7 @@
    基础
    ========================================================== */
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;overflow-x:clip} /* clip 不产生滚动容器，不影响 sticky 顶栏 */
 body{
   font-family:var(--font-family);background:var(--bg-primary);color:var(--text-primary);
   line-height:1.6;transition:background .4s ease,color .4s ease;
@@ -137,9 +137,10 @@ a:hover{text-decoration:underline}
 .topnav a:hover{color:var(--text-primary);background:var(--accent-soft);text-decoration:none}
 .topacts{display:flex;align-items:center;gap:8px}
 .sw{width:16px;height:16px;border-radius:50%;border:2px solid var(--border-strong);cursor:pointer;
-  display:inline-block;transition:transform .15s ease,border-color .15s ease}
-.sw:hover{transform:scale(1.2);border-color:var(--accent-primary)}
-.sw.on{border-color:var(--accent-secondary)}
+  display:inline-block;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease;
+  background:linear-gradient(135deg,var(--sw-a,#3B82F6),var(--sw-bg,#0A0E1A))}
+.sw:hover{transform:scale(1.2);border-color:var(--sw-a,var(--accent-primary));box-shadow:0 0 0 3px var(--accent-soft)}
+.sw.on{border-color:var(--sw-a,var(--accent-secondary));box-shadow:0 0 0 2px var(--sw-a,var(--accent-secondary))}
 
 /* ==========================================================
    按钮
@@ -152,6 +153,47 @@ a:hover{text-decoration:underline}
   border:none;color:#fff;box-shadow:0 4px 16px var(--accent-glow)}
 .btn.primary:hover{box-shadow:0 6px 22px var(--accent-glow)}
 .btn.sm{padding:7px 14px;font-size:13px}
+
+/* ==========================================================
+   hover 边框动效（两种，触屏 hover:none 自动禁用）
+   1) 大元素：柔光带从左向右扫过元素（既有 hover 反馈保留）
+   2) 小元素：边框流光——conic 渐变 + mask 只露出边框环，
+      光沿边框跑动，元素本体完全不变（不裁剪，流光恰好覆盖 border）
+   ========================================================== */
+@property --ring-ang{syntax:"<angle>";inherits:false;initial-value:0deg}
+
+/* 1) 光带扫过：大元素 */
+.card,.mode,.tcard,.dl-card,.spec-card,.panel,.fnode,details{position:relative;overflow:hidden}
+.card::after,.mode::after,.tcard::after,.dl-card::after,.spec-card::after,.panel::after,
+.fnode::after,details::after{
+  content:"";position:absolute;top:-60%;bottom:-60%;left:-95%;width:52%;pointer-events:none;
+  background:linear-gradient(105deg,transparent 28%,var(--accent-soft) 45%,rgba(255,255,255,.13) 50%,var(--accent-soft) 55%,transparent 72%);
+  transform:skewX(-18deg);transition:left .6s ease}
+.card:hover::after,.mode:hover::after,.tcard:hover::after,.dl-card:hover::after,.spec-card:hover::after,
+.panel:hover::after,.fnode:hover::after,details:hover::after{left:145%}
+
+/* 2) 边框流光：小元素 */
+.chip,.tag,.plat,.idx,.mbtn,.sc,.dl-item,.btn:not(.primary){position:relative}
+.chip::after,.tag::after,.plat::after,.idx::after,.mbtn::after,.sc::after,.dl-item::after,
+.btn:not(.primary)::after{
+  content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:conic-gradient(from var(--ring-ang),transparent 0 55%,var(--accent-soft) 68%,var(--accent-secondary) 82%,var(--accent-primary) 88%,transparent 98%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+  opacity:0;transition:opacity .25s ease}
+.chip:hover::after,.tag:hover::after,.plat:hover::after,.idx:hover::after,.mbtn:hover::after,
+.sc:hover::after,.dl-item:hover::after,.btn:not(.primary):hover::after{
+  opacity:1;animation:ringRun 2.6s linear infinite}
+@keyframes ringRun{to{--ring-ang:360deg}}
+
+@media (hover:none){
+  .card::after,.mode::after,.tcard::after,.dl-card::after,.spec-card::after,.panel::after,
+  .fnode::after,details::after,
+  .chip::after,.tag::after,.plat::after,.idx::after,.mbtn::after,.sc::after,.dl-item::after,
+  .btn:not(.primary)::after{display:none}
+}
 
 /* ==========================================================
    Hero
@@ -181,6 +223,7 @@ a:hover{text-decoration:underline}
 .stats .wrap{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:22px 28px}
 .stat{text-align:center}
 .stat b{display:block;font-size:26px;color:var(--accent-secondary);font-family:var(--font-mono)}
+.stat b.zh{font-family:var(--font-family);font-size:22px;letter-spacing:1px}
 .stat span{font-size:12.5px;color:var(--text-muted)}
 
 /* ==========================================================
@@ -266,7 +309,7 @@ section{padding:64px 0}
 .trow2 .sc{font-size:10px;color:var(--accent-secondary);opacity:0;border:1px solid var(--border-strong);border-radius:4px;padding:0 6px;background:transparent;cursor:pointer}
 .trow2:hover .sc{opacity:1}
 
-.win2-main{display:flex;flex-direction:column;min-width:0;background:var(--bg-primary)}
+.win2-main{display:flex;flex-direction:column;min-width:0;background:var(--bg-primary);overflow-x:auto}
 .win2-stat{display:flex;align-items:center;gap:14px;padding:6px 12px;font-size:11px;color:var(--text-muted);border-bottom:1px solid var(--border-subtle);background:var(--bg-secondary);flex-wrap:wrap}
 .win2-stat b{color:var(--text-primary);font-family:var(--font-mono)}
 .win2-stat .ok{color:var(--accent-secondary)}
@@ -461,6 +504,7 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
 
 @media (max-width:960px){
   .hero .wrap{grid-template-columns:1fr}
+  .hero h1{font-size:36px}
   .icon-hero{display:none}
   .stats .wrap{grid-template-columns:repeat(2,1fr);row-gap:18px}
   .cards,.cards.two,.modes,.dl-grid{grid-template-columns:1fr}
@@ -472,6 +516,38 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
   footer .wrap{grid-template-columns:1fr}
   .sec-list{grid-template-columns:1fr}
   .topnav{display:none}
+  .topbar .wrap{gap:10px}
+}
+/* ===== 移动端（≤680px）：收紧字号与留白，保证小屏可读可操作 ===== */
+@media (max-width:680px){
+  .wrap{padding:0 18px}
+  section{padding:44px 0}
+  .hero{padding:50px 0 42px}
+  .hero h1{font-size:29px}
+  .lead{font-size:15px}
+  .sec-head{margin-bottom:26px}
+  .sec-head h2{font-size:23px}
+  .topbar .wrap{height:54px;gap:10px}
+  .brand{font-size:14px}
+  .brand small{display:none}
+  .topacts{gap:6px}
+  .sw{width:13px;height:13px;border-width:1.5px}
+  .topacts .btn{padding:6px 11px;font-size:12px}
+  .stats .wrap{grid-template-columns:repeat(2,1fr);row-gap:14px;padding:16px 18px}
+  .stat b{font-size:20px}
+  .stat b.zh{font-size:19px}
+  .cards,.cards.two,.modes,.dl-grid{gap:12px}
+  .card{padding:18px 16px}
+  .spec-grid{grid-template-columns:1fr}
+  .spec-card .val{font-size:18px}
+  .type-row{gap:12px}
+  .type-row .t.h1{font-size:26px}.type-row .t.h2{font-size:20px}
+  .vtable{font-size:12.5px}
+  .vtable th,.vtable td{padding:9px 11px}
+  .ctas .btn{padding:9px 16px;font-size:13.5px}
+  .icon-stage{padding:22px}
+  .icon-stage svg{width:130px;height:130px}
+  footer .wrap.cols{gap:20px}
 }
 /* ===== 启动 Loading（logo 光晕脉冲 + 双向旋转光圈 + 底部进度条，完成后整体淡出） ===== */
 #boot{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
@@ -637,7 +713,7 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
 <!-- ===================== 数据条 ===================== -->
 <div class="stats">
   <div class="wrap">
-    <div class="stat"><b>持续收录</b><span>AI 工具支持</span></div>
+    <div class="stat"><b class="zh">持续收录</b><span>AI 工具支持</span></div>
     <div class="stat"><b>33</b><span>条目录语义规则</span></div>
     <div class="stat"><b>4</b><span>级风险分级</span></div>
     <div class="stat"><b>8</b><span>款皮肤主题</span></div>
@@ -1276,7 +1352,9 @@ function setTheme(id){
 }
 THEMES.forEach(t=>{
   const s=document.createElement("span");
-  s.className="sw";s.dataset.t=t.id;s.title=t.grp+" · "+t.nm;s.style.background=t.c;
+  s.className="sw";s.dataset.t=t.id;s.title=t.grp+" · "+t.nm;
+  s.style.setProperty("--sw-a",t.a);s.style.setProperty("--sw-bg",t.c);
+  s.style.background=`linear-gradient(135deg,${t.a},${t.c})`;
   s.addEventListener("click",()=>setTheme(t.id));swRow.appendChild(s);
   const card=document.createElement("div");
   card.className="tcard";card.dataset.t=t.id;
