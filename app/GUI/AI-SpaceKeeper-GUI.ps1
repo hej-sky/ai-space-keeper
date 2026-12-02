@@ -982,20 +982,8 @@ $rightBtns.Controls.Add($btnClean)
 $btnLog.Anchor = 'Top,Right'
 $btnClean.Anchor = 'Top,Right'
 
-# 进度条（扫描时的跑马灯，贴 topArea 底部）
-$progressHost = New-Object System.Windows.Forms.Panel
-$progressHost.Dock = 'Bottom'
-$progressHost.Height = 4
-$progressHost.BackColor = $T.Surface2
-$topArea.Controls.Add($progressHost)
 # Dock 按 z 序逆序处理（后加的先布局、占最上）：statBar 必须排在 btnBar 之上，调到 z 序末位
 $topArea.Controls.SetChildIndex($statBar, 2)
-
-$progressBar = New-Object System.Windows.Forms.Panel
-$progressBar.Location = New-Object System.Drawing.Point(0, 0)
-$progressBar.Size = New-Object System.Drawing.Size(0, 4)
-$progressBar.BackColor = $T.Accent
-$progressHost.Controls.Add($progressBar)
 
 # --- 分隔线（可左右拖动调整左右栏宽度） ---
 $script:dragActive = $false
@@ -1418,6 +1406,37 @@ $statusLbl.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
 $statusLbl.Padding = New-Object System.Windows.Forms.Padding(18, 0, 0, 0)
 $statusBar.Controls.Add($statusLbl)
 
+# 块状跑马灯（扫描时显示于状态栏右侧，与桌面版一致）：5 格轨道 2 格亮窗循环
+$mqPanel = New-Object System.Windows.Forms.Panel
+$mqPanel.Dock = 'Right'
+$mqPanel.Width = [int](104 * $script:DpiScale)
+$mqPanel.BackColor = $T.Surface
+# -1 = 空闲不绘制；0-4 = 亮窗起始格（每 tick 右移 1 格循环）
+$script:mqOffset = -1
+$mqPanel.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    if ($script:mqOffset -lt 0) { return }
+    $scale = [double]$script:DpiScale
+    $cell = [int](12 * $scale); $gap = [int](4 * $scale)
+    $total = (5 * $cell) + (4 * $gap)
+    $x0 = [int](($s.ClientSize.Width - $total) / 2)
+    $y0 = [int](($s.ClientSize.Height - $cell) / 2)
+    for ($i = 0; $i -lt 5; $i++) {
+        $x = $x0 + ($i * ($cell + $gap))
+        if ((($i - $script:mqOffset + 5) % 5) -lt 2) {
+            $b = New-Object System.Drawing.SolidBrush($T.Accent)
+            $g.FillRectangle($b, $x, $y0, $cell, $cell)
+            $b.Dispose()
+        } else {
+            $p = New-Object System.Drawing.Pen($T.CkBorder2)
+            $g.DrawRectangle($p, $x, $y0, ($cell - 1), ($cell - 1))
+            $p.Dispose()
+        }
+    }
+})
+$statusBar.Controls.Add($mqPanel)
+
 # ============ 4. 后台任务框架（核心：不阻塞 UI） ============
 $script:worker = $null
 $script:workerCanceled = $false
@@ -1448,16 +1467,9 @@ $script:workerTimer.Add_Tick({
             $statusLbl.Text = "$($w.Label)   (${elapsed}s)"
         }
 
-        # 跑马灯
-        $hostW = $progressHost.Width
-        if ($hostW -gt 10) {
-            $barW = [int]($hostW * 0.28)
-            $span = $hostW + $barW
-            $pos = [int]((($elapsed * 1000 + (Get-Date).Millisecond) * 0.35) % $span) - $barW
-            if ($pos -lt 0) { $pos = 0 }
-            $progressBar.Width = $barW
-            $progressBar.Location = New-Object System.Drawing.Point($pos, 0)
-        }
+        # 跑马灯（块状：2 格亮窗在 5 格轨道循环，250ms 移 1 格）
+        $script:mqOffset = ($script:mqOffset + 1) % 5
+        $mqPanel.Invalidate()
     }
 
     if (-not $w.Handle.IsCompleted) { return }
@@ -1478,7 +1490,8 @@ $script:workerTimer.Add_Tick({
     if (-not [bool]$w.Passive) {
         $script:progress.total = 0
         $script:progress.done = 0
-        $progressBar.Width = 0
+        $script:mqOffset = -1
+        $mqPanel.Invalidate()
         $btnStop.Visible = $false
         $btnStop.Enabled = $true
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
@@ -1542,7 +1555,8 @@ function Start-BgTask {
         $script:progress.total = 0
         $script:progress.done = 0
         $script:progress.current = ''
-        $progressBar.Width = 0
+        $script:mqOffset = 0
+        $mqPanel.Invalidate()
         $btnStop.Enabled = $true
         $btnStop.Visible = $true
         $form.Cursor = [System.Windows.Forms.Cursors]::AppStarting

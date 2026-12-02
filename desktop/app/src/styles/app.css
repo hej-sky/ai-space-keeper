@@ -1000,22 +1000,29 @@ body.sidebar-resizing {
   display: none;
 }
 
-.progress-track {
-  width: 96px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--bg-primary);
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
+/* 块状跑马灯：5 格轨道 2 格亮窗循环，与轻量版状态栏跑马灯一致 */
+.mq {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 76px; /* 5 格 × 12px + 4 间隙 × 4px */
+  height: 12px;
 }
 
-.progress-track i {
-  display: block;
-  height: 100%;
-  width: 0;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
-  transition: width 0.25s ease;
+.mq i {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  animation: mqCell 1.5s linear infinite; /* 周期 1.5s = 5 格 × 0.3s 延迟 */
+}
+
+/* 每格亮 40% 周期：任意时刻恰有 2 个相邻格点亮，向右流动 */
+@keyframes mqCell {
+  0%, 39% { background: var(--accent-primary); border-color: var(--accent-primary); }
+  40%, 100% { background: transparent; border-color: var(--border-strong); }
 }
 
 /* ==========================================================

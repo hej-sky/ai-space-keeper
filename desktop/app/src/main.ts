@@ -147,7 +147,7 @@ const el = {
   detailPanel: $<HTMLDivElement>("detailPanel"),
   statusText: $<HTMLDivElement>("statusText"),
   progress: $<HTMLDivElement>("progress"),
-  progressFill: $<HTMLElement>("progressFill"),
+  mqCells: $<HTMLSpanElement>("mqCells"),
   progressText: $<HTMLSpanElement>("progressText"),
   settingsOverlay: $<HTMLDivElement>("settingsOverlay"),
   themeSelect: $<HTMLSelectElement>("themeSelect"),
@@ -452,6 +452,16 @@ function visibleGroups(): ToolGroup[] {
   return groups;
 }
 
+/** 状态栏扫描进度：5 格跑马灯——2 格宽亮窗循环流动，进度由文字表达 */
+function updateProgress(done: number, total: number): void {
+  let cells = "";
+  for (let i = 0; i < 5; i++) {
+    cells += `<i style="animation-delay:${(i * 0.3).toFixed(2)}s"></i>`;
+  }
+  el.mqCells.innerHTML = cells;
+  el.progressText.textContent = `扫描中 ${done}/${total}`;
+}
+
 function riskBadge(item: ScanItem): string {
   const meta = RISK_META[item.assessment] ?? RISK_META.unknown;
   return `<span class="risk ${meta.cls}">${meta.label}</span>`;
@@ -680,8 +690,7 @@ async function runScan(toolIds: string[], allMode: boolean): Promise<void> {
   state.scanning = true;
   state.scanAllMode = allMode;
   el.progress.hidden = false;
-  el.progressFill.style.width = "0%";
-  el.progressText.textContent = `扫描中 0/${toolIds.length}`;
+  updateProgress(0, toolIds.length);
   setStatus(allMode ? "正在扫描全部已安装工具…" : "正在扫描所选工具…");
   updateActionState();
   updateStats();
@@ -691,8 +700,7 @@ async function runScan(toolIds: string[], allMode: boolean): Promise<void> {
     const items = await scanTools(toolIds, {
       onProgress: (p) => {
         if (token !== scanSeq) return;
-        el.progressFill.style.width = `${Math.round((p.done / Math.max(1, p.total)) * 100)}%`;
-        el.progressText.textContent = `扫描中 ${p.done}/${p.total}`;
+        updateProgress(p.done, p.total);
         setStatus(`正在扫描：${p.toolName}`);
       },
       onToolDone: (_toolId, toolItems) => {
@@ -739,16 +747,14 @@ async function scanOneTool(toolId: string): Promise<void> {
   state.scanning = true;
   state.scanAllMode = false;
   el.progress.hidden = false;
-  el.progressFill.style.width = "20%";
-  el.progressText.textContent = "扫描中 0/1";
+  updateProgress(0, 1);
   setStatus(`正在扫描：${tool?.name ?? toolId}`);
   updateActionState();
   try {
     const items = await scanTools([toolId], {
       onProgress: (p) => {
         if (token !== scanSeq) return;
-        el.progressFill.style.width = `${Math.round((p.done / Math.max(1, p.total)) * 100)}%`;
-        el.progressText.textContent = `扫描中 ${p.done}/${p.total}`;
+        updateProgress(p.done, p.total);
       },
       onToolDone: (_id, list) => {
         if (token !== scanSeq) return;
