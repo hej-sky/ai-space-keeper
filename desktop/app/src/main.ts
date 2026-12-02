@@ -4,6 +4,8 @@ import {
   addCustomTool,
   cancelScan,
   checkUpdate,
+  checkToolDbUpdate,
+  applyToolDbUpdate,
   cleanItems,
   cleanRegistryResidue,
   diagnoseLinks,
@@ -34,7 +36,7 @@ import {
   type ToolGroup,
   type TreeNode,
 } from "./tree";
-import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ToolInfo } from "./types";
+import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ToolDbDiff, type ToolInfo } from "./types";
 import { closeTransfer, initTransfer, openTransferWith } from "./transfer";
 
 // ============================================================
@@ -152,10 +154,14 @@ const el = {
   themeSwatches: $<HTMLDivElement>("themeSwatches"),
   optAutoScan: $<HTMLInputElement>("optAutoScan"),
   optSilentUpdate: $<HTMLInputElement>("optSilentUpdate"),
+  optToolDbUpdate: $<HTMLInputElement>("optToolDbUpdate"),
   logOverlay: $<HTMLDivElement>("logOverlay"),
   updateOverlay: $<HTMLDivElement>("updateOverlay"),
   updateText: $<HTMLParagraphElement>("updateText"),
   updateNotes: $<HTMLParagraphElement>("updateNotes"),
+  toolDbOverlay: $<HTMLDivElement>("toolDbOverlay"),
+  toolDbSummary: $<HTMLParagraphElement>("toolDbSummary"),
+  toolDbList: $<HTMLDivElement>("toolDbList"),
   logBody: $<HTMLDivElement>("logBody"),
   addOverlay: $<HTMLDivElement>("addOverlay"),
   addName: $<HTMLInputElement>("addName"),
@@ -250,6 +256,86 @@ async function runUpdateCheck(silent: boolean): Promise<void> {
     updateChecking = false;
     btn.disabled = false;
   }
+}
+
+// ============================================================
+// 工具库更新（远端 tools.json：新增/移除/变更 由用户确认后应用）
+// ============================================================
+let toolDbChecking = false;
+
+function formatToolDbDiff(d: ToolDbDiff): string {
+  const parts: string[] = [];
+  if (d.added.length) parts.push(`新增 ${d.added.length} 款`);
+  if (d.changed.length) parts.push(`更新 ${d.changed.length} 款`);
+  if (d.removed.length) parts.push(`移除 ${d.removed.length} 款`);
+  return parts.join("、") || "无变化";
+}
+
+/** 列出变更明细并等待用户确认（silent 场景同样走此对话框） */
+function showToolDbDialog(d: ToolDbDiff): void {
+  el.toolDbSummary.textContent = `远端工具库共 ${d.remoteTotal} 款：${formatToolDbDiff(d)}。`;
+  const rows: string[] = [];
+  const group = (title: string, items: string[]) => {
+    if (!items.length) return;
+    rows.push(`<div class="swhint"><b>${title}</b></div>`);
+    for (const s of items) rows.push(`<div>· ${esc(s)}</div>`);
+  };
+  group("新增", d.added);
+  group("定义有变更", d.changed);
+  group("移除", d.removed);
+  el.toolDbList.innerHTML = rows.join("");
+  el.toolDbOverlay.hidden = false;
+}
+
+async function applyToolDb(): Promise<void> {
+  try {
+    const total = await applyToolDbUpdate();
+    el.toolDbOverlay.hidden = true;
+    toast(`工具库已更新（共 ${total} 款），工具列表已刷新`);
+    state.tools = await getTools();
+    renderAll();
+  } catch (e) {
+    toast(`应用工具库更新失败：${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/**
+ * 检查工具库更新。
+ * silent=true（启动）：只有「有变化」才弹确认对话框，无更新/失败都静默；
+ * silent=false（手动点击）：三种结果都必须有明确反馈。
+ */
+async function runToolDbCheck(silent: boolean): Promise<void> {
+  if (toolDbChecking) return;
+  toolDbChecking = true;
+  const btn = $("btnToolDbUpdate") as HTMLButtonElement;
+  btn.disabled = true;
+  try {
+    const d = await checkToolDbUpdate();
+    state.settings.lastToolDbCheck = d.checkedAt;
+    if (d.status === "available") {
+      showToolDbDialog(d);
+    } else if (d.status === "error") {
+      if (!silent) toast(d.message ?? "检查工具库更新失败");
+    } else if (!silent) {
+      toast(`工具库已是最新（共 ${d.remoteTotal} 款工具）`);
+    }
+    void saveSettings(state.settings);
+  } catch (e) {
+    if (!silent) toast(`检查工具库更新失败：${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    toolDbChecking = false;
+    btn.disabled = false;
+  }
+}
+
+/** 启动时是否需要静默检查工具库（受开关与 24 小时节流控制） */
+function shouldToolDbCheck(settings: AppSettings): boolean {
+  if (settings.checkToolDbOnStart === false) return false;
+  const raw = settings.lastToolDbCheck;
+  if (!raw) return true;
+  const last = Date.parse(raw.replace(" ", "T"));
+  if (Number.isNaN(last)) return true;
+  return Date.now() - last >= UPDATE_CHECK_INTERVAL_MS;
 }
 
 /** 关于对话框：版本号取自 tauri.conf.json，不在 HTML 里写死 */
@@ -514,7 +600,11 @@ function updateDetail(): void {
   );
   el.detailBarText.innerHTML = `<b>${esc(item.name)}</b> · ${meta.label} · <span class="mono">${esc(
     item.sizeHuman,
-  )}</span>${item.relatedTo ? ` · ${esc(item.relatedTo)}` : ""}`;
+  )}</span>${
+    item.relatedTo
+      ? ` · ${esc(item.relatedTo)}<span class="hint" title="从工具自身的元数据（workspace.json、entries.json、会话文件等）反查得出：这条数据属于哪个项目、哪个原文件或哪个会话。">?</span>`
+      : ""
+  }`;
   el.detailToggle.textContent = state.detailOpen ? "单击收起 ▴" : "双击展开详情 ▾";
 
   el.detailPanel.hidden = !state.detailOpen;
@@ -899,8 +989,22 @@ function bindEvents(): void {
     state.settings.checkUpdateOnStart = el.optSilentUpdate.checked;
     void saveSettings(state.settings);
   });
+  el.optToolDbUpdate.addEventListener("change", () => {
+    state.settings.checkToolDbOnStart = el.optToolDbUpdate.checked;
+    void saveSettings(state.settings);
+  });
   // 检测更新：手动点击必须有反馈（无更新也要提示），启动时的静默检测不打扰用户
   $("btnCheckUpdate").addEventListener("click", () => void runUpdateCheck(false));
+  $("btnToolDbUpdate").addEventListener("click", () => void runToolDbCheck(false));
+  for (const id of ["btnCloseToolDb", "btnToolDbLater"]) {
+    $(id).addEventListener("click", () => {
+      el.toolDbOverlay.hidden = true;
+    });
+  }
+  el.toolDbOverlay.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).id === "toolDbOverlay") el.toolDbOverlay.hidden = true;
+  });
+  $("btnToolDbApply").addEventListener("click", () => void applyToolDb());
   for (const id of ["btnCloseUpdate", "btnUpdateLater"]) {
     $(id).addEventListener("click", () => {
       el.updateOverlay.hidden = true;
@@ -1185,7 +1289,7 @@ function renderDiskInventory(inv: DiskInventory): void {
 
 function renderLinkDiagnoses(list: LinkDiagnosis[]): void {
   if (list.length === 0) {
-    el.linkList.innerHTML = diskHint("未发现空间搬家的联接记录");
+    el.linkList.innerHTML = diskHint("还没有搬过家：操作记录里没有搬家或建立链接的记录");
     return;
   }
   const rows = list
@@ -1432,7 +1536,9 @@ function initSidebarResize(): void {
   const sidebar = document.querySelector<HTMLElement>(".sidebar");
   if (!divider || !workspace || !sidebar) return;
 
-  const MIN_W = 180;
+  // 最小宽度按「＋ 添加目录」「👁 显示未安装」两按钮单行排布实测：100+114+6+20=240，
+  // 另留 8px 亚像素/字体渲染余量，避免临界值换行
+  const MIN_W = 248;
   const MAX_W = 420;
   const saved = Number(localStorage.getItem("aisk.sidebarW"));
   if (saved >= MIN_W && saved <= MAX_W) {
@@ -1485,6 +1591,7 @@ async function bootstrap(): Promise<void> {
   applyTheme(state.settings.theme);
   el.optAutoScan.checked = state.settings.autoScanOnStart;
   el.optSilentUpdate.checked = state.settings.checkUpdateOnStart;
+  el.optToolDbUpdate.checked = state.settings.checkToolDbOnStart !== false;
   renderAll();
 
   const installed = state.tools.filter((t) => t.installed).length;
@@ -1492,6 +1599,8 @@ async function bootstrap(): Promise<void> {
 
   // 启动静默检测更新：无更新或失败都不打扰用户（受 24 小时节流）
   if (shouldSilentCheck(state.settings)) void runUpdateCheck(true);
+  // 启动检查工具库更新：有变化时弹确认对话框（同样 24 小时节流）
+  if (shouldToolDbCheck(state.settings)) void runToolDbCheck(true);
 
   if (state.settings.autoScanOnStart) {
     scanAllTools();

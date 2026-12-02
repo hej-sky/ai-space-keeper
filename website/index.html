@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="deep-blue-black">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI SpaceKeeper · AI 空间管家 — 把 AI 工具的磁盘空间看得清清楚楚</title>
+<meta name="description" content="AI SpaceKeeper（AI 空间管家）：面向多平台的 AI 应用数据空间管家。持续收录的主流 AI 工具的缓存、日志、历史、会话数据——看得懂、评估得了、清得安全、挪得走。轻量版绿色免安装，桌面版跨平台。">
+<style>
+/* ==========================================================
+   AI SpaceKeeper 官网 · 主题变量与设计语言沿用 design/ 设计系统
+   ========================================================== */
+:root{
+  --font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Code","Consolas",monospace;
+  --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
+}
+/* 1 星海（标准） */
+[data-theme="deep-blue-black"]{
+  --bg-primary:#0A0E1A;--bg-secondary:#0F1420;--bg-tertiary:#161C2C;--bg-elevated:#1B2236;
+  --border-subtle:#1E2638;--border-strong:#2A3550;
+  --text-primary:#E8EDF5;--text-secondary:#94A3B8;--text-muted:#64748B;
+  --accent-primary:#3B82F6;--accent-secondary:#00D4FF;
+  --accent-soft:rgba(59,130,246,.15);--accent-glow:rgba(59,130,246,.45);
+  --success:#10B981;--warning:#F59E0B;--danger:#EF4444;
+  --risk-safe:#10B981;--risk-confirm:#F59E0B;--risk-notice:#F97316;--risk-danger:#EF4444;
+  --shadow:0 8px 24px rgba(0,0,0,.5);
+}
+/* 2 琥珀（标准） */
+[data-theme="obsidian-amber"]{
+  --bg-primary:#14100A;--bg-secondary:#1A1408;--bg-tertiary:#221A0E;--bg-elevated:#2B2214;
+  --border-subtle:#2A2014;--border-strong:#3D2E1A;
+  --text-primary:#F5E6D3;--text-secondary:#B8A888;--text-muted:#7A6E58;
+  --accent-primary:#F59E0B;--accent-secondary:#FF8C42;
+  --accent-soft:rgba(245,158,11,.15);--accent-glow:rgba(245,158,11,.45);
+  --success:#84CC16;--warning:#F59E0B;--danger:#DC2626;
+  --risk-safe:#84CC16;--risk-confirm:#F59E0B;--risk-notice:#FF8C42;--risk-danger:#DC2626;
+  --shadow:0 8px 24px rgba(0,0,0,.6);
+}
+/* 3 极光（标准） */
+[data-theme="aurora-cyan"]{
+  --bg-primary:#050F0D;--bg-secondary:#0A1A16;--bg-tertiary:#0E221C;--bg-elevated:#122A22;
+  --border-subtle:#132A22;--border-strong:#1E4035;
+  --text-primary:#D4F5E8;--text-secondary:#7FBFA8;--text-muted:#4A7A68;
+  --accent-primary:#10B981;--accent-secondary:#14E8A0;
+  --accent-soft:rgba(16,185,129,.15);--accent-glow:rgba(16,185,129,.45);
+  --success:#10B981;--warning:#FBBF24;--danger:#F87171;
+  --risk-safe:#10B981;--risk-confirm:#FBBF24;--risk-notice:#14E8A0;--risk-danger:#F87171;
+  --shadow:0 8px 24px rgba(0,0,0,.55);
+}
+/* 4 晴空（标准·浅色） */
+[data-theme="daylight-white"]{
+  --bg-primary:#F0F2F5;--bg-secondary:#FFFFFF;--bg-tertiary:#E8EBF0;--bg-elevated:#FFFFFF;
+  --border-subtle:#D8DDE6;--border-strong:#B8C0CC;
+  --text-primary:#1A2332;--text-secondary:#475569;--text-muted:#94A3B8;
+  --accent-primary:#2563EB;--accent-secondary:#06B6D4;
+  --accent-soft:rgba(37,99,235,.12);--accent-glow:rgba(37,99,235,.25);
+  --success:#059669;--warning:#D97706;--danger:#DC2626;
+  --risk-safe:#059669;--risk-confirm:#D97706;--risk-notice:#0891B2;--risk-danger:#DC2626;
+  --shadow:0 8px 24px rgba(15,23,42,.12);
+}
+/* 5 墨夜（护眼） */
+[data-theme="deep-classic"]{
+  --bg-primary:#18181E;--bg-secondary:#202027;--bg-tertiary:#2B2B34;--bg-elevated:#33333D;
+  --border-subtle:#2A2A32;--border-strong:#363642;
+  --text-primary:#E8E8EE;--text-secondary:#8A8A98;--text-muted:#666670;
+  --accent-primary:#5CA6FF;--accent-secondary:#8AC0FF;
+  --accent-soft:rgba(92,166,255,.15);--accent-glow:rgba(92,166,255,.40);
+  --success:#54C87C;--warning:#EA8E5C;--danger:#EC5858;
+  --risk-safe:#54C87C;--risk-confirm:#E2C05C;--risk-notice:#EA8E5C;--risk-danger:#EC5858;
+  --shadow:0 8px 24px rgba(0,0,0,.5);
+}
+/* 6 暖檀（护眼） */
+[data-theme="obsidian-classic"]{
+  --bg-primary:#121213;--bg-secondary:#1A1A1B;--bg-tertiary:#252527;--bg-elevated:#2E2E30;
+  --border-subtle:#242426;--border-strong:#333336;
+  --text-primary:#ECE9E2;--text-secondary:#88847C;--text-muted:#605C54;
+  --accent-primary:#ECA858;--accent-secondary:#F5C77E;
+  --accent-soft:rgba(236,168,88,.15);--accent-glow:rgba(236,168,88,.40);
+  --success:#76CA8C;--warning:#EA8E5C;--danger:#F05E5E;
+  --risk-safe:#76CA8C;--risk-confirm:#E2C05C;--risk-notice:#EA8E5C;--risk-danger:#F05E5E;
+  --shadow:0 8px 24px rgba(0,0,0,.55);
+}
+/* 7 苔青（护眼） */
+[data-theme="aurora-classic"]{
+  --bg-primary:#0F181B;--bg-secondary:#172326;--bg-tertiary:#213034;--bg-elevated:#28393D;
+  --border-subtle:#1F2C2F;--border-strong:#2E4044;
+  --text-primary:#E0F0F0;--text-secondary:#7C989A;--text-muted:#526E70;
+  --accent-primary:#52D2C4;--accent-secondary:#7FE8DC;
+  --accent-soft:rgba(82,210,196,.15);--accent-glow:rgba(82,210,196,.40);
+  --success:#60CE96;--warning:#EC9660;--danger:#F06060;
+  --risk-safe:#60CE96;--risk-confirm:#E2C460;--risk-notice:#EC9660;--risk-danger:#F06060;
+  --shadow:0 8px 24px rgba(0,0,0,.5);
+}
+/* 8 素白（护眼·浅色） */
+[data-theme="daylight-classic"]{
+  --bg-primary:#F5F6F8;--bg-secondary:#FFFFFF;--bg-tertiary:#F0F2F5;--bg-elevated:#FFFFFF;
+  --border-subtle:#E2E5EA;--border-strong:#D6DAE0;
+  --text-primary:#20242A;--text-secondary:#7A808A;--text-muted:#A0A6B0;
+  --accent-primary:#1C76DA;--accent-secondary:#4C9BE8;
+  --accent-soft:rgba(28,118,218,.12);--accent-glow:rgba(28,118,218,.22);
+  --success:#168656;--warning:#C2641E;--danger:#CE3232;
+  --risk-safe:#168656;--risk-confirm:#AC7C10;--risk-notice:#C2641E;--risk-danger:#CE3232;
+  --shadow:0 8px 24px rgba(15,23,42,.10);
+}
+
+/* ==========================================================
+   基础
+   ========================================================== */
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-family);background:var(--bg-primary);color:var(--text-primary);
+  line-height:1.6;transition:background .4s ease,color .4s ease;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent-secondary);text-decoration:none}
+a:hover{text-decoration:underline}
+::selection{background:var(--accent-soft)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.mono{font-family:var(--font-mono)}
+.grad{background:linear-gradient(120deg,var(--accent-primary),var(--accent-secondary));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ==========================================================
+   顶栏
+   ========================================================== */
+.topbar{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg-secondary) 88%,transparent);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--border-subtle)}
+.topbar .wrap{display:flex;align-items:center;gap:18px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15.5px}
+.brand svg{width:30px;height:30px;border-radius:7px;flex:0 0 auto}
+.brand small{color:var(--text-muted);font-weight:400;margin-left:2px}
+.topnav{display:flex;gap:2px;margin-left:14px;flex:1;flex-wrap:wrap}
+.topnav a{color:var(--text-secondary);font-size:13.5px;padding:7px 11px;border-radius:6px}
+.topnav a:hover{color:var(--text-primary);background:var(--accent-soft);text-decoration:none}
+.topacts{display:flex;align-items:center;gap:8px}
+.sw{width:16px;height:16px;border-radius:50%;border:2px solid var(--border-strong);cursor:pointer;
+  display:inline-block;transition:transform .15s ease,border-color .15s ease}
+.sw:hover{transform:scale(1.2);border-color:var(--accent-primary)}
+.sw.on{border-color:var(--accent-secondary)}
+
+/* ==========================================================
+   按钮
+   ========================================================== */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:8px;
+  font-size:14.5px;font-weight:600;border:1px solid var(--border-strong);cursor:pointer;
+  color:var(--text-primary);background:var(--bg-elevated);transition:all .18s ease}
+.btn:hover{text-decoration:none;border-color:var(--accent-primary);transform:translateY(-1px)}
+.btn.primary{background:linear-gradient(120deg,var(--accent-primary),var(--accent-secondary));
+  border:none;color:#fff;box-shadow:0 4px 16px var(--accent-glow)}
+.btn.primary:hover{box-shadow:0 6px 22px var(--accent-glow)}
+.btn.sm{padding:7px 14px;font-size:13px}
+
+/* ==========================================================
+   Hero
+   ========================================================== */
+.hero{padding:72px 0 58px;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(720px 340px at 18% 0%,var(--accent-soft),transparent 65%),
+             radial-gradient(560px 300px at 88% 12%,var(--accent-soft),transparent 70%)}
+.hero .wrap{display:grid;grid-template-columns:1fr auto;gap:44px;align-items:center;position:relative}
+.hero h1{font-size:44px;line-height:1.22;letter-spacing:.5px;margin-bottom:16px}
+.lead{color:var(--text-secondary);font-size:16.5px;max-width:640px;margin-bottom:22px}
+.lead b{color:var(--text-primary)}
+.tags{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:28px}
+.tag{font-size:12.5px;color:var(--text-secondary);background:var(--bg-tertiary);
+  border:1px solid var(--border-subtle);border-radius:999px;padding:5px 13px}
+.ctas{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.plat-chips{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.plat{font-size:12.5px;padding:5px 12px;border-radius:6px;border:1px solid var(--border-subtle);color:var(--text-muted)}
+.plat b{color:var(--success)}
+.plat i{font-style:normal;color:var(--warning)}
+.icon-hero svg{width:150px;height:150px;filter:drop-shadow(0 10px 28px var(--accent-glow))}
+
+/* ==========================================================
+   数据条
+   ========================================================== */
+.stats{border-block:1px solid var(--border-subtle);background:var(--bg-secondary)}
+.stats .wrap{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:22px 28px}
+.stat{text-align:center}
+.stat b{display:block;font-size:26px;color:var(--accent-secondary);font-family:var(--font-mono)}
+.stat span{font-size:12.5px;color:var(--text-muted)}
+
+/* ==========================================================
+   区块通用
+   ========================================================== */
+section{padding:64px 0}
+.sec-head{margin-bottom:36px}
+.sec-head .idx{font-family:var(--font-mono);font-size:12.5px;color:var(--accent-secondary);
+  border:1px solid var(--border-strong);border-radius:999px;padding:3px 12px;margin-bottom:12px;display:inline-block}
+.sec-head h2{font-size:29px;letter-spacing:.4px;margin-bottom:8px}
+.sec-head p{color:var(--text-secondary);font-size:14.5px;max-width:760px}
+.new-badge{font-size:11px;font-weight:700;color:#fff;background:linear-gradient(120deg,var(--risk-notice),var(--danger));
+  border-radius:4px;padding:2px 7px;vertical-align:3px;margin-left:8px;letter-spacing:1px}
+
+/* ==========================================================
+   卡片
+   ========================================================== */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cards.two{grid-template-columns:repeat(2,1fr)}
+.card{background:var(--bg-secondary);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);
+  padding:24px 22px;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-3px);border-color:var(--border-strong);box-shadow:var(--shadow)}
+.card .ic{font-size:23px;margin-bottom:12px;display:block}
+.card h3{font-size:16.5px;margin-bottom:8px}
+.card h3 em{font-style:normal;color:var(--accent-secondary);font-size:12px;border:1px solid var(--border-strong);
+  border-radius:4px;padding:1px 7px;margin-left:8px;vertical-align:2px}
+.card p{color:var(--text-secondary);font-size:13.5px}
+.card p b{color:var(--text-primary)}
+
+/* ==========================================================
+   空间搬家 · 原理图
+   ========================================================== */
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:stretch;margin:26px 0 10px}
+.fnode{background:var(--bg-tertiary);border:1px solid var(--border-strong);border-radius:var(--radius-md);
+  padding:16px;text-align:center}
+.fnode b{display:block;font-size:14px;margin-bottom:5px}
+.fnode span{font-size:12px;color:var(--text-muted);font-family:var(--font-mono)}
+.fnode.dest{border-color:var(--accent-primary);background:var(--accent-soft)}
+.farrow{display:flex;flex-direction:column;justify-content:center;align-items:center;color:var(--accent-secondary);
+  font-size:19px;min-width:34px}
+.farrow small{font-size:10.5px;color:var(--text-muted);font-family:var(--font-mono)}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+.mode{background:var(--bg-secondary);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:20px}
+.mode h4{font-size:15px;margin-bottom:8px}
+.mode h4 .n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:linear-gradient(120deg,var(--accent-primary),var(--accent-secondary));color:#fff;font-size:12.5px;margin-right:8px}
+.mode p{font-size:13px;color:var(--text-secondary)}
+
+/* ==========================================================
+   界面预览（CSS 手绘 · 颜色随主题变量实时切换）
+   布局与文案逐项对照桌面版真实渲染：侧栏按钮单行（最小宽 240px）、
+   统计条四项+hint、操作栏图标按钮、树形表格、底部详情摘要条
+   ========================================================== */
+.mock-wrap{background:var(--bg-secondary);border:1px solid var(--border-strong);border-radius:var(--radius-lg);
+  overflow:hidden;box-shadow:var(--shadow)}
+.win-title{display:flex;align-items:center;gap:10px;background:var(--bg-tertiary);
+  border-bottom:1px solid var(--border-strong);padding:7px 12px}
+.win-title .bar{width:4px;height:26px;border-radius:2px;flex:none;
+  background:linear-gradient(180deg,var(--accent-primary),var(--accent-secondary));
+  box-shadow:0 0 12px var(--accent-glow)}
+.win-title-text{display:flex;flex-direction:column}
+.win-title-text .tt{font-size:18px;font-weight:700;line-height:1.2}
+.win-title-text .st{font-size:12px;color:var(--text-muted);margin-top:1px}
+.win-title .acts{margin-left:auto;display:flex;gap:7px}
+.winctl{display:flex;gap:14px;margin-left:14px;color:var(--text-muted);font-size:12px;align-items:center}
+.win-body{display:grid;grid-template-columns:240px minmax(0,1fr)}
+.win-side{border-right:1px solid var(--border-subtle);background:var(--bg-primary);padding:10px 0 12px;font-size:12.5px}
+.side-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 12px 6px;color:var(--text-muted);font-size:12px}
+.side-head b{color:var(--text-primary);font-size:13.5px}
+.side-tools{display:flex;gap:6px;padding:0 10px 8px;flex-wrap:nowrap}
+.side-tools .mbtn{white-space:nowrap}
+.tool-row{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:6px;color:var(--text-secondary)}
+.tool-row .dot{width:6px;height:6px;border-radius:50%;background:var(--success);flex:0 0 auto}
+.tool-row.sel{background:var(--accent-soft);color:var(--text-primary)}
+.tool-row .sz{margin-left:auto;font-size:10.5px;color:var(--text-muted);font-family:var(--font-mono)}
+.win-main{padding:10px 14px 12px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.win-stat{display:flex;gap:16px;font-size:12px;color:var(--text-muted);flex-wrap:wrap;align-items:center}
+.win-stat b{color:var(--text-primary)}
+.win-acts{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.mbtn{font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--border-strong);
+  background:var(--bg-elevated);color:var(--text-primary);white-space:nowrap}
+.mbtn.primary{background:linear-gradient(120deg,var(--accent-primary),var(--accent-secondary));border:none;color:#fff}
+.mbtn.danger{background:var(--risk-danger);border:none;color:#fff}
+.treegrid{width:100%;border-collapse:collapse;font-size:12.5px}
+.treegrid th{text-align:left;color:var(--text-muted);font-weight:500;font-size:11.5px;
+  border-bottom:1px solid var(--border-subtle);padding:6px 8px}
+.treegrid td{padding:7px 8px;border-bottom:1px solid var(--border-subtle);color:var(--text-secondary)}
+.treegrid tr.sel td{background:var(--accent-soft);color:var(--text-primary)}
+.treegrid .num{font-family:var(--font-mono);text-align:right}
+.treegrid .dim{color:var(--text-muted)}
+.risk{font-size:11px;padding:2.5px 9px;border-radius:999px;white-space:nowrap}
+.risk.safe{color:var(--risk-safe);background:color-mix(in srgb,var(--risk-safe) 14%,transparent)}
+.risk.confirm{color:var(--risk-confirm);background:color-mix(in srgb,var(--risk-confirm) 14%,transparent)}
+.risk.notice{color:var(--risk-notice);background:color-mix(in srgb,var(--risk-notice) 14%,transparent)}
+.risk.danger{color:var(--risk-danger);background:color-mix(in srgb,var(--risk-danger) 14%,transparent)}
+.win-detail{display:flex;align-items:center;gap:9px;background:var(--bg-tertiary);border:1px solid var(--border-subtle);
+  border-radius:8px;padding:9px 12px;font-size:12px;color:var(--text-secondary);margin-top:auto}
+.win-detail .dot{width:8px;height:8px;border-radius:50%;background:var(--risk-safe)}
+.win-detail .expand{margin-left:auto;color:var(--text-muted);font-size:11.5px}
+.win-status{display:flex;gap:16px;background:var(--bg-tertiary);border-top:1px solid var(--border-subtle);
+  padding:8px 14px;font-size:11.5px;color:var(--text-muted)}
+.win-status .done{color:var(--accent-secondary)}
+.win-status .log{margin-left:auto;font-family:var(--font-mono)}
+
+/* ==========================================================
+   主题
+   ========================================================== */
+.theme-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tcard{border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow:hidden;cursor:pointer;
+  transition:transform .18s ease,border-color .18s ease}
+.tcard:hover{transform:translateY(-3px);border-color:var(--accent-primary)}
+.tcard.on{border-color:var(--accent-secondary);box-shadow:0 0 0 1px var(--accent-secondary)}
+.tcard .demo{height:74px;position:relative}
+.tcard .demo i{position:absolute;border-radius:4px}
+.tcard .nm{padding:10px 13px;font-size:13px;background:var(--bg-secondary);display:flex;justify-content:space-between;align-items:center}
+.tcard .nm small{color:var(--text-muted);font-size:11px}
+
+/* ==========================================================
+   工具 chips / 版本表 / 下载
+   ========================================================== */
+.chips{display:flex;flex-wrap:wrap;gap:9px}
+.chip{font-size:13px;color:var(--text-secondary);background:var(--bg-tertiary);
+  border:1px solid var(--border-subtle);border-radius:999px;padding:7px 15px;transition:all .15s ease}
+.chip:hover{border-color:var(--accent-primary);color:var(--text-primary)}
+.vtable{width:100%;border-collapse:collapse;font-size:13.5px}
+.vtable th,.vtable td{border:1px solid var(--border-subtle);padding:11px 15px;text-align:left}
+.vtable th{background:var(--bg-tertiary);color:var(--text-muted);font-weight:600;font-size:12.5px}
+.vtable td:first-child{color:var(--text-muted);white-space:nowrap}
+.dl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.dl-card{background:var(--bg-secondary);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:24px}
+.dl-card h3{font-size:16.5px;margin-bottom:4px}
+.dl-card .os-note{font-size:12.5px;color:var(--text-muted);margin-bottom:16px}
+.dl-item{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  background:var(--bg-tertiary);border:1px solid var(--border-subtle);border-radius:8px;padding:11px 14px;margin-bottom:9px}
+.dl-item .f{font-size:13px}
+.dl-item .f small{display:block;color:var(--text-muted);font-size:11px;margin-top:2px}
+.dl-item .btn{flex:0 0 auto}
+
+/* ==========================================================
+   安全 / FAQ / 页脚
+   ========================================================== */
+.sec-list{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px}
+.sec-list .it{display:flex;gap:11px;font-size:13.5px;color:var(--text-secondary);padding:11px 0;
+  border-bottom:1px dashed var(--border-subtle)}
+.sec-list .it b{color:var(--text-primary)}
+.sec-list .ok-ic{color:var(--success);flex:0 0 auto;font-weight:700}
+details{background:var(--bg-secondary);border:1px solid var(--border-subtle);border-radius:var(--radius-md);
+  padding:15px 20px;margin-bottom:10px}
+details summary{cursor:pointer;font-size:14.5px;font-weight:600;list-style:none;display:flex;align-items:center;gap:10px}
+details summary::before{content:"▸";color:var(--accent-secondary);transition:transform .18s ease}
+details[open] summary::before{transform:rotate(90deg)}
+details p{margin-top:10px;color:var(--text-secondary);font-size:13.5px}
+footer{border-top:1px solid var(--border-subtle);padding:36px 0 30px;color:var(--text-muted);font-size:13px}
+footer .icp{font-size:12.5px;color:var(--text-muted);text-align:center;padding:30px 0 0px}
+footer .icp a{color:var(--text-muted)}
+footer .icp a:hover{color:var(--accent-secondary)}
+footer .wrap.cols{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px}
+footer h4{color:var(--text-primary);font-size:13.5px;margin-bottom:10px}
+footer a{color:var(--text-secondary)}
+footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-subtle);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .hero .wrap{grid-template-columns:1fr}
+  .icon-hero{display:none}
+  .stats .wrap{grid-template-columns:repeat(2,1fr);row-gap:18px}
+  .cards,.cards.two,.modes,.dl-grid{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr}
+  .farrow{transform:rotate(90deg);padding:4px 0}
+  .theme-cards{grid-template-columns:repeat(2,1fr)}
+  .win-body{grid-template-columns:1fr}
+  .win-side{display:none}
+  footer .wrap{grid-template-columns:1fr}
+  .sec-list{grid-template-columns:1fr}
+  .topnav{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ===================== 顶栏 ===================== -->
+<div class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="bgG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#1B2A4A"/><stop offset="1" stop-color="#0A1228"/>
+          </linearGradient>
+          <linearGradient id="chipG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#2D5FC8"/><stop offset="1" stop-color="#172D6E"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgG)"/>
+        <g stroke="#00D4FF" stroke-width="1.6" stroke-linecap="round"><line x1="31" y1="42" x2="25" y2="42"/><line x1="31" y1="50" x2="25" y2="50"/><line x1="31" y1="58" x2="25" y2="58"/>
+          <line x1="69" y1="42" x2="75" y2="42"/><line x1="69" y1="50" x2="75" y2="50"/><line x1="69" y1="58" x2="75" y2="58"/>
+          <line x1="42" y1="31" x2="42" y2="25"/><line x1="50" y1="31" x2="50" y2="25"/><line x1="58" y1="31" x2="58" y2="25"/>
+          <line x1="42" y1="69" x2="42" y2="75"/><line x1="50" y1="69" x2="50" y2="75"/><line x1="58" y1="69" x2="58" y2="75"/></g>
+        <rect x="31" y="31" width="38" height="38" rx="8" fill="url(#chipG)" stroke="#60A5FA" stroke-width="1.6"/>
+        <g stroke="#7DD3FC" stroke-width="1.3"><line x1="50" y1="50" x2="50" y2="42"/><line x1="50" y1="50" x2="50" y2="58"/>
+          <line x1="50" y1="50" x2="42" y2="50"/><line x1="50" y1="50" x2="58" y2="50"/></g>
+        <circle cx="50" cy="42" r="2.4" fill="#7DD3FC"/><circle cx="50" cy="58" r="2.4" fill="#7DD3FC"/>
+        <circle cx="42" cy="50" r="2.4" fill="#7DD3FC"/><circle cx="58" cy="50" r="2.4" fill="#7DD3FC"/>
+        <circle cx="50" cy="50" r="4.4" fill="#00D4FF"/>
+        <polygon points="75,17.5 76.7,21.3 80.5,23 76.7,24.7 75,28.5 73.3,24.7 69.5,23 73.3,21.3" fill="#B4F0FF"/>
+      </svg>
+      AI 空间管家<small>v2.1.0</small>
+    </div>
+    <nav class="topnav">
+      <a href="#features">功能</a>
+      <a href="#transfer">空间搬家</a>
+      <a href="#health">系统体检</a>
+      <a href="#preview">界面</a>
+      <a href="#themes">主题</a>
+      <a href="#download">下载</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="topacts">
+      <span id="swRow" title="切换主题"></span>
+      <a class="btn sm" href="https://gitee.com/hejsky/ai-space-keeper" target="_blank" rel="noopener">Gitee 源码</a>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Hero ===================== -->
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <h1>把 <span class="grad">AI 工具</span> 的<br>磁盘空间看得清清楚楚</h1>
+      <p class="lead">
+        AI SpaceKeeper · 面向多平台的 AI 应用数据空间管家。<br>
+        Cursor、Trae、WorkBuddy、通义灵码、Claude Code、Ollama 等 <b>持续收录的主流 AI 工具</b>的缓存、日志、历史、会话数据——
+        <b>看得懂、评估得了、清得安全、挪得走</b>。
+      </p>
+      <div class="tags">
+        <span class="tag">轻量版 · 绿色免安装</span>
+        <span class="tag">桌面版 · Tauri 2 跨平台</span>
+        <span class="tag">4 级风险分级</span>
+        <span class="tag">目录联接搬家</span>
+        <span class="tag">8 款皮肤主题</span>
+        <span class="tag">数据仅本机处理</span>
+      </div>
+      <div class="ctas">
+        <a class="btn primary" href="#download">⬇ 下载 v2.1.0</a>
+        <a class="btn" href="https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0" target="_blank" rel="noopener">发行版页面</a>
+        <a class="btn" href="https://gitee.com/hejsky/ai-space-keeper/blob/master/docs/使用指南.md" target="_blank" rel="noopener">使用指南</a>
+      </div>
+      <div class="plat-chips">
+        <span class="plat"><b>●</b> Windows 10/11 已发布</span>
+        <span class="plat"><b>●</b> Linux x86_64 预览（Ubuntu 24.04+ / Debian 12+）</span>
+        <span class="plat"><i>○</i> macOS 构建中</span>
+      </div>
+    </div>
+    <div class="icon-hero">
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bgG)"/>
+        <g stroke="#00D4FF" stroke-width="1.6" stroke-linecap="round"><line x1="31" y1="42" x2="25" y2="42"/><line x1="31" y1="50" x2="25" y2="50"/><line x1="31" y1="58" x2="25" y2="58"/>
+          <line x1="69" y1="42" x2="75" y2="42"/><line x1="69" y1="50" x2="75" y2="50"/><line x1="69" y1="58" x2="75" y2="58"/>
+          <line x1="42" y1="31" x2="42" y2="25"/><line x1="50" y1="31" x2="50" y2="25"/><line x1="58" y1="31" x2="58" y2="25"/>
+          <line x1="42" y1="69" x2="42" y2="75"/><line x1="50" y1="69" x2="50" y2="75"/><line x1="58" y1="69" x2="58" y2="75"/></g>
+        <rect x="31" y="31" width="38" height="38" rx="8" fill="url(#chipG)" stroke="#60A5FA" stroke-width="1.6"/>
+        <g stroke="#7DD3FC" stroke-width="1.3"><line x1="50" y1="50" x2="50" y2="42"/><line x1="50" y1="50" x2="50" y2="58"/>
+          <line x1="50" y1="50" x2="42" y2="50"/><line x1="50" y1="50" x2="58" y2="50"/></g>
+        <circle cx="50" cy="42" r="2.4" fill="#7DD3FC"/><circle cx="50" cy="58" r="2.4" fill="#7DD3FC"/>
+        <circle cx="42" cy="50" r="2.4" fill="#7DD3FC"/><circle cx="58" cy="50" r="2.4" fill="#7DD3FC"/>
+        <circle cx="50" cy="50" r="4.4" fill="#00D4FF"/>
+        <polygon points="75,17.5 76.7,21.3 80.5,23 76.7,24.7 75,28.5 73.3,24.7 69.5,23 73.3,21.3" fill="#B4F0FF"/>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 数据条 ===================== -->
+<div class="stats">
+  <div class="wrap">
+    <div class="stat"><b>18+</b><span>款 AI 工具支持</span></div>
+    <div class="stat"><b>33</b><span>条目录语义规则</span></div>
+    <div class="stat"><b>4</b><span>级风险分级</span></div>
+    <div class="stat"><b>8</b><span>款皮肤主题</span></div>
+    <div class="stat"><b>0</b><span>数据上传（仅本机处理）</span></div>
+  </div>
+</div>
+
+<!-- ===================== 痛点 ===================== -->
+<section id="why">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">01</span>
+      <h2>它解决什么问题</h2>
+      <p>AI 编程/对话工具会在 %APPDATA%、%LOCALAPPDATA%、用户目录下堆积大量数据，动辄几个 GB——而它们大多不敢删、不会删、删不完。</p>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <span class="ic">🔍</span>
+        <h3>目录名是哈希，看不懂</h3>
+        <p><b>workspaceStorage\&lt;hash&gt;</b>、<b>sessions</b>、<b>History</b>……不知道属于哪个项目、哪次会话，删之前心里没底。</p>
+      </div>
+      <div class="card">
+        <span class="ic">⚠️</span>
+        <h3>删错代价高</h3>
+        <p>删错丢的可能不是缓存，而是<b>工作区配置、聊天记录、插件数据</b>。没有风险分级，没人敢动手。</p>
+      </div>
+      <div class="card">
+        <span class="ic">💾</span>
+        <h3>不删，系统盘又满了</h3>
+        <p>AppData 是受保护目录，直接剪切会让软件报错。想挪到 D 盘，需要<b>目录联接</b>这种既安全又无感知的方式。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 功能 ===================== -->
+<section id="features" style="background:var(--bg-secondary);border-block:1px solid var(--border-subtle)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">02</span>
+      <h2>核心功能</h2>
+      <p>两版共享同一份工具库与安全模型，扫描、评估、清理、搬家的规则完全一致。</p>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <span class="ic">🧠</span>
+        <h3>中文解释与关联反显</h3>
+        <p>33 条目录语义规则 + 11 类文件类型识别，讲清楚每个目录是什么；从 workspace.json、entries.json、会话元数据反显<b>关联项目 / 原文件 / 会话标题</b>。</p>
+      </div>
+      <div class="card">
+        <span class="ic">🚦</span>
+        <h3>四级风险分级</h3>
+        <p><b>可安全清理 / 建议确认 / 需要留意 / 请勿删除</b>。危险项（程序本体、运行库、模型文件）复选框直接禁用，从源头防误删。</p>
+      </div>
+      <div class="card">
+        <span class="ic">🗑</span>
+        <h3>安全清理</h3>
+        <p>删除默认<b>移入回收站</b>，可随时还原；清理前二次确认并显示预计释放空间；已搬家的目录联接自动跳过。</p>
+      </div>
+      <div class="card">
+        <span class="ic">⇄</span>
+        <h3>空间搬家</h3>
+        <p>robocopy 搬到其他盘 + 原位置建<b>目录联接</b>，软件零配置无感知；支持只建链接与还原，<b>失败自动回滚</b>。</p>
+      </div>
+      <div class="card">
+        <span class="ic">🩺</span>
+        <h3>系统体检<em>新</em></h3>
+        <p><b>磁盘盘点</b>（分区、格式、可用空间）· <b>联接健康</b>（检查搬家链接是否仍可用，异常一键还原）· <b>注册表残留受限清理</b>（先导出 .reg 备份再删除）。</p>
+      </div>
+      <div class="card">
+        <span class="ic">📁</span>
+        <h3>占用检测与自定义目录</h3>
+        <p>Restart Manager 定位占用进程，<b>一键关闭后重试</b>（轻量版）；任意文件夹可纳入扫描、清理、转移管理并持久化。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 空间搬家 ===================== -->
+<section id="transfer">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">03</span>
+      <h2>空间搬家 · 无损迁移大文件夹</h2>
+      <p>把 <span class="mono">AppData\Roaming\Tencent</span> 这类大文件夹整体搬到其他盘，原位置留下「目录联接」——路径还在、读写照旧，软件无需改任何配置。数据只有一份，不是备份。</p>
+    </div>
+    <div class="flow">
+      <div class="fnode"><b>原位置</b><span>C:\Users\你\AppData\Roaming\Tencent</span></div>
+      <div class="farrow">⇄<small>robocopy /MOVE</small></div>
+      <div class="fnode dest"><b>新位置</b><span>D:\BigData\Tencent</span></div>
+      <div class="farrow">↩<small>mklink /J</small></div>
+      <div class="fnode"><b>目录联接</b><span>软件照常读写，无感知</span></div>
+    </div>
+    <div class="modes">
+      <div class="mode">
+        <h4><span class="n">①</span>搬家并建立链接</h4>
+        <p>自动搬移 + 建链接，实时百分比与速率；搬移后校验源已清空，建链失败<b>自动把数据搬回</b>。</p>
+      </div>
+      <div class="mode">
+        <h4><span class="n">②</span>只建立链接</h4>
+        <p>数据已手动搬到 D 盘？原位置补一个链接即可。原路径非空会被拒绝，防止覆盖真实数据。</p>
+      </div>
+      <div class="mode">
+        <h4><span class="n">↩</span>还原</h4>
+        <p>把数据搬回原位置：先删联接本身（不动数据）再搬回；中途失败<b>自动恢复联接</b>，原路径仍可用。</p>
+      </div>
+    </div>
+    <div class="cards" style="grid-template-columns:repeat(3,1fr);margin-top:18px">
+      <div class="card"><span class="ic">🛡</span><h3>关键目录保护</h3><p>磁盘根目录、Windows 整树、用户目录 / AppData 本体，禁止整体搬家。</p></div>
+      <div class="card"><span class="ic">🧾</span><h3>搬家前预检</h3><p>存在性、是否已是链接、体积、卷格式（Windows 须 NTFS）、可用空间，逐项显示黄牌提示。</p></div>
+      <div class="card"><span class="ic">🐧</span><h3>Linux / macOS</h3><p>使用 POSIX 符号链接，无 NTFS 限制、无需管理员权限；删除链接不会删数据。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 系统体检 ===================== -->
+<section id="health" style="background:var(--bg-secondary);border-block:1px solid var(--border-subtle)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">04</span>
+      <h2>系统体检<span class="new-badge">2.1.0 新增</span></h2>
+      <p>只读体检不打断主界面；三段并行加载，哪段先完成就先显示。注册表清理是受限的「卸载项残留」清理，不是通用注册表清理。</p>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <span class="ic">💽</span>
+        <h3>磁盘盘点</h3>
+        <p>磁盘 / 分区、文件系统、总容量与可用空间一览，只读不写入。搬家选盘前先看一眼，避免选到空间不足的盘。</p>
+      </div>
+      <div class="card">
+        <span class="ic">🔗</span>
+        <h3>联接健康</h3>
+        <p>检查空间搬家留下的目录联接是否还能读到数据：<b>目标目录丢失 / 联接缺失 / 已不是联接</b>逐条判定，异常行一键还原。</p>
+      </div>
+      <div class="card">
+        <span class="ic">📝</span>
+        <h3>注册表残留</h3>
+        <p>仅扫三个「卸载」根键中能匹配 AI 工具库、且该工具已被卸载的残留项；删除前<b>导出 .reg 备份</b>，备份失败即跳过，只整键删除。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 界面预览 ===================== -->
+<section id="preview">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">05</span>
+      <h2>界面预览 · 与实际界面同源</h2>
+      <span>CSS 按桌面版真实界面逐项绘制，颜色随本页主题实时切换；数据为演示数据。</span>
+    </div>
+    <div class="mock-wrap">
+      <div class="win-title">
+        <span class="bar"></span>
+        <div class="win-title-text">
+          <span class="tt">AI 空间管家</span>
+          <span class="st">AI SpaceKeeper · 智能安全分级</span>
+        </div>
+        <div class="acts">
+          <span class="mbtn">⇄ 空间搬家</span><span class="mbtn">🩺 系统体检</span><span class="mbtn">⚙ 设置</span>
+        </div>
+        <div class="winctl"><span>—</span><span>▢</span><span>✕</span></div>
+      </div>
+      <div class="win-body">
+        <div class="win-side">
+          <div class="side-head"><b>AI 工具</b><span>已安装 5 / 18+</span></div>
+          <div class="side-tools"><span class="mbtn">＋ 添加目录</span><span class="mbtn">👁 显示未安装</span></div>
+          <div class="tool-row sel"><span class="dot"></span>Cursor<span class="sz">1.57 GB</span></div>
+          <div class="tool-row"><span class="dot"></span>Trae CN (国内版)<span class="sz">612 MB</span></div>
+          <div class="tool-row"><span class="dot"></span>WorkBuddy<span class="sz">96 MB</span></div>
+          <div class="tool-row"><span class="dot"></span>通义灵码 Lingma<span class="sz">214 MB</span></div>
+          <div class="tool-row"><span class="dot"></span>Claude Code (CLI)<span class="sz">42 MB</span></div>
+        </div>
+        <div class="win-main">
+          <div class="win-stat">
+            <span>已扫描 <b>5</b> 项</span>
+            <span>可释放 <b>1.68 GB</b></span>
+            <span>风险项 <b>3</b></span>
+            <span>危险项禁选 <b>1</b><span class="hint" title="风险等级为「请勿删除」的条目数。程序本体、运行库、模型文件属于此类，默认禁止勾选以防误删。">?</span></span>
+            <span style="margin-left:auto">总计 2.51 GB · 10:06</span>
+          </div>
+          <div class="win-acts">
+            <span class="mbtn primary">🔍 扫描全部</span>
+            <span class="mbtn">■ 停止</span>
+            <span class="mbtn">✅ 仅选可清理</span>
+            <span class="mbtn">☑ 全选 / 反选</span>
+            <span class="mbtn">⬆ 收起全部</span>
+            <span class="mbtn">🔗 只看关联</span>
+            <span class="mbtn">📋 操作记录</span>
+            <span class="mbtn danger">🗑 清理选中 (7)</span>
+          </div>
+          <table class="treegrid">
+            <thead><tr><th style="width:34px">选</th><th>路径 / 名称</th><th class="num" style="width:78px">体积</th><th style="width:80px">修改</th><th style="width:92px">风险</th></tr></thead>
+            <tbody>
+              <tr><td>☑</td><td>▾ <b>Cursor</b> <span class="dim">6 项</span></td><td class="num">1.57 GB</td><td class="dim">—</td><td><span class="risk safe">可安全清理</span></td></tr>
+              <tr class="sel"><td>☑</td><td>&nbsp;&nbsp;├ workspaceStorage</td><td class="num">936 MB</td><td class="dim">2 小时前</td><td><span class="risk safe">可安全清理</span></td></tr>
+              <tr><td>☑</td><td>&nbsp;&nbsp;│&nbsp;&nbsp;└ 9f2c1a4b8e7d6c5f</td><td class="num">736 MB</td><td class="dim">2 小时前</td><td><span class="risk safe">可安全清理</span></td></tr>
+              <tr><td>☐</td><td>&nbsp;&nbsp;├ History</td><td class="num">264 MB</td><td class="dim">昨天</td><td><span class="risk confirm">建议确认</span></td></tr>
+              <tr><td>—</td><td>&nbsp;&nbsp;└ globalStorage</td><td class="num">120 MB</td><td class="dim">3 天前</td><td><span class="risk danger">请勿删除</span></td></tr>
+              <tr><td>☐</td><td>&nbsp;&nbsp;└ sessions</td><td class="num">168 MB</td><td class="dim">4 小时前</td><td><span class="risk notice">需要留意</span></td></tr>
+              <tr><td>☑</td><td>▸ <b>Trae CN (国内版)</b> <span class="dim">3 项</span></td><td class="num">612 MB</td><td class="dim">—</td><td><span class="risk safe">可安全清理</span></td></tr>
+              <tr><td>☑</td><td>▸ <b>WorkBuddy</b> <span class="dim">2 项</span></td><td class="num">96 MB</td><td class="dim">—</td><td><span class="risk safe">可安全清理</span></td></tr>
+            </tbody>
+          </table>
+          <div class="win-detail">
+            <span class="dot"></span>
+            <span><b>workspaceStorage</b> · 可安全清理 · <span class="mono">936 MB</span> · 2 小时前</span>
+            <span class="expand">双击展开详情 ▾</span>
+          </div>
+        </div>
+      </div>
+      <div class="win-status">
+        <span>扫描完成 · 15 条记录 · 耗时 1.3s</span>
+        <span class="log">Data\logs\operations.jsonl</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 主题 ===================== -->
+<section id="themes" style="background:var(--bg-secondary);border-block:1px solid var(--border-subtle)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">06</span>
+      <h2>八款皮肤主题 · 标准 4 + 护眼 4</h2>
+      <p>上排标准（鲜明高对比）· 下排护眼（低饱和柔光）。点击任意卡片，整站颜色同步切换——两版应用内也是同样的主题体系，默认「星海」。</p>
+    </div>
+    <div class="theme-cards" id="themeCards"></div>
+  </div>
+</section>
+
+<!-- ===================== 工具 ===================== -->
+<section id="tools">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">07</span>
+      <h2>持续收录主流 AI 工具</h2>
+      <p>内置工具库随版本更新；未列出的工具可「＋添加目录」自定义纳入管理。两版共用同一份工具库（工具库更新随版本发布，桌面版需重新编译生效）。</p>
+    </div>
+    <div class="chips">
+      <span class="chip">WorkBuddy</span><span class="chip">Trae CN (国内版)</span><span class="chip">Trae (国际版)</span>
+      <span class="chip">Cursor</span><span class="chip">Windsurf</span><span class="chip">通义灵码 Lingma</span>
+      <span class="chip">CodeBuddy (腾讯云代码助手)</span><span class="chip">Claude Code (CLI)</span><span class="chip">Codex CLI</span>
+      <span class="chip">OpenCode</span><span class="chip">Kiro (AWS)</span><span class="chip">Qoder / QoderWork</span>
+      <span class="chip">DeepSeek 桌面客户端</span><span class="chip">Claude Desktop</span><span class="chip">ChatGPT Desktop</span>
+      <span class="chip">Ollama</span><span class="chip">LM Studio</span><span class="chip">Hugging Face Cache</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 版本对比 ===================== -->
+<section id="versions" style="background:var(--bg-secondary);border-block:1px solid var(--border-subtle)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">08</span>
+      <h2>两个版本 · 一套安全模型</h2>
+      <p>同一产品的两条技术路线：轻量版求「零依赖、开箱即用」，桌面版求「现代界面、跨平台」。</p>
+    </div>
+    <div style="overflow-x:auto">
+    <table class="vtable">
+      <thead><tr><th>对比项</th><th>轻量版（PowerShell）</th><th>桌面版（Tauri 2）</th></tr></thead>
+      <tbody>
+        <tr><td>版本</td><td>v2.1.0 已发布</td><td>2.1.0</td></tr>
+        <tr><td>平台</td><td>Windows 10 / 11</td><td>Windows · Linux x86_64 · macOS（构建中）</td></tr>
+        <tr><td>依赖</td><td>系统自带 PowerShell 5.1 / .NET 4.x</td><td>WebView2（Win 自带）/ WebKitGTK 4.1（Linux）</td></tr>
+        <tr><td>分发</td><td>绿色 zip 免安装，双击即用</td><td>Windows 安装包 / Linux deb · 便携 tar.gz</td></tr>
+        <tr><td>界面</td><td>WinForms 自绘深色界面</td><td>HTML / CSS / TS + Tauri</td></tr>
+        <tr><td>功能</td><td>全量（含占用检测、检测更新、转移还原）</td><td>扫描 / 清理 / 空间搬家 / 系统体检 / 磁盘盘点 / 注册表残留（占用检测、检测更新 UI 待对齐）</td></tr>
+        <tr><td>共享</td><td colspan="2">同一份工具库 tools.json · 同一套四级风险规则 · 同一套回收站安全模型 · 全局单实例互斥</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 下载 ===================== -->
+<section id="download">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">09</span>
+      <h2>下载 v2.1.0</h2>
+      <p>全部托管在 Gitee，无需注册即可下载。Windows 包（绿色包与安装包）均无代码签名，首次运行可能触发 SmartScreen，选择「仍要运行」即可。</p>
+    </div>
+    <div class="dl-grid">
+      <div class="dl-card">
+        <h3>🪟 Windows</h3>
+        <div class="os-note">Windows 10 / 11 · x64</div>
+        <div class="dl-item">
+          <div class="f"><b>绿色免安装包</b><small>解压双击 AI-SpaceKeeper.exe · 约 200 KB</small></div>
+          <a class="btn sm primary" href="https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/AI-SpaceKeeper-Green.zip">下载</a>
+        </div>
+        <div class="dl-item">
+          <div class="f"><b>桌面版安装包</b><small>setup.exe / .msi · 约 3-4.5 MB</small></div>
+          <a class="btn sm" href="https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0" target="_blank" rel="noopener">发行版</a>
+        </div>
+      </div>
+      <div class="dl-card">
+        <h3>🐧 Linux</h3>
+        <div class="os-note">x86_64 · Ubuntu 24.04+ / Debian 12+（需 WebKitGTK 4.1）</div>
+        <div class="dl-item">
+          <div class="f"><b>deb 安装包</b><small>sudo apt install ./xxx.deb · 约 5.1 MB</small></div>
+          <a class="btn sm primary" href="https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb">下载</a>
+        </div>
+        <div class="dl-item">
+          <div class="f"><b>便携 tar.gz</b><small>解压即运行 · 约 5.0 MB</small></div>
+          <a class="btn sm" href="https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz">下载</a>
+        </div>
+      </div>
+      <div class="dl-card">
+        <h3>🍎 macOS</h3>
+        <div class="os-note">Intel / Apple Silicon</div>
+        <div class="dl-item" style="opacity:.75">
+          <div class="f"><b>构建中</b><small>macOS 安装包必须在 Mac 上构建，暂未提供</small></div>
+          <a class="btn sm" href="https://gitee.com/hejsky/ai-space-keeper/blob/master/docs/跨平台构建.md" target="_blank" rel="noopener">自行构建</a>
+        </div>
+        <div class="dl-item" style="opacity:.75">
+          <div class="f"><b>源码运行</b><small>git clone 后按文档构建</small></div>
+          <a class="btn sm" href="https://gitee.com/hejsky/ai-space-keeper" target="_blank" rel="noopener">Gitee</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 安全 ===================== -->
+<section id="safety" style="background:var(--bg-secondary);border-block:1px solid var(--border-subtle)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">10</span>
+      <h2>安全机制</h2>
+      <p>数据安全优先于空间释放——每一条删除路径都有回退方案。</p>
+    </div>
+    <div class="sec-list">
+      <div class="it"><span class="ok-ic">✓</span><span>删除默认<b>移入回收站</b>，可随时从回收站还原</span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>危险项（程序本体、运行库、模型文件）<b>禁止勾选</b></span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>清理前显示条目数、预计释放空间与风险提示，<b>二次确认</b></span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>搬家失败<b>自动搬回</b>，还原失败<b>自动恢复联接</b></span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>扫描 / 清理自动识别目录联接并<b>跳过</b>，不误删新位置数据</span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>关键目录（系统盘根、Windows 整树、用户目录 / AppData 本体）<b>禁止整体搬家</b></span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>注册表仅限「已卸载工具残留」整键删除，<b>先 .reg 备份后删除</b></span></div>
+      <div class="it"><span class="ok-ic">✓</span><span>全部动作写入 <b>operations.jsonl</b>，界面内可查；数据不出本机</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== FAQ ===================== -->
+<section id="faq">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="idx">11</span>
+      <h2>常见问题</h2>
+    </div>
+    <details><summary>删错了怎么办？</summary><p>默认移入回收站，打开 Windows 回收站还原即可。桌面版与轻量版行为一致。</p></details>
+    <details><summary>为什么有的目录显示「请勿删除」？</summary><p>那是程序本体、运行库、插件本体或模型文件，删除会导致软件无法启动或需要重新下载。这类危险项的复选框被直接禁用，无法勾选。</p></details>
+    <details><summary>搬家后能直接删掉 C 盘那个文件夹吗？</summary><p>千万不要。它是目录联接，删除只会断掉入口，真实数据仍在 D 盘，软件会找不到数据。要收回 C 盘空间，请用「还原」功能把数据搬回。</p></details>
+    <details><summary>空间搬家需要管理员权限吗？</summary><p>Windows 不需要。目录联接（mklink /J）普通账户即可创建，也无需开发者模式；Linux / macOS 的符号链接同样不需要提权。</p></details>
+    <details><summary>会清理浏览器或系统垃圾吗？</summary><p>不会。本产品不做通用注册表清理（无「无效项」扫描、无值级删除），只提供受限的「卸载项残留」清理；驱动管理、通用垃圾清理同样不做。专注 AI 工具数据这一件事。</p></details>
+    <details><summary>轻量版和桌面版可以同时运行吗？</summary><p>不可以。两版共用同一个全局单实例互斥量，全局同时只允许一个实例运行，重复启动会把已有窗口调到前台。请先关闭已打开的实例再启动另一个版本。</p></details>
+  </div>
+</section>
+
+<!-- ===================== 页脚 ===================== -->
+<footer>
+  <div class="wrap cols">
+    <div>
+      <h4>AI SpaceKeeper · AI 空间管家</h4>
+      <p>面向多平台的 AI 应用数据空间管家：看得懂、清得安全、挪得放心。<br>数据仅在本机处理，不上传任何文件。</p>
+    </div>
+    <div>
+      <h4>链接</h4>
+      <p>
+        <a href="https://gitee.com/hejsky/ai-space-keeper" target="_blank" rel="noopener">Gitee 仓库</a><br>
+        <a href="https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0" target="_blank" rel="noopener">发行版下载</a><br>
+        <a href="https://gitee.com/hejsky/ai-space-keeper/blob/master/docs/使用指南.md" target="_blank" rel="noopener">使用指南</a><br>
+        <a href="https://gitee.com/hejsky/ai-space-keeper/blob/master/docs/项目说明.md" target="_blank" rel="noopener">项目说明</a>
+      </p>
+    </div>
+    <div>
+      <h4>联系我们</h4>
+      <p>
+        作者：何必再健<br>
+        邮箱：<a href="mailto:hejmail@qq.com">hejmail@qq.com</a><br>
+        QQ：250744110<br>
+        官网：<span class="mono">www.spacekeeper.cn</span>
+      </p>
+    </div>
+  </div>
+  <div class="wrap icp">
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">X ICP备XXXXXXXX号</a>（虚拟占位号，上线前替换为真实备案号）
+  </div>
+  <div class="wrap fine">
+    官网：www.spacekeeper.cn · © 2026 何必再健 · 免责声明：本工具只读取并清理 AI 工具自身生成的缓存/历史类数据，删除默认移入回收站。空间搬家涉及真实数据移动，操作前请退出相关程序并备份重要数据；因误删、文件占用或第三方程序行为导致的损失，作者不承担责任。
+  </div>
+</footer>
+
+<script>
+/* ==========================================================
+   主题切换（与 design/ 设计系统同一套 8 主题）
+   ========================================================== */
+const THEMES=[
+  {id:"deep-blue-black", nm:"星海",   grp:"标准", c:"#0A0E1A", a:"#3B82F6"},
+  {id:"obsidian-amber",  nm:"琥珀",   grp:"标准", c:"#14100A", a:"#F59E0B"},
+  {id:"aurora-cyan",     nm:"极光",   grp:"标准", c:"#050F0D", a:"#10B981"},
+  {id:"daylight-white",  nm:"晴空",   grp:"标准", c:"#F0F2F5", a:"#2563EB"},
+  {id:"deep-classic",    nm:"墨夜",   grp:"护眼", c:"#18181E", a:"#5CA6FF"},
+  {id:"obsidian-classic",nm:"暖檀",   grp:"护眼", c:"#121213", a:"#ECA858"},
+  {id:"aurora-classic",  nm:"苔青",   grp:"护眼", c:"#0F181B", a:"#52D2C4"},
+  {id:"daylight-classic",nm:"素白",   grp:"护眼", c:"#F5F6F8", a:"#1C76DA"},
+];
+const swRow=document.getElementById("swRow");
+const cards=document.getElementById("themeCards");
+function setTheme(id){
+  document.documentElement.dataset.theme=id;
+  swRow.querySelectorAll(".sw").forEach(s=>s.classList.toggle("on",s.dataset.t===id));
+  cards.querySelectorAll(".tcard").forEach(c=>c.classList.toggle("on",c.dataset.t===id));
+}
+THEMES.forEach(t=>{
+  const s=document.createElement("span");
+  s.className="sw";s.dataset.t=t.id;s.title=t.grp+" · "+t.nm;s.style.background=t.c;
+  s.addEventListener("click",()=>setTheme(t.id));swRow.appendChild(s);
+  const card=document.createElement("div");
+  card.className="tcard";card.dataset.t=t.id;
+  card.innerHTML=`<div class="demo" style="background:${t.c}">
+      <i style="inset:12px 14px auto;background:${t.a}22;border:1px solid ${t.a}55;top:12px;bottom:12px;left:14px;right:14px"></i>
+      <i style="top:20px;left:22px;right:auto;width:34%;height:8px;background:${t.a}"></i>
+      <i style="top:36px;left:22px;width:60%;height:6px;background:#8884"></i>
+      <i style="top:48px;left:22px;width:48%;height:6px;background:#8886"></i>
+    </div>
+    <div class="nm"><b>${t.nm}</b><small>${t.grp}</small></div>`;
+  card.addEventListener("click",()=>setTheme(t.id));
+  cards.appendChild(card);
+});
+setTheme("deep-blue-black");
+</script>
+</body>
+</html>

@@ -35,10 +35,26 @@ export interface AppSettings {
   theme: string;
   autoScanOnStart: boolean;
   checkUpdateOnStart: boolean;
+  /** 启动时是否检查工具库更新（远端 tools.json 有变化时提示） */
+  checkToolDbOnStart?: boolean;
   /** 上次检测更新时间（本地时间串），用于启动时的 24 小时节流 */
   lastUpdateCheck?: string | null;
+  /** 上次检查工具库更新时间（本地时间串），同样 24 小时节流 */
+  lastToolDbCheck?: string | null;
   /** 已提示过的新版本号，避免同一版本反复弹窗 */
   lastSeenVersion?: string | null;
+}
+
+/** 工具库更新检查结果；status 为业务态，网络失败也走 "error" 而不是抛异常 */
+export interface ToolDbDiff {
+  status: "upToDate" | "available" | "error";
+  /** 新增工具，元素为「中文名（id）」 */
+  added: string[];
+  removed: string[];
+  changed: string[];
+  remoteTotal: number;
+  checkedAt: string;
+  message?: string | null;
 }
 
 /** 检测更新结果；status 为业务态，网络失败也走 "error" 而不是抛异常 */

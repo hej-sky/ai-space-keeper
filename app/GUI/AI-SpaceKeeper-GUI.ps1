@@ -145,13 +145,14 @@ foreach ($fn in @('Get-AIToolDatabase', 'Scan-AIToolStorage', 'Clear-AIToolCache
 
 # ============ 1.5 应用设置 ============
 $script:SettingsPath = Join-Path $script:AppRoot "Data\settings.json"
-$script:Settings = @{ theme = 'deep_design'; autoScanOnStart = $false; checkUpdateOnStart = $true }
+$script:Settings = @{ theme = 'deep_design'; autoScanOnStart = $false; checkUpdateOnStart = $true; checkToolDbOnStart = $true }
 if (Test-Path -LiteralPath $script:SettingsPath) {
     try {
         $s = Get-Content -LiteralPath $script:SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($s.PSObject.Properties['theme'] -and $s.theme) { $script:Settings.theme = [string]$s.theme }
         if ($s.PSObject.Properties['autoScanOnStart']) { $script:Settings.autoScanOnStart = [bool]$s.autoScanOnStart }
         if ($s.PSObject.Properties['checkUpdateOnStart']) { $script:Settings.checkUpdateOnStart = [bool]$s.checkUpdateOnStart }
+        if ($s.PSObject.Properties['checkToolDbOnStart']) { $script:Settings.checkToolDbOnStart = [bool]$s.checkToolDbOnStart }
     } catch { }
 }
 function Save-AppSettings {
@@ -2044,7 +2045,7 @@ function Invoke-LinkExisting {
     }
     $children = if ($srcExists) { Get-ChildItem -LiteralPath $LinkPath -Force -ErrorAction SilentlyContinue } else { @() }
     if ($children -and $children.Count -gt 0) {
-        $msg = "原路径 $LinkPath`n目前仍有 $($children.Count) 个条目（目录非空）。`n`n模式B 要求原路径已经是空的（你已手动把数据搬走）。`n`n如果你希望工具自动帮你搬移 → 请用「空间搬家 → 模式A」。"
+        $msg = "原路径 $LinkPath`n目前仍有 $($children.Count) 个条目（目录非空）。`n`n只建立链接要求原路径已经是空的（你已手动把数据搬走）。`n`n如果你希望工具自动帮你搬移 → 请用「空间搬家 → ① 搬家并建立链接」。"
         [void][System.Windows.Forms.MessageBox]::Show($msg, "原路径非空", 'OK', 'Warning')
         return
     }
@@ -2053,7 +2054,7 @@ function Invoke-LinkExisting {
     if (-not $TargetPath) {
         [void][System.Windows.Forms.MessageBox]::Show(
             "接下来请选择你已手动把数据搬到的「真实数据目录」。`n原路径 $LinkPath 会变成指向它的目录联接。",
-            "模式B · 只建链接", 'OK', 'Information')
+            "只建立链接 · 只建链接", 'OK', 'Information')
         $d = New-Object System.Windows.Forms.FolderBrowserDialog
         $d.Description = "选择真实数据目录（你已经手动搬到的位置）"
         $d.ShowNewFolderButton = $false
@@ -2079,7 +2080,7 @@ function Invoke-LinkExisting {
     $linkSize = Get-PathSize -Path $TargetPath
     $sizeStr = Format-FileSize $linkSize
     $msg = "即将在原路径创建目录联接：`n`n原路径：$LinkPath`n真实目录：$TargetPath`n数据大小：$sizeStr`n`n创建后程序仍会找到这份数据，就像没搬过一样。`n`n确认创建联接？"
-    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "模式B · 确认建联接",
+    $ans = [System.Windows.Forms.MessageBox]::Show($msg, "只建立链接 · 确认",
         [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question)
     if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
@@ -2108,7 +2109,7 @@ try {
                     -Detail "原路径已指向 $($res.target)" -ToolId ''
                 [void][System.Windows.Forms.MessageBox]::Show(
                     "目录联接已创建：`n  $($res.link)`n  → $($res.target)`n`n原路径现在指向这份数据，程序照常运行。",
-                    "模式B · 完成", 'OK', 'Information')
+                    "只建立链接 · 完成", 'OK', 'Information')
                 $statusLbl.Text = "已创建目录联接 · 刷新查看"
                 Invoke-Scan
             } else {
@@ -2362,13 +2363,13 @@ function Show-TransferDialog {
     $dlg.MinimizeBox = $false
 
     # --- 顶部标签 ---
-    $tabMove = New-Btn "模式A · 搬家并建链接" 'ghost' 160
+    $tabMove = New-Btn "① 搬家并建立链接" 'ghost' 160
     $tabMove.Location = New-Object System.Drawing.Point(16, 12)
     $tabMove.Tag = 'mode'
     $tabMove.Add_Click({ Switch-TransferTab 'move' })
     $dlg.Controls.Add($tabMove)
 
-    $tabLink = New-Btn "模式B · 只建链接" 'ghost' 140
+    $tabLink = New-Btn "② 只建立链接" 'ghost' 140
     $tabLink.Location = New-Object System.Drawing.Point(178, 12)
     $tabLink.Tag = 'mode'
     $tabLink.Add_Click({ Switch-TransferTab 'link' })
@@ -2482,7 +2483,7 @@ function Show-TransferDialog {
     $btnLkTarget.Add_Click({ $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "选择真实数据目录"; if ($d.ShowDialog($dlg) -eq 'OK') { $txtLkTarget.Text = $d.SelectedPath }; $d.Dispose() })
 
     $tipsMB = New-Object System.Windows.Forms.Label
-    $tipsMB.Text = "· 适合你已经手动把文件夹搬到其他盘的情况：原位置已空，这里只负责补建链接"
+    $tipsMB.Text = "· 适合你已经手动把文件夹搬到其他盘的情况：原位置已空，这里只负责补建立链接"
     $tipsMB.AutoSize = $false; $tipsMB.Size = New-Object System.Drawing.Size(572, 40)
     $tipsMB.Location = New-Object System.Drawing.Point(0, 168)
     $tipsMB.Font = $fontSmall; $tipsMB.ForeColor = $T.TextDim
@@ -3216,7 +3217,7 @@ $miOpenDir.Add_Click({
 $miMove = New-Object System.Windows.Forms.ToolStripMenuItem("转移此目录到…")
 $miMove.Add_Click({ Invoke-MoveDirectory })
 [void]$ctxMenu.Items.Add($miMove)
-$miLink = New-Object System.Windows.Forms.ToolStripMenuItem("只建链接（数据已手动搬走）…")
+$miLink = New-Object System.Windows.Forms.ToolStripMenuItem("只建立链接（数据已手动搬走）…")
 $miLink.Add_Click({ Invoke-LinkExisting })
 [void]$ctxMenu.Items.Add($miLink)
 $treeItems.ContextMenuStrip = $ctxMenu
@@ -3299,6 +3300,69 @@ try {
 }
 '@
 
+# 工具库远程更新：远端源与版本更新同模式（Gitee master，仓库即 CDN）
+$script:ToolDbUrl = 'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json'
+# 后台检查脚本：拉取远端 → 校验 → 与内置库按 id 对比，输出差异对象
+$script:toolDbScript = @'
+param($ctx)
+$checkedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+try {
+    $resp = Invoke-WebRequest -Uri $ctx.url -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.1' }
+    $raw = [string]$resp.Content
+} catch {
+    return [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = "网络不可用，无法检查工具库更新：$($_.Exception.Message)" }
+}
+$raw = $raw.TrimStart([char]0xFEFF).Trim()
+try { $remoteDoc = $raw | ConvertFrom-Json } catch {
+    return [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = "远端工具库格式异常，已放弃本次更新" }
+}
+$rTools = @($remoteDoc.tools)
+if ($rTools.Count -eq 0 -or $rTools.Count -gt 100) {
+    return [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = "远端工具库内容异常（工具数量 $($rTools.Count)）" }
+}
+foreach ($t in $rTools) {
+    if (-not $t.id -or -not $t.name) {
+        return [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = "远端工具库存在缺少 id 或名称的工具定义" }
+    }
+}
+$bTools = @()
+try {
+    $bDoc = (Get-Content -LiteralPath $ctx.builtinPath -Raw -Encoding UTF8) | ConvertFrom-Json
+    $bTools = @($bDoc.tools)
+} catch { }
+$added = @(); $removed = @(); $changed = @()
+foreach ($rt in $rTools) {
+    $b = $bTools | Where-Object { $_.id -eq $rt.id } | Select-Object -First 1
+    if (-not $b) { $added += ("{0}（{1}）" -f $rt.name, $rt.id); continue }
+    # 序列化字符串对比：字段顺序不同可能产生无害的「变更」误报，用户确认后应用即可
+    $bj = ($b | ConvertTo-Json -Depth 12 -Compress)
+    $rj = ($rt | ConvertTo-Json -Depth 12 -Compress)
+    if ($bj -ne $rj) { $changed += ("{0}（{1}）" -f $rt.name, $rt.id) }
+}
+foreach ($b in $bTools) {
+    if (-not ($rTools | Where-Object { $_.id -eq $b.id })) { $removed += ("{0}（{1}）" -f $b.name, $b.id) }
+}
+if (-not $added -and -not $removed -and -not $changed) {
+    return [pscustomobject]@{ Status = 'upToDate'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = $rTools.Count; CheckedAt = $checkedAt; Message = $null }
+}
+return [pscustomobject]@{ Status = 'available'; Added = $added; Removed = $removed; Changed = $changed; RemoteTotal = $rTools.Count; CheckedAt = $checkedAt; Message = $null }
+'@
+# 后台应用脚本：重新拉取并校验后写入覆盖层（apply 与 check 之间远端可能变化，落盘前必须再次校验）
+$script:toolDbApplyScript = @'
+param($ctx)
+try {
+    $resp = Invoke-WebRequest -Uri $ctx.url -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.1' }
+    $raw = [string]$resp.Content
+} catch { return "ERROR:下载工具库失败：$($_.Exception.Message)" }
+$raw = $raw.TrimStart([char]0xFEFF).Trim()
+try { $doc = $raw | ConvertFrom-Json } catch { return "ERROR:远端工具库格式异常，已放弃写入" }
+$t = @($doc.tools)
+if ($t.Count -eq 0 -or $t.Count -gt 100) { return "ERROR:远端工具库内容异常（工具数量 $($t.Count)）" }
+foreach ($tool in $t) { if (-not $tool.id -or -not $tool.name) { return "ERROR:远端工具库存在缺少 id 或名称的工具定义" } }
+[System.IO.File]::WriteAllText($ctx.destPath, $raw, (New-Object System.Text.UTF8Encoding($false)))
+return "OK:$($t.Count)"
+'@
+
 function Show-AboutDialog {
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "关于我们"
@@ -3371,7 +3435,7 @@ function Show-AboutDialog {
 
     # 信息块同样逐行放宽（12px 字行高约 16px，间隔 22px）
     $infoLines = @(
-        "作者：何必再健",
+        "作者：何必再健　邮箱：hejmail@qq.com　QQ：250744110",
         "技术栈：PowerShell 5.1 + WinForms + C# 启动器（绿色单目录，无后台服务）",
         "数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。"
     )
@@ -3486,6 +3550,76 @@ function Invoke-UpdateCheck([switch]$Silent) {
     if ($ok -and -not $Silent) { $statusLbl.Text = "正在检测更新…" }
 }
 
+# ============ 工具库远程更新（与 Invoke-UpdateCheck 同模式） ============
+function Invoke-ToolDbCheck([switch]$Silent) {
+    if ($script:worker) { if (-not $Silent) { $statusLbl.Text = "正在处理中，请稍候…" }; return }
+    # OnDone 是异步回调，PowerShell 脚本块不捕获函数局部变量——静默标记走脚本作用域（同 Invoke-UpdateCheck）
+    $script:toolDbSilent = [bool]$Silent
+    $ctx = @{
+        url         = $script:ToolDbUrl
+        builtinPath = Join-Path $script:AppRoot 'Data\tools.json'
+        progress    = $script:progress
+    }
+    $ok = Start-BgTask -Label "正在检查工具库更新" -ScriptText $script:toolDbScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $silentCheck = [bool]$script:toolDbSilent
+        $d = if ($out -and $out.Count -gt 0) { $out[0] } else { $null }
+        Log "toolDb check done silent=$silentCheck status=$($d.Status)"
+        $script:Settings.lastToolDbCheck = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Save-AppSettings
+        if (-not $d -or "$($d.Status)" -eq 'error') {
+            $msg = if ($d -and $d.Message) { "$($d.Message)" } else { "检查工具库更新失败，请稍后重试。" }
+            if ($silentCheck) { $statusLbl.Text = "工具库检查失败（网络不可用）" }
+            else { [void][System.Windows.Forms.MessageBox]::Show($msg, "检查工具库更新", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) }
+            return
+        }
+        if ("$($d.Status)" -eq 'upToDate') {
+            $txt = "工具库已是最新（共 $($d.RemoteTotal) 款工具）"
+            $statusLbl.Text = $txt
+            # 手动检查必须给明确反馈；启动静默检查只在状态栏提示
+            if (-not $silentCheck) {
+                [void][System.Windows.Forms.MessageBox]::Show($txt, "检查工具库更新",
+                    [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+            }
+            return
+        }
+        # available：列明细并请求确认（Yes 才应用）
+        $lines = @()
+        foreach ($s in @($d.Added)) { if ($s) { $lines += "新增：$s" } }
+        foreach ($s in @($d.Changed)) { if ($s) { $lines += "更新：$s" } }
+        foreach ($s in @($d.Removed)) { if ($s) { $lines += "移除：$s" } }
+        $detail = if ($lines.Count) { ($lines -join "`r`n") } else { "无明细" }
+        $msg = "远端工具库共 $($d.RemoteTotal) 款工具，与当前版本存在差异：`r`n`r`n$detail`r`n`r`n应用后工具列表立即生效。是否应用更新？"
+        $ans = [System.Windows.Forms.MessageBox]::Show($msg, "发现工具库更新",
+            [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Information)
+        if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) { Invoke-ToolDbApply }
+    }
+    if ($ok -and -not $Silent) { $statusLbl.Text = "正在检查工具库更新…" }
+}
+
+function Invoke-ToolDbApply {
+    if ($script:worker) { return }
+    $ctx = @{
+        url      = $script:ToolDbUrl
+        destPath = Join-Path $script:AppRoot 'Data\remote-tools.json'
+        progress = $script:progress
+    }
+    $ok = Start-BgTask -Label "正在应用工具库更新" -ScriptText $script:toolDbApplyScript -ArgList @($ctx) -OnDone {
+        param($out, $errText)
+        $raw = if ($out -and $out.Count -gt 0) { "$($out[0])" } else { "" }
+        if ($raw -like 'ERROR:*') {
+            [void][System.Windows.Forms.MessageBox]::Show("$($raw -replace '^ERROR:', '')", "应用工具库更新",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+            return
+        }
+        $total = ($raw -replace '^OK:', '')
+        $statusLbl.Text = "工具库已更新（共 $total 款），列表已刷新"
+        Log "toolDb applied total=$total"
+        # 重新加载工具库（内置 → remote-tools.json 覆盖 → custom-tools.json）并刷新左侧列表
+        Populate-ToolList
+    }
+}
+
 function Apply-Theme([string]$ThemeId) {
     $def = $script:ThemeDefs[$ThemeId]
     if (-not $def) { return $false }
@@ -3591,7 +3725,7 @@ function Show-SettingsDialog {
     $dlg.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
-    $dlg.ClientSize = New-Object System.Drawing.Size(480, 428)
+    $dlg.ClientSize = New-Object System.Drawing.Size(480, 458)
     $dlg.BackColor = $T.Surface
     $dlg.Font = $fontBase
     $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
@@ -3692,13 +3826,26 @@ function Show-SettingsDialog {
         Save-AppSettings
     })
 
+    $chkToolDb = New-Object System.Windows.Forms.CheckBox
+    $chkToolDb.Text = "启动时检查工具库更新（有变化时列出明细，确认后应用）"
+    $chkToolDb.AutoSize = $true
+    $chkToolDb.ForeColor = $T.Text
+    $chkToolDb.BackColor = $T.Surface
+    $chkToolDb.Checked = ($script:Settings.checkToolDbOnStart -ne $false)
+    $chkToolDb.Location = New-Object System.Drawing.Point(24, 214)
+    $dlg.Controls.Add($chkToolDb)
+    $chkToolDb.Add_CheckedChanged({
+        $script:Settings.checkToolDbOnStart = [bool]$chkToolDb.Checked
+        Save-AppSettings
+    })
+
     # --- 数据与安全说明 ---
     $lblSafe = New-Object System.Windows.Forms.Label
     $lblSafe.Text = "数据与安全"
     $lblSafe.Font = $fontH2
     $lblSafe.ForeColor = $T.Text
     $lblSafe.AutoSize = $true
-    $lblSafe.Location = New-Object System.Drawing.Point(24, 236)
+    $lblSafe.Location = New-Object System.Drawing.Point(24, 264)
     $dlg.Controls.Add($lblSafe)
 
     # 安全说明逐行放宽（同关于对话框，WinForms 多行 Label 行距固定太密）
@@ -3712,7 +3859,7 @@ function Show-SettingsDialog {
         $l.Text = $safeLines[$i]
         $l.ForeColor = $T.TextDim
         $l.AutoSize = $true
-        $l.Location = New-Object System.Drawing.Point(24, (266 + $i * 24))
+        $l.Location = New-Object System.Drawing.Point(24, (294 + $i * 24))
         $dlg.Controls.Add($l)
     }
 
@@ -3744,6 +3891,11 @@ function Show-SettingsDialog {
     $btnUpdate.Margin = New-Object System.Windows.Forms.Padding(0)
     $btnUpdate.Add_Click({ Invoke-UpdateCheck })
     $flowFoot.Controls.Add($btnUpdate)
+
+    $btnToolDb = New-Btn "🧩 检查工具库更新" 'ghost' 158
+    $btnToolDb.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+    $btnToolDb.Add_Click({ Invoke-ToolDbCheck })
+    $flowFoot.Controls.Add($btnToolDb)
 
     $foot.Height = $btnAbout.Height + 28
 
@@ -3901,7 +4053,7 @@ function Set-HealthLinkRows($ctx, $list) {
     try {
         $lvLink.Items.Clear()
         if ($ctx.state.links.Count -eq 0) {
-            $ctx.lblLinkStatus.Text = "未发现空间搬家的联接记录（操作记录里没有搬家 / 建链记录）"
+            $ctx.lblLinkStatus.Text = "还没有搬过家：操作记录里没有搬家或建立链接的记录"
             $ctx.ov.link = '0 条'; Update-HealthOverview $ctx
             return
         }
@@ -4131,17 +4283,25 @@ function Show-DiskDialog {
     $tabDisk.Add_Click({ Switch-DiskTab 'disk' })
     $dlg.Controls.Add($tabDisk)
 
-    $tabLink = New-Btn "🔗 联接健康" 'ghost' 126
+    $tabLink = New-Btn "🔗 联接健康 ?" 'ghost' 126
     $tabLink.Location = New-Object System.Drawing.Point(134, 12)
     $tabLink.Tag = 'mode'
     $tabLink.Add_Click({ Switch-DiskTab 'link' })
     $dlg.Controls.Add($tabLink)
 
-    $tabReg = New-Btn "📝 注册表残留" 'ghost' 126
+    $tabReg = New-Btn "📝 注册表残留 ?" 'ghost' 126
     $tabReg.Location = New-Object System.Drawing.Point(252, 12)
     $tabReg.Tag = 'mode'
     $tabReg.Add_Click({ Switch-DiskTab 'reg' })
     $dlg.Controls.Add($tabReg)
+
+    # 术语提示：悬停页签查看「联接健康 / 注册表残留」到底查什么
+    $tabTip = New-Object System.Windows.Forms.ToolTip
+    $tabTip.InitialDelay = 300
+    $tabTip.AutoPopDelay = 20000
+    $tabTip.ReshowDelay = 100
+    $tabTip.SetToolTip($tabLink, "检查空间搬家后留下的目录联接是否还能读到数据：新位置的数据是否还在、原位置的链接是否还存在。发现异常可一键还原。")
+    $tabTip.SetToolTip($tabReg, "只读扫描三个「卸载」注册表根键，找出属于已卸载 AI 工具的残留项。清理前会先导出 .reg 备份，备份失败则不删除。")
 
     # --- 总览行（页签行下方）：磁盘 / 联接 / 注册表残留 三段各自独立回填 ---
     # 段值约定：'' = 还在加载（显示「…」）；'!fail' = 读取失败；其余为可直接拼接的文案片段
@@ -4786,6 +4946,29 @@ if (-not $capPath -and -not $script:shownHookAttached) {
             if ($env:AI_CLEANER_TEST_UPDATE -eq '1') { Invoke-UpdateCheck; return }
             if ($script:Settings.autoScanOnStart -and -not $autoScan) { Start-Scan @() }
             elseif ($script:Settings.checkUpdateOnStart) { Invoke-UpdateCheck -Silent }
+            # 工具库检查独立排队：Start-BgTask 全局单任务，等版本更新/自动扫描完成后再执行
+            # （不用 workerTimer 轮询——它在 worker 空闲时是停止状态；PowerShell 事件脚本块
+            #  不捕获局部变量，重试计数必须放脚本作用域）
+            if ($script:Settings.checkToolDbOnStart) {
+                $script:toolDbRetries = 0
+                $script:toolDbQueue = New-Object System.Windows.Forms.Timer
+                $script:toolDbQueue.Interval = 2000
+                $script:toolDbQueue.Add_Tick({
+                    try {
+                        if ($script:worker) {
+                            $script:toolDbRetries++
+                            if ($script:toolDbRetries -gt 90) { $script:toolDbQueue.Stop() }
+                            return
+                        }
+                        $script:toolDbQueue.Stop()
+                        Invoke-ToolDbCheck -Silent
+                    } catch {
+                        Log "toolDb queue error: $($_.Exception.Message)"
+                        try { $script:toolDbQueue.Stop() } catch { }
+                    }
+                })
+                $script:toolDbQueue.Start()
+            }
         } catch { }
     })
     $script:shownHookAttached = $true

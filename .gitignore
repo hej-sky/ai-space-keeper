@@ -31,6 +31,9 @@ dist/v2.1.0-win/
 # AI 编码助手工作目录
 .trae/
 
+# 用户上传的临时附件（截图等，不入库）
+.uploads/
+
 # 本地备份（发布前自动备份的 exe / 绿色包）
 .backup/
 
@@ -38,6 +41,8 @@ dist/v2.1.0-win/
 .vscode/
 .idea/
 app/Data/settings.json
+# 工具库远端更新覆盖层（用户运行时数据，不入库）
+app/Data/remote-tools.json
 
 # 本地工具 / 编辑器配置文件（与本机环境强相关，不入库）
 .cargo/

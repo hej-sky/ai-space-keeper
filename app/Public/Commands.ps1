@@ -14,6 +14,78 @@
     return Get-ToolTransferPlan -ToolId $ToolId
 }
 
+function Update-AIToolDatabase {
+    <#
+    .SYNOPSIS
+    检查或应用远端工具库更新（Gitee master 上的 Data/tools.json）
+    .DESCRIPTION
+    - 默认仅检查：拉取远端工具库，与内置库按 id 对比，返回差异明细；
+    - -Apply：重新拉取并校验后写入 Data\remote-tools.json（覆盖层，随扫描合并），
+      两者之间远端可能变化，落盘前必须重新校验。
+    .OUTPUT PSCustomObject：Status（available/upToDate/error/applied）、
+    Added/Removed/Changed（「中文名（id）」数组）、RemoteTotal、CheckedAt、Message
+    .NOTES
+    差异比较基于 ConvertTo-Json 序列化字符串，字段顺序不同可能产生无害的「变更」误报，
+    用户确认后应用即可，不影响数据安全。
+    #>
+    [CmdletBinding()]
+    param([switch]$Apply)
+    $checkedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+    $url = 'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json'
+    $errObj = { param($m) [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = $m } }
+
+    try {
+        $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.1 (+https://gitee.com/hejsky/ai-space-keeper)' }
+        $raw = [string]$resp.Content
+    } catch {
+        return & $errObj "网络不可用，无法检查工具库更新：$($_.Exception.Message)"
+    }
+    $raw = $raw.TrimStart([char]0xFEFF).Trim()
+    try { $remoteDoc = $raw | ConvertFrom-Json } catch { return & $errObj "远端工具库格式异常，已放弃本次更新" }
+    $rTools = @($remoteDoc.tools)
+    if ($rTools.Count -eq 0 -or $rTools.Count -gt 100) { return & $errObj "远端工具库内容异常（工具数量 $($rTools.Count)）" }
+    foreach ($t in $rTools) {
+        if (-not $t.id -or -not $t.name) { return & $errObj "远端工具库存在缺少 id 或名称的工具定义" }
+    }
+
+    if ($Apply) {
+        $dest = Join-Path $PSScriptRoot "..\Data\remote-tools.json"
+        try {
+            [System.IO.File]::WriteAllText($dest, $raw, (New-Object System.Text.UTF8Encoding($false)))
+        } catch {
+            return & $errObj "写入工具库失败：$($_.Exception.Message)"
+        }
+        return [pscustomobject]@{ Status = 'applied'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = $rTools.Count; CheckedAt = $checkedAt; Message = $null }
+    }
+
+    # 与内置库 diff
+    $bTools = @()
+    try {
+        $bDoc = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\Data\tools.json") -Raw -Encoding UTF8) | ConvertFrom-Json
+        $bTools = @($bDoc.tools)
+    } catch { }
+    $added = @(); $removed = @(); $changed = @()
+    foreach ($rt in $rTools) {
+        $b = $bTools | Where-Object { $_.id -eq $rt.id } | Select-Object -First 1
+        if (-not $b) {
+            $added += ("{0}（{1}）" -f $rt.name, $rt.id)
+            continue
+        }
+        $bj = ($b | ConvertTo-Json -Depth 12 -Compress)
+        $rj = ($rt | ConvertTo-Json -Depth 12 -Compress)
+        if ($bj -ne $rj) { $changed += ("{0}（{1}）" -f $rt.name, $rt.id) }
+    }
+    foreach ($b in $bTools) {
+        if (-not ($rTools | Where-Object { $_.id -eq $b.id })) {
+            $removed += ("{0}（{1}）" -f $b.name, $b.id)
+        }
+    }
+    if (-not $added -and -not $removed -and -not $changed) {
+        return [pscustomobject]@{ Status = 'upToDate'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = $rTools.Count; CheckedAt = $checkedAt; Message = $null }
+    }
+    return [pscustomobject]@{ Status = 'available'; Added = $added; Removed = $removed; Changed = $changed; RemoteTotal = $rTools.Count; CheckedAt = $checkedAt; Message = $null }
+}
+
 function Get-AIToolDatabase {
     <#
     .SYNOPSIS

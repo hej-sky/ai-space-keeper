@@ -5,7 +5,7 @@
     Author            = 'AI SpaceKeeper contributors'
     CompanyName       = 'AI SpaceKeeper'
     Copyright         = '(c) 2026 AI SpaceKeeper. All rights reserved.'
-    Description       = '精细 AI 工具磁盘清理：递归子目录级别扫描 + 智能风险评估（safe/warning/unknown）+ 交互式逐子项决策。支持 Cursor、Windsurf、Trae CN、WorkBuddy、通义灵码、CodeBuddy、OpenCode、DeepSeek、Ollama 等 18 款 AI 工具。'
+    Description       = '精细 AI 工具磁盘清理：递归子目录级别扫描 + 智能风险评估（safe/warning/unknown）+ 交互式逐子项决策。支持 Cursor、Windsurf、Trae CN、WorkBuddy、通义灵码、CodeBuddy、OpenCode、DeepSeek、Ollama 等持续收录的主流 AI 工具。'
     PowerShellVersion = '5.1'
 
     PrivateData = @{
@@ -30,7 +30,8 @@
         'Get-DiskInventory',
         'Get-LinkDiagnosis',
         'Get-RegistryResidue',
-        'Clear-RegistryResidue'
+        'Clear-RegistryResidue',
+        'Update-AIToolDatabase'
     )
     CmdletsToExport   = @()
     VariablesToExport = @()

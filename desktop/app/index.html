@@ -45,7 +45,7 @@
           <span>已扫描 <b id="statTools">0</b> 项</span>
           <span>可释放 <b id="statReclaim">0 B</b></span>
           <span>风险项 <b id="statRisk">0</b></span>
-          <span class="ok">已锁定 <b class="ok" id="statLocked">0</b></span>
+          <span class="ok">危险项禁选 <b class="ok" id="statLocked">0</b><span class="hint" title="风险等级为「请勿删除」的条目数。程序本体、运行库、模型文件属于此类，默认禁止勾选以防误删。">?</span></span>
           <span class="statbar-right" id="statTime"></span>
         </div>
 
@@ -127,6 +127,7 @@
           <h4>启动</h4>
           <label><input type="checkbox" id="optAutoScan" /> 启动后自动扫描全部已安装工具</label>
           <label><input type="checkbox" id="optSilentUpdate" /> 启动时静默检测更新（仅提示，不自动下载）</label>
+          <label><input type="checkbox" id="optToolDbUpdate" /> 启动时检查工具库更新（有变化时列出明细，确认后应用）</label>
         </div>
         <div class="dlg-sec">
           <h4>数据与安全</h4>
@@ -140,6 +141,7 @@
       <div class="dlg-foot">
         <span class="sp"></span>
         <button class="mbtn" id="btnCheckUpdate" type="button">🔄 检测更新</button>
+        <button class="mbtn" id="btnToolDbUpdate" type="button">🧩 检查工具库更新</button>
         <button class="mbtn" id="btnAbout" type="button">关于我们</button>
       </div>
     </section>
@@ -168,7 +170,7 @@
         </p>
         <a class="about-link" href="https://gitee.com/hejsky/ai-space-keeper" target="_blank" rel="noopener">https://gitee.com/hejsky/ai-space-keeper</a>
         <div class="about-info">
-          作者：何必再健<br />
+          作者：何必再健 · 邮箱：<a class="about-link" href="mailto:hejmail@qq.com">hejmail@qq.com</a> · QQ：250744110<br />
           技术栈：Tauri 2 + Rust + TypeScript（跨平台桌面版）<br />
           数据仅在本机处理，不上传任何文件；清理默认进回收站，误删可还原。
         </div>
@@ -196,6 +198,27 @@
         <span class="sp"></span>
         <button class="mbtn" id="btnUpdateLater" type="button">稍后</button>
         <button class="mbtn primary" id="btnUpdateOpen" type="button">打开下载页</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 工具库更新 -->
+  <div class="overlay" id="toolDbOverlay" hidden>
+    <section class="dialog about" role="dialog" aria-modal="true" aria-labelledby="toolDbTitle">
+      <div class="dlg-title">
+        <span class="ti"></span>
+        <b id="toolDbTitle">工具库更新</b>
+        <button class="icon-btn" id="btnCloseToolDb" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="dlg-body">
+        <p class="about-desc" id="toolDbSummary"></p>
+        <div class="about-info" id="toolDbList" style="max-height:220px;overflow:auto"></div>
+        <p class="about-info">应用后工具列表立即生效；删除同样只影响工具识别，不动任何数据文件。</p>
+      </div>
+      <div class="dlg-foot">
+        <span class="sp"></span>
+        <button class="mbtn" id="btnToolDbLater" type="button">暂不更新</button>
+        <button class="mbtn primary" id="btnToolDbApply" type="button">应用更新</button>
       </div>
     </section>
   </div>
@@ -258,8 +281,8 @@
       </div>
       <div class="dlg-body">
         <div class="tabs" role="tablist">
-          <button class="tab on" id="tabMove" type="button" role="tab" aria-selected="true">模式A · 搬家并建链接</button>
-          <button class="tab" id="tabLink" type="button" role="tab" aria-selected="false">模式B · 只建链接</button>
+          <button class="tab on" id="tabMove" type="button" role="tab" aria-selected="true">① 搬家并建立链接</button>
+          <button class="tab" id="tabLink" type="button" role="tab" aria-selected="false">② 只建立链接</button>
           <button class="tab" id="tabRestore" type="button" role="tab" aria-selected="false">↩ 还原</button>
         </div>
 
@@ -282,8 +305,8 @@
           <div class="inspect" id="mvInspect" hidden></div>
           <div class="tips">
             · 搬家前请先完全退出对应软件，否则文件被占用会失败<br />
-            · 原位置会保留「目录联接」，软件与配置无需任何改动<br />
-            · 目标盘必须是 NTFS，且剩余空间要大于文件夹体积
+            · 原位置会保留「目录联接」<span class="hint" title="一种特殊文件夹：路径仍在原处，真实数据在新盘，软件读写时自动转到新位置，因此无需修改任何配置。">?</span>，软件与配置无需任何改动<br />
+            · 目标盘必须是 NTFS<span class="hint" title="Windows 的一种磁盘格式。exFAT / FAT32 不支持创建目录联接，需要换一块 NTFS 磁盘，或备份后格式化目标盘。">?</span>，且剩余空间要大于文件夹体积
           </div>
           <div class="confirm" id="mvConfirm" hidden></div>
         </div>
@@ -354,8 +377,8 @@
       <div class="dlg-body">
         <div class="tabs" role="tablist">
           <button class="tab on" id="tabDiskInfo" type="button" role="tab" aria-selected="true">💽 磁盘详情</button>
-          <button class="tab" id="tabDiskLinks" type="button" role="tab" aria-selected="false">🔗 联接健康</button>
-          <button class="tab" id="tabDiskRegistry" type="button" role="tab" aria-selected="false">📝 注册表残留</button>
+          <button class="tab" id="tabDiskLinks" type="button" role="tab" aria-selected="false">🔗 联接健康<span class="hint" title="检查空间搬家后留下的目录联接是否还能读到数据：新位置的数据是否还在、原位置的链接是否还存在。发现异常可一键还原。">?</span></button>
+          <button class="tab" id="tabDiskRegistry" type="button" role="tab" aria-selected="false">📝 注册表残留<span class="hint" title="只读扫描三个「卸载」注册表根键，找出属于已卸载 AI 工具的残留项。清理前会先导出 .reg 备份，备份失败则不删除。">?</span></button>
         </div>
         <!-- 总览条：磁盘 / 联接 / 注册表三段并行加载，哪段先完成就先更新 -->
         <div class="sys-ov" id="sysOverview" aria-live="polite"></div>

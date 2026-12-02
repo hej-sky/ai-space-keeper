@@ -2,7 +2,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ScanProgress, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
+import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ScanProgress, type ToolDbDiff, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
 import { MOCK_DISK_INVENTORY, MOCK_LINK_DIAGNOSES, MOCK_LOGS, MOCK_REGISTRY_RESIDUE, MOCK_TOOLS, mockRegistryCleanReport, mockScanItems } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -117,6 +117,20 @@ export async function checkUpdate(): Promise<UpdateCheckResult> {
     };
   }
   return invoke<UpdateCheckResult>("check_update");
+}
+
+/** 检查工具库更新（远端 tools.json 与内置库 diff；浏览器预览返回无更新） */
+export async function checkToolDbUpdate(): Promise<ToolDbDiff> {
+  if (!isTauri) {
+    return { status: "upToDate", added: [], removed: [], changed: [], remoteTotal: 18, checkedAt: new Date().toLocaleString() };
+  }
+  return invoke<ToolDbDiff>("check_tool_db_update");
+}
+
+/** 应用工具库更新：重新拉取并校验后写入本地覆盖层，返回工具总数 */
+export async function applyToolDbUpdate(): Promise<number> {
+  if (!isTauri) return 18;
+  return invoke<number>("apply_tool_db_update");
 }
 
 /** 当前应用版本（Tauri 内取自 tauri.conf.json，浏览器预览返回 null） */

@@ -24,5 +24,6 @@ Export-ModuleMember -Function @(
     'Get-DiskInventory',
     'Get-LinkDiagnosis',
     'Get-RegistryResidue',
-    'Clear-RegistryResidue'
+    'Clear-RegistryResidue',
+    'Update-AIToolDatabase'
 )

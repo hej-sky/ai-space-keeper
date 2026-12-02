@@ -917,6 +917,136 @@
           "note": "HF 通用缓存"
         }
       ]
+    },
+    {
+      "id": "openchamber",
+      "name": "OpenChamber",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\OpenChamber" }
+      ],
+      "paths": [
+        {
+          "name": "Config Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.config\\openchamber",
+          "risk": "danger",
+          "note": "配置、会话与项目数据（chats/projects/settings）- 请勿清理"
+        },
+        {
+          "name": "Updater Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\@openchamberelectron-updater",
+          "risk": "safe",
+          "note": "自动更新安装包缓存，体积大，可安全删除"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Cache",
+          "risk": "safe",
+          "note": "Electron 渲染缓存，自动重建"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存，自动重建"
+        },
+        {
+          "name": "GPU Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 着色缓存，自动重建"
+        },
+        {
+          "name": "GPU Persistent Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\GPUPersistentCache",
+          "risk": "safe",
+          "note": "GPU 持久缓存，自动重建"
+        },
+        {
+          "name": "Dawn Graphite Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\DawnGraphiteCache",
+          "risk": "safe",
+          "note": "WebGPU 着色缓存，自动重建"
+        },
+        {
+          "name": "Dawn WebGPU Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\DawnWebGPUCache",
+          "risk": "safe",
+          "note": "WebGPU 着色缓存，自动重建"
+        },
+        {
+          "name": "Gr Shader Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\GrShaderCache",
+          "risk": "safe",
+          "note": "Skia 着色缓存，自动重建"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\logs",
+          "risk": "safe",
+          "note": "运行日志，可安全删除"
+        },
+        {
+          "name": "Blob Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\blob_storage",
+          "risk": "safe",
+          "note": "Blob 临时存储，自动重建"
+        },
+        {
+          "name": "Dictionaries",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Dictionaries",
+          "risk": "safe",
+          "note": "拼写检查字典缓存"
+        },
+        {
+          "name": "Session Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        },
+        {
+          "name": "Local Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Local Storage",
+          "risk": "safe-but-check",
+          "note": "页面本地存储，可能含界面配置"
+        },
+        {
+          "name": "IndexedDB",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\IndexedDB",
+          "risk": "safe-but-check",
+          "note": "页面数据库，可能含业务数据"
+        },
+        {
+          "name": "Partitions",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Partitions",
+          "risk": "safe-but-check",
+          "note": "分区数据，可能含登录态"
+        },
+        {
+          "name": "Network",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Network",
+          "risk": "safe",
+          "note": "网络状态缓存，自动重建"
+        }
+      ]
     }
   ]
 }

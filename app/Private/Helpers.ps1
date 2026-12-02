@@ -223,6 +223,24 @@ function Get-AIToolData {
         $data = (Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8) | ConvertFrom-Json
         $tools = @($data.tools)
 
+        # 合并远端工具库覆盖层（remote-tools.json，由 Update-AIToolDatabase -Apply 写入；
+        # 按 id 覆盖内置定义，新工具追加。加载失败静默跳过，回退内置库）
+        $remotePath = Join-Path $PSScriptRoot "..\Data\remote-tools.json"
+        if (Test-Path -LiteralPath $remotePath) {
+            try {
+                $remoteData = (Get-Content -LiteralPath $remotePath -Raw -Encoding UTF8) | ConvertFrom-Json
+                if ($remoteData.tools) {
+                    foreach ($rt in @($remoteData.tools)) {
+                        $idx = $null
+                        for ($i = 0; $i -lt $tools.Count; $i++) {
+                            if ($tools[$i].id -eq $rt.id) { $idx = $i; break }
+                        }
+                        if ($null -ne $idx) { $tools[$idx] = $rt } else { $tools = @($tools) + @($rt) }
+                    }
+                }
+            } catch { }
+        }
+
         # 合并用户自定义工具（custom-tools.json，GUI「添加目录」生成）
         $customPath = Join-Path $PSScriptRoot "..\Data\custom-tools.json"
         if (Test-Path -LiteralPath $customPath) {

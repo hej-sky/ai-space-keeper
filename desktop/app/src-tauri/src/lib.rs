@@ -15,9 +15,11 @@ mod disk;
 mod registry;
 mod transfer;
 mod update;
+mod tool_db;
 
 /// 内置工具库：编译期嵌入，保证绿色版复制到任何机器都能用
-const BUILTIN_TOOLS: &str = include_str!("../../../../app/Data/tools.json");
+/// （定义移到 tool_db.rs，供 diff 命令共用同一份嵌入资源）
+use tool_db::BUILTIN_TOOLS;
 
 struct AppState {
     db: Mutex<core::ToolDatabase>,
@@ -50,6 +52,11 @@ fn custom_tools_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("custom-tools.json"))
 }
 
+/// 远端工具库覆盖层：应用工具库更新后写入，随软件启动自动合并
+fn remote_tools_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("remote-tools.json"))
+}
+
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("settings.json"))
 }
@@ -60,8 +67,16 @@ fn log_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("operations.jsonl"))
 }
 
+/// 工具库加载顺序：内置 → 远端覆盖（按 id 替换）→ 用户自定义（优先级最高）
 fn load_database(app: &AppHandle) -> Result<core::ToolDatabase, String> {
     let mut db = core::parse_database(BUILTIN_TOOLS)?;
+    let remote = remote_tools_path(app)?;
+    if remote.is_file() {
+        match core::load_database(&remote) {
+            Ok(extra) => tool_db::merge_override(&mut db, extra),
+            Err(e) => eprintln!("远程工具库加载失败（已跳过）：{e}"),
+        }
+    }
     let custom = custom_tools_path(app)?;
     if custom.is_file() {
         match core::load_database(&custom) {
@@ -81,8 +96,12 @@ struct AppSettings {
     theme: String,
     auto_scan_on_start: bool,
     check_update_on_start: bool,
+    /// 启动时是否检查工具库更新（远端 tools.json 有变化时提示）
+    check_tool_db_on_start: bool,
     /// 上次检测更新的时间（本地时间串），用于启动时的 24 小时节流
     last_update_check: Option<String>,
+    /// 上次检查工具库更新的时间（本地时间串），同样 24 小时节流
+    last_tool_db_check: Option<String>,
     /// 已提示过的新版本号，避免同一版本每次启动都弹窗
     last_seen_version: Option<String>,
 }
@@ -93,7 +112,9 @@ impl Default for AppSettings {
             theme: "deep-blue-black".to_string(),
             auto_scan_on_start: false,
             check_update_on_start: true,
+            check_tool_db_on_start: true,
             last_update_check: None,
+            last_tool_db_check: None,
             last_seen_version: None,
         }
     }
@@ -674,6 +695,8 @@ pub fn run() {
             restore_link,
             open_url,
             update::check_update,
+            tool_db::check_tool_db_update,
+            tool_db::apply_tool_db_update,
             disk::disk_inventory,
             links::diagnose_links,
             registry::scan_registry_residue,

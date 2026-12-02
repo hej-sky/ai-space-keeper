@@ -216,7 +216,7 @@ async function refreshLink(): Promise<void> {
   if (lkSourceInfo) {
     if (lkSourceInfo.isLink) warnings.push("原路径已经是链接");
     else if (lkSourceInfo.exists && lkSourceInfo.sizeBytes > 0) warnings.push("原路径仍是非空目录，请先用模式A搬家或手动移到目标盘");
-    rows.push({ k: "原路径状态", v: lkSourceInfo.exists ? (lkSourceInfo.isLink ? "已是联接" : "存在") : "不存在（可直接建链）" });
+    rows.push({ k: "原路径状态", v: lkSourceInfo.exists ? (lkSourceInfo.isLink ? "已是联接" : "存在") : "不存在（可直接建立链接）" });
     rows.push({ k: "原路径所在卷", v: `${lkSourceInfo.volume} ${lkSourceInfo.volumeFormat || "未知格式"}`, warn: !linkFsOk(lkSourceInfo) });
   }
   if (lkTargetInfo) {

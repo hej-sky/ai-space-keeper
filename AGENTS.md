@@ -40,15 +40,14 @@
 ```
 ai-spaceKeeper/
 ├─ app/                              # 轻量版（PowerShell 5.1 + WinForms）
-│  ├─ SpaceKeeper.psd1 / .psm1       # 模块清单与入口
+│  ├─ SpaceKeeper.psd1 / .psm1       # 模块清单与入口（FunctionsToExport 需同步新增命令）
 │  ├─ Private/
-│  │  ├─ ToolDatabase.ps1            # 18 款 AI 工具定义（与 Data/tools.json 配套）
-│  │  └─ Helpers.ps1                 # 路径语义、关联识别、风险评估、回收站、目录联接
-│  ├─ Public/Commands.ps1            # 对外命令：扫描/清理/深度分析/转移方案
+│  │  └─ Helpers.ps1                 # 工具库加载与合并、路径语义、关联识别、风险评估、回收站、目录联接
+│  ├─ Public/Commands.ps1            # 对外命令：扫描/清理/深度分析/转移方案/工具库更新
 │  ├─ GUI/
 │  │  ├─ AI-SpaceKeeper-GUI.ps1      # 主界面（WinForms，单文件）
 │  │  └─ launcher/Launcher.cs        # C# 启动器（单实例 + Job Object + 启动动画）
-│  ├─ Data/tools.json                # 内置工具库（两版共用）
+│  ├─ Data/tools.json                # 内置工具库（两版共用；remote-tools.json 为运行时覆盖层）
 │  ├─ version.json                   # 更新检查用的版本/下载地址
 │  ├─ build-exe.ps1                  # 用系统 csc 编译启动器
 │  ├─ AI-SpaceKeeper.exe             # 已编译启动器（入库）
@@ -77,7 +76,7 @@ ai-spaceKeeper/
 ├─ design/                           # 主题原型、图标生成与预览（设计资产，不参与构建）
 ├─ dist/AI-SpaceKeeper-Green.zip     # 轻量版绿色包（下载产物，故意入库）
 ├─ docs/                             # 文档集合，见第 9 节
-│  ├─ 调研报告.md                     # 18 款工具数据目录调研原始数据
+│  ├─ 调研报告.md                     # AI 工具数据目录调研原始数据
 │  └─ archive/                        # 历史归档（竞品分析、早期对话），不作为现状依据
 ├─ AGENTS.md                         # 本文件
 └─ README.md
@@ -175,9 +174,12 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 - **工具库驱动**：`app/Data/tools.json` 声明工具、安装检测、路径定义、风险、说明；
   运行时会额外自动发现 `workspaceStorage / globalStorage / History / sessions / conversations /
   chats / tasks / projects / workspaces` 等语义目录。
+  **加载顺序（两版一致）：内置 → 远端覆盖层（`remote-tools.json`，按 id 替换，由
+  「检查工具库更新」从 Gitee master 拉取写入）→ 用户自定义（`custom-tools.json`，
+  优先级最高）**；工具数量随时可增长，文档一律写「持续收录」不写死数字。
 - **四级风险**：`safe`（可安全清理）/ `safe-but-check`（建议确认）/ `warning`（需要留意）/
   `danger`（请勿删除，复选框禁用）。另有 `unknown`（待确认，仅用于容器类）。
-- **路径语义 + 关联反显**：40+ 条规则解释目录名；从 `workspace.json`、`entries.json`、
+- **路径语义 + 关联反显**：33 条目录语义规则（另含文件类型识别与哈希目录推导）解释目录名；从 `workspace.json`、`entries.json`、
   会话元数据反显「关联项目 / 原文件 / 会话」。
 - **安全清理**：默认移入回收站；清理前二次确认；检测目录联接并跳过。
 - **空间搬家（核心差异功能）**：`robocopy /MOVE` 搬到其他盘 → 原位置建**目录联接**
@@ -234,7 +236,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 | [docs/跨平台构建.md](docs/跨平台构建.md) | Linux `.deb` / macOS `.dmg` 构建、依赖、平台差异与限制 | 开发者 |
 | [docs/项目现状与待办.md](docs/项目现状与待办.md) | 维护档案：状态、问题档案、工程规范、验证、历史教训 | 开发者 / 维护者 |
 | [docs/使用指南.md](docs/使用指南.md) | 两版使用说明、空间搬家、清理 FAQ | 用户 / 支持 |
-| [docs/调研报告.md](docs/调研报告.md) | 18 款工具的数据目录调研原始数据 | 数据源 |
+| [docs/调研报告.md](docs/调研报告.md) | AI 工具的数据目录调研原始数据 | 数据源 |
 | [docs/archive/](docs/archive/) | 竞品分析、早期对话记录（历史归档，不作现状依据） | 回溯用 |
 
 ---

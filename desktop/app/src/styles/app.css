@@ -127,8 +127,9 @@ button:disabled {
 /* 左侧 + 主区 */
 .workspace {
   display: grid;
-  /* 侧栏宽度由 JS 拖拽分隔条实时调整（--sidebar-w），记忆在 localStorage */
-  grid-template-columns: var(--sidebar-w, 236px) 6px minmax(0, 1fr);
+  /* 侧栏宽度由 JS 拖拽分隔条实时调整（--sidebar-w），记忆在 localStorage；
+     最小值 248px = 侧栏两按钮单行排布实测 240px + 8px 余量（见 main.ts MIN_W 注释） */
+  grid-template-columns: var(--sidebar-w, 248px) 6px minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -1808,4 +1809,34 @@ tr.scanning td {
    [hidden]{display:none}，导致"hidden 不生效、按钮全显示"——统一用 !important 兜住 */
 [hidden] {
   display: none !important;
+}
+
+/* ============================================================
+   术语提示：? 图标
+   说明文字走原生 title 属性，不会被 .dialog 的 overflow:hidden 裁剪；
+   这里只负责图标外观，保证两版视觉一致。
+   ============================================================ */
+.hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+  vertical-align: middle;
+  flex: 0 0 auto;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.hint:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
 }
