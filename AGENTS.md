@@ -73,7 +73,7 @@ ai-spaceKeeper/
 │  │     ├─ mock.ts                  # 浏览器调试用模拟数据
 │  │     └─ styles/tokens.css|app.css# 主题变量与界面样式
 │  └─ scan-probe/                    # 只读 CLI：输出扫描 JSON，用于和轻量版逐字段比对
-├─ design/                           # 主题原型、图标生成与预览（设计资产，不参与构建）
+├─ design/                           # 图标与主题设计资产（原预览页已并入 website/，不参与构建）
 ├─ dist/AI-SpaceKeeper-Green.zip     # 轻量版绿色包（下载产物，故意入库）
 ├─ docs/                             # 文档集合，见第 9 节
 │  ├─ 调研报告.md                     # AI 工具数据目录调研原始数据
