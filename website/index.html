@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="deep-blue-black">
+<html lang="zh-CN" data-theme="deep-blue-black" style="background:#0A0E1A">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<!-- 防白屏：html 内联默认主题底色 + color-scheme=dark，浏览器首帧即深色，主样式解析完成前不再闪白 -->
 <title>AI SpaceKeeper · AI 空间管家 — 把 AI 工具的磁盘空间看得清清楚楚</title>
 <meta name="description" content="AI SpaceKeeper（AI 空间管家）：面向多平台的 AI 应用数据空间管家。持续收录的主流 AI 工具的缓存、日志、历史、会话数据——看得懂、评估得了、清得安全、挪得走。轻量版绿色免安装，桌面版跨平台。">
 <style>
@@ -1226,20 +1228,28 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
 
 <script>
 /* ==========================================================
-   启动 Loading：页面渲染完成后淡出（含 2.5s 兜底，防极端卡顿长遮罩）
+   启动 Loading：默认主题底色常驻遮罩。
+   快速加载也至少展示 1.5s（避免 loading 一闪而过、页面突兀弹出）；
+   慢加载则延长到真正加载完成；8s 为极端卡顿兜底，防止遮罩久挂。
    ========================================================== */
 (function(){
   const boot=document.getElementById("boot");
   if(!boot) return;
+  const BOOT_MIN_MS=1500;
+  const BOOT_MAX_MS=8000;
   let done=false;
   const finish=()=>{
     if(done) return; done=true;
     boot.classList.add("done");
     setTimeout(()=>boot.remove(),700);
   };
-  if(document.readyState==="complete") finish();
-  else window.addEventListener("load",finish);
-  setTimeout(finish,2500);
+  const loaded=new Promise(res=>{
+    if(document.readyState==="complete") res();
+    else window.addEventListener("load",res);
+  });
+  const minShown=new Promise(res=>setTimeout(res,BOOT_MIN_MS));
+  Promise.all([loaded,minShown]).then(finish);
+  setTimeout(finish,BOOT_MAX_MS);
 })();
 
 /* ==========================================================
