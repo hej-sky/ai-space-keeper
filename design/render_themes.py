@@ -22,48 +22,65 @@ except Exception:
     F = FS = FT = FM = ImageFont.load_default()
 
 
-def draw_mock(t, W=330, H=205):
+def draw_mock(t, W=400, H=250):
     img = Image.new('RGB', (W, H), C(t, 'Bg'))
     d = ImageDraw.Draw(img)
-    # 标题栏
-    d.rectangle([0, 0, W, 24], fill=C(t, 'Surface2'))
-    d.rounded_rectangle([10, 7, 20, 17], 3, fill=C(t, 'Accent'))
-    d.text((26, 5), 'AI SpaceKeeper', font=FS, fill=C(t, 'Text'))
-    # 工具栏
-    d.rectangle([0, 24, W, 46], fill=C(t, 'Surface'))
-    d.rounded_rectangle([8, 28, 58, 42], 4, fill=C(t, 'AccentBg'))
-    d.text((18, 29), '扫描全部', font=FS, fill=(255, 255, 255))
-    d.rounded_rectangle([64, 28, 96, 42], 4, outline=C(t, 'Border'), fill=C(t, 'Surface2'))
-    d.text((68, 29), '目录', font=FS, fill=C(t, 'Text'))
-    # 主体
-    left = 96
-    # 左侧列表
-    d.rectangle([0, 46, left, H - 20], fill=C(t, 'Surface'))
-    tools = ['Cursor', 'Trae', '通义灵码', 'WorkBuddy']
+    # 标题栏：logo + 名称 + 右侧「空间搬家 / 系统体检 / 设置」（对齐桌面版真实标题栏）
+    d.rectangle([0, 0, W, 26], fill=C(t, 'Surface2'))
+    d.rounded_rectangle([10, 8, 20, 18], 3, fill=C(t, 'Accent'))
+    d.text((26, 6), 'AI 空间管家', font=FS, fill=C(t, 'Text'))
+    bx = W - 10
+    for label in ('设置', '体检', '搬家'):
+        bx -= 46
+        d.rounded_rectangle([bx, 6, bx + 40, 20], 4, outline=C(t, 'Border'), fill=C(t, 'Surface'))
+        d.text((bx + 8, 7), label, font=FS, fill=C(t, 'Text'))
+    # 统计条
+    d.rectangle([0, 26, W, 44], fill=C(t, 'Bg'))
+    d.text((12, 29), '已扫描 1 项', font=FS, fill=C(t, 'TextDim'))
+    d.text((86, 29), '可释放 100.2 MB', font=FS, fill=C(t, 'Accent'))
+    d.text((196, 29), '风险项 19', font=FS, fill=C(t, 'TextDim'))
+    d.text((258, 29), '危险项禁选 6', font=FS, fill=C(t, 'TextDim'))
+    # 操作栏：扫描全部（primary）+ 停止 / 仅选可清理；右侧清理选中（danger）
+    d.rectangle([0, 44, W, 70], fill=C(t, 'Surface'))
+    d.rounded_rectangle([10, 48, 76, 64], 4, fill=C(t, 'Accent'))
+    d.text((17, 51), '扫描全部', font=FS, fill=(255, 255, 255))
+    d.rounded_rectangle([82, 48, 118, 64], 4, outline=C(t, 'Danger'), fill=C(t, 'Surface2'))
+    d.text((92, 51), '停止', font=FS, fill=C(t, 'Danger'))
+    d.rounded_rectangle([124, 48, 192, 64], 4, outline=C(t, 'Border'), fill=C(t, 'Surface2'))
+    d.text((130, 51), '仅选可清理', font=FS, fill=C(t, 'Text'))
+    d.rounded_rectangle([W - 96, 48, W - 10, 64], 4, outline=C(t, 'Danger'), fill=C(t, 'Surface2'))
+    d.text((W - 90, 51), '清理选中 (21)', font=FS, fill=C(t, 'Danger'))
+    # 主体：左侧工具列表 + 右侧风险表格
+    left = 118
+    d.rectangle([0, 70, left, H - 20], fill=C(t, 'Surface'))
+    d.text((10, 76), 'AI 工具 · 已安装 8 / 19', font=FS, fill=C(t, 'TextDim'))
+    tools = ['WorkBuddy', 'Trae CN (国内版)', 'Trae (国际版)', '通义灵码 Lingma', 'CodeBuddy', 'Claude Code']
     for i, nm in enumerate(tools):
-        y = 52 + i * 22
-        d.ellipse([7, y + 5, 13, y + 11], fill=C(t, 'Safe') if i < 3 else C(t, 'TextDim'))
-        d.text((18, y + 1), nm, font=FS, fill=C(t, 'Text'))
-        if i < 3:
-            d.rounded_rectangle([left - 34, y + 3, left - 6, y + 14], 3, outline=C(t, 'Border'))
-            d.text((left - 31, y + 3), '扫描', font=FS, fill=C(t, 'Accent'))
+        y = 96 + i * 20
+        d.ellipse([10, y + 5, 16, y + 11], fill=C(t, 'Safe'))
+        d.text((22, y + 1), nm, font=FS, fill=C(t, 'Text'))
+    d.rounded_rectangle([10, 206, 60, 220], 3, outline=C(t, 'Border'))
+    d.text((14, 207), '+目录', font=FS, fill=C(t, 'Accent'))
+    d.rounded_rectangle([66, 206, 116, 220], 3, outline=C(t, 'Border'))
+    d.text((70, 207), '未安装', font=FS, fill=C(t, 'Text'))
     # 右侧表格
-    d.rectangle([left + 1, 46, W, H - 20], fill=C(t, 'Bg'))
-    d.rectangle([left + 1, 46, W, 62], fill=C(t, 'Surface2'))
-    d.text((left + 8, 49), '数据目录路径', font=FS, fill=C(t, 'TextDim'))
-    d.text((W - 52, 49), '风险', font=FS, fill=C(t, 'TextDim'))
-    risks = [('Safe', '可安全清理', 'workspaceStorage'), ('Check', '建议确认', 'History'),
-             ('Warn', '需要留意', 'sessions'), ('Danger', '请勿删除', 'globalStorage')]
+    d.rectangle([left + 1, 70, W, H - 20], fill=C(t, 'Bg'))
+    d.rectangle([left + 1, 70, W, 88], fill=C(t, 'Surface2'))
+    d.text((left + 8, 74), '路径 / 名称', font=FS, fill=C(t, 'TextDim'))
+    d.text((W - 52, 74), '风险', font=FS, fill=C(t, 'TextDim'))
+    risks = [('Safe', '可安全清理', '.thumbnails'), ('Check', '建议确认', '2797412341517373'),
+             ('Danger', '请勿删除', 'builtin'), ('Warn', '需要留意', 'installed-plugins.json')]
     for i, (rk, label, path) in enumerate(risks):
-        y = 65 + i * 26
-        d.rectangle([left + 1, y, W, y + 25], fill=C(t, 'Bg') if i % 2 == 0 else C(t, 'Surface'))
-        d.text((left + 8, y + 6), path, font=FM, fill=C(t, 'Text'))
-        d.rounded_rectangle([W - 62, y + 5, W - 8, y + 19], 6, fill=C(t, rk))
-        d.text((W - 58, y + 6), label, font=FS, fill=(20, 20, 20) if rk in ('Check', 'Safe') and sum(C(t, rk)) > 350 else (255, 255, 255))
+        y = 92 + i * 30
+        d.rectangle([left + 1, y, W, y + 29], fill=C(t, 'Bg') if i % 2 == 0 else C(t, 'Surface'))
+        d.text((left + 8, y + 8), path, font=FM, fill=C(t, 'Text'))
+        d.rounded_rectangle([W - 72, y + 7, W - 8, y + 21], 6, fill=C(t, rk))
+        d.text((W - 68, y + 8), label, font=FS,
+               fill=(20, 20, 20) if rk in ('Check', 'Safe') and sum(C(t, rk)) > 350 else (255, 255, 255))
     # 状态栏
     d.rectangle([0, H - 20, W, H], fill=C(t, 'Surface2'))
-    d.text((8, H - 17), '已扫描 4 项', font=FS, fill=C(t, 'TextDim'))
-    d.text((W - 96, H - 17), '可释放 1.58 GB', font=FS, fill=C(t, 'Accent'))
+    d.text((10, H - 17), '扫描完成：Trae CN (国内版) · 541 条记录', font=FS, fill=C(t, 'TextDim'))
+    d.text((W - 148, H - 17), 'Data\\logs\\operations.jsonl', font=FM, fill=C(t, 'TextDim'))
     return img
 
 
@@ -73,7 +90,7 @@ def main():
         tag = '设计' if t['id'].endswith('_design') else '经典'
         labels.append((t, f"{t['name']} · {tag}"))
 
-    tileW, tileH = 330, 205
+    tileW, tileH = 400, 250
     labelh = 22
     gapx, gapy, margin = 26, 34, 34
     cols, rows = 4, 2
