@@ -98,8 +98,8 @@ npx tauri build --no-bundle # 只生成上面的 release exe
 已提供预览包，**系统要求：Ubuntu 24.04+ / Debian 12+**。deb 依赖 `libwebkit2gtk-4.1-0`，
 该库从这两个版本起才由官方仓库提供；Ubuntu 22.04 及更早只有 `libwebkit2gtk-4.0-37`，无法安装。
 
-- **deb 安装包**（约 5.1 MB）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb
-- **便携压缩包**（约 5.0 MB，解压即运行）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
+- **deb 安装包**（约 5.4 MB）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb
+- **便携压缩包**（约 5.3 MB，解压即运行）：https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
 
 ```bash
 # 安装 deb
@@ -179,6 +179,7 @@ ai-spaceKeeper/
 │  ├─ app/src/                       # 前端（main/api/transfer/tree/types/mock）
 │  └─ scan-probe/                    # 只读扫描探针 CLI
 ├─ design/                           # 主题原型与图标设计资产
+├─ website/                          # 官网展示页（界面预览、图标与主题规范）
 ├─ dist/AI-SpaceKeeper-Green.zip     # 轻量版绿色包
 ├─ docs/                             # 文档（含调研报告与历史归档）
 ├─ AGENTS.md                         # AI / 开发者接手说明
@@ -189,6 +190,7 @@ ai-spaceKeeper/
 
 ## 文档
 
+- **[website/index.html](website/index.html)**：官网展示页——产品介绍、真实界面预览（可交互/hover/主题切换）、应用图标与主题规范，浏览器直接打开
 - **[AGENTS.md](AGENTS.md)**：给 AI / 开发者的接手入口（目录地图、命令、约定、验证、坑）
 - **[docs/使用指南.md](docs/使用指南.md)**：两版使用说明 + 空间搬家 + 清理 FAQ
 - **[docs/项目说明.md](docs/项目说明.md)**：产品白皮书（意图、全景、架构、机制、主题、安全、发布、术语）

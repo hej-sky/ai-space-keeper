@@ -24,8 +24,8 @@
 | 技术栈 | PowerShell 5.1 + WinForms + C# 启动器 | Tauri 2 + Rust（`spacekeeper-core`）+ 原生 TS/Vite |
 | 入口 | `app/AI-SpaceKeeper.exe`（由 `app/build-exe.ps1` 生成）或 `app/启动AI空间管家.bat` | `desktop/app`（`npx tauri dev` / `npx tauri build`） |
 | 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，约 3200 行） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
-| 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 尚未发布安装包 |
-| 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家已可用；发布链路待完善 |
+| 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版 `desktop-v2.1.0`（不入库，重打流程见 docs/跨平台构建.md） |
+| 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家/磁盘盘点/检测更新可用；安装包已随 2.1.0 发布 |
 
 **两套实现共享同一份工具库**：`app/Data/tools.json`。桌面版的 Rust 后端在编译期用
 `include_str!("../../../../app/Data/tools.json")` 把它嵌进二进制（见
