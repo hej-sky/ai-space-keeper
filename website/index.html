@@ -354,9 +354,72 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
   .sec-list{grid-template-columns:1fr}
   .topnav{display:none}
 }
+/* ===== 启动 Loading（logo 光晕脉冲 + 双向旋转光圈 + 底部进度条，完成后整体淡出） ===== */
+#boot{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  background:radial-gradient(ellipse at 50% 42%,#12234a 0%,#0a1228 58%,#060b18 100%);
+  transition:opacity .55s ease,visibility .55s ease}
+#boot.done{opacity:0;visibility:hidden;pointer-events:none}
+#boot .boot-core{position:relative;width:118px;height:118px;display:grid;place-items:center}
+#boot .boot-logo{width:76px;height:76px;border-radius:17px;position:relative;z-index:3;
+  animation:bootPulse 1.6s ease-in-out infinite;
+  filter:drop-shadow(0 0 14px rgba(0,212,255,.45)) drop-shadow(0 0 34px rgba(45,95,200,.35))}
+#boot .boot-ring{position:absolute;border-radius:50%;pointer-events:none}
+#boot .r1{inset:6px;background:conic-gradient(from 0deg,#00d4ff 0%,rgba(0,212,255,.25) 28%,transparent 55%,transparent 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));
+  animation:bootSpin 1.15s linear infinite}
+#boot .r2{inset:-6px;background:conic-gradient(from 180deg,#60a5fa 0%,rgba(96,165,250,.18) 30%,transparent 58%,transparent 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
+  animation:bootSpin 1.9s linear infinite reverse;opacity:.75}
+#boot .boot-word{font-family:"Segoe UI",system-ui,sans-serif;font-size:12.5px;font-weight:600;letter-spacing:.42em;
+  color:#7dd3fc;text-indent:.42em;animation:bootBreath 1.6s ease-in-out infinite}
+#boot .boot-bar{width:168px;height:3px;border-radius:2px;background:rgba(125,211,252,.14);overflow:hidden;position:relative}
+#boot .boot-bar i{position:absolute;top:0;left:0;height:100%;width:38%;border-radius:2px;
+  background:linear-gradient(90deg,transparent,#00d4ff 55%,#b4f0ff);
+  animation:bootSlide 1.15s cubic-bezier(.4,.1,.6,.9) infinite}
+@keyframes bootPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes bootSpin{to{transform:rotate(360deg)}}
+@keyframes bootBreath{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes bootSlide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+@media (prefers-reduced-motion:reduce){#boot .boot-logo,#boot .boot-word{animation:none}}
 </style>
 </head>
 <body>
+<div id="boot" aria-hidden="true">
+  <div class="boot-core">
+    <svg class="boot-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bootBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#1B2A4A"/><stop offset="1" stop-color="#0A1228"/>
+        </linearGradient>
+        <linearGradient id="bootChip" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#2D5FC8"/><stop offset="1" stop-color="#172D6E"/>
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="100" height="100" rx="22" fill="url(#bootBg)"/>
+      <g stroke="#00D4FF" stroke-width="1.6" stroke-linecap="round">
+        <line x1="31" y1="42" x2="25" y2="42"/><line x1="31" y1="50" x2="25" y2="50"/><line x1="31" y1="58" x2="25" y2="58"/>
+        <line x1="69" y1="42" x2="75" y2="42"/><line x1="69" y1="50" x2="75" y2="50"/><line x1="69" y1="58" x2="75" y2="58"/>
+        <line x1="42" y1="31" x2="42" y2="25"/><line x1="50" y1="31" x2="50" y2="25"/><line x1="58" y1="31" x2="58" y2="25"/>
+        <line x1="42" y1="69" x2="42" y2="75"/><line x1="50" y1="69" x2="50" y2="75"/><line x1="58" y1="69" x2="58" y2="75"/>
+      </g>
+      <rect x="31" y="31" width="38" height="38" rx="8" fill="url(#bootChip)" stroke="#60A5FA" stroke-width="1.6"/>
+      <g stroke="#7DD3FC" stroke-width="1.3">
+        <line x1="50" y1="50" x2="50" y2="42"/><line x1="50" y1="50" x2="50" y2="58"/>
+        <line x1="50" y1="50" x2="42" y2="50"/><line x1="50" y1="50" x2="58" y2="50"/>
+      </g>
+      <circle cx="50" cy="42" r="2.4" fill="#7DD3FC"/><circle cx="50" cy="58" r="2.4" fill="#7DD3FC"/>
+      <circle cx="42" cy="50" r="2.4" fill="#7DD3FC"/><circle cx="58" cy="50" r="2.4" fill="#7DD3FC"/>
+      <circle cx="50" cy="50" r="4.4" fill="#00D4FF"/>
+      <polygon points="75,17.5 76.7,21.3 80.5,23 76.7,24.7 75,28.5 73.3,24.7 69.5,23 73.3,21.3" fill="#B4F0FF"/>
+    </svg>
+    <div class="boot-ring r1"></div>
+    <div class="boot-ring r2"></div>
+  </div>
+  <div class="boot-word">AI SPACEKEEPER</div>
+  <div class="boot-bar"><i></i></div>
+</div>
 
 <!-- ===================== 顶栏 ===================== -->
 <div class="topbar">
@@ -453,7 +516,7 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
 <!-- ===================== 数据条 ===================== -->
 <div class="stats">
   <div class="wrap">
-    <div class="stat"><b>18+</b><span>款 AI 工具支持</span></div>
+    <div class="stat"><b>持续收录</b><span>AI 工具支持</span></div>
     <div class="stat"><b>33</b><span>条目录语义规则</span></div>
     <div class="stat"><b>4</b><span>级风险分级</span></div>
     <div class="stat"><b>8</b><span>款皮肤主题</span></div>
@@ -619,7 +682,7 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
       </div>
       <div class="win-body">
         <div class="win-side">
-          <div class="side-head"><b>AI 工具</b><span>已安装 5 / 18+</span></div>
+          <div class="side-head"><b>AI 工具</b><span>已安装 5</span></div>
           <div class="side-tools"><span class="mbtn">＋ 添加目录</span><span class="mbtn">👁 显示未安装</span></div>
           <div class="tool-row sel"><span class="dot"></span>Cursor<span class="sz">1.57 GB</span></div>
           <div class="tool-row"><span class="dot"></span>Trae CN (国内版)<span class="sz">612 MB</span></div>
@@ -850,6 +913,23 @@ footer .fine{margin-top:26px;padding-top:16px;border-top:1px solid var(--border-
 </footer>
 
 <script>
+/* ==========================================================
+   启动 Loading：页面渲染完成后淡出（含 2.5s 兜底，防极端卡顿长遮罩）
+   ========================================================== */
+(function(){
+  const boot=document.getElementById("boot");
+  if(!boot) return;
+  let done=false;
+  const finish=()=>{
+    if(done) return; done=true;
+    boot.classList.add("done");
+    setTimeout(()=>boot.remove(),700);
+  };
+  if(document.readyState==="complete") finish();
+  else window.addEventListener("load",finish);
+  setTimeout(finish,2500);
+})();
+
 /* ==========================================================
    主题切换（与 design/ 设计系统同一套 8 主题）
    ========================================================== */
