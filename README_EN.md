@@ -48,7 +48,7 @@ AI SpaceKeeper does three things:
 | Run | Double-click `AI-SpaceKeeper.exe` | Built exe: `desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | Dependencies | Windows built-in PowerShell 5.1 / .NET Framework 4.x | WebView2 (bundled with Win10/11); Rust + MSVC for development |
 | UI | WinForms custom dark interface | HTML/CSS/TS + Tauri |
-| Distribution | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | Gitee Release `desktop-v2.1.0` (installer not committed to the repo) |
+| Distribution | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | GitHub / Gitee Release `desktop-v2.1.0` (installers not committed to the repo) |
 | Features | Full (incl. in-use detection, Update Check, transfer & restore) | Full (Scan / Clean / Settings / Space Migration / Disk Inventory / registry residue) |
 
 Both editions share the same Tool Database: [`app/Data/tools.json`](app/Data/tools.json).
@@ -66,7 +66,7 @@ Download [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip), extract
 ### Option 2: Clone and Run the Lightweight Edition
 
 ```powershell
-git clone https://gitee.com/hejsky/ai-space-keeper.git
+git clone https://github.com/hej-sky/ai-space-keeper.git
 cd ai-space-keeper\app
 .\启动AI空间管家.bat
 ```
@@ -79,9 +79,10 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
-Or download the installer (v2.1.0, Windows x64):
+Or download the installer (v2.1.0, Windows x64) from the Releases page — direct asset links:
 
-https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0
+- **Setup (NSIS)**: https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.1.0/AI-SpaceKeeper-2.1.0-win-x64-setup.exe
+- **MSI**: https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.1.0/AI-SpaceKeeper-2.1.0-win-x64.msi
 
 **Build from source / development preview**:
 
@@ -101,8 +102,8 @@ A preview build is available, **system requirements: Ubuntu 24.04+ / Debian 12+*
 which is provided by the official repositories only from these two releases onward; Ubuntu 22.04 and earlier only have
 `libwebkit2gtk-4.0-37` and cannot install it.
 
-- **deb installer** (~5.4 MB): https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb
-- **Portable archive** (~5.3 MB, extract and run): https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
+- **deb installer** (~5.4 MB): https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.1.0/AI-SpaceKeeper-2.1.0-linux-amd64.deb
+- **Portable archive** (~5.3 MB, extract and run): https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.1.0/AI-SpaceKeeper-2.1.0-linux-x86_64.tar.gz
 
 ```bash
 # Install the deb
