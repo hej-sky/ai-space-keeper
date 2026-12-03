@@ -1,5 +1,7 @@
 # AI SpaceKeeper · AI 空间管家
 
+**简体中文** | [English](README_EN.md)
+
 > 面向多平台（Windows 已发布，Linux/macOS 构建中）的 AI 应用数据空间管家：把 Cursor、Trae、WorkBuddy、通义灵码、Claude Code、Ollama 等持续收录的主流 AI 工具产生的缓存、日志、历史、会话数据**看得懂、评估得了、清得安全、挪得走**。
 
 仓库内置两套实现：**轻量版**（PowerShell 5.1 + WinForms，绿色免安装，开箱即用）与 **桌面版**（Tauri 2，跨平台，开发中）。
