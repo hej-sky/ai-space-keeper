@@ -138,7 +138,7 @@ original location, so apps keep running as usual.
 - **Restore**: moves the data back to the original location and rebuilds the junction automatically on failure
 - **Pre-checks**: existence, whether it is already a link, size, volume format (NTFS required on Windows; no limit on Linux/macOS), free space, critical directory protection
 
-For full steps, principles and FAQ, see Chapter 4 of **[docs/使用指南.md](docs/使用指南.md)**.
+For full steps, principles and FAQ, see the **[English User Guide](docs/USER_GUIDE_EN.md)**.
 
 ---
 
@@ -197,7 +197,7 @@ ai-spaceKeeper/
 
 - **[website/index.html](website/index.html)**: website showcase — product intro, real UI previews (interactive / hover / theme switching), app icon and theme specs; open directly in a browser
 - **[AGENTS.md](AGENTS.md)**: handover entry for AI / developers (directory map, commands, conventions, verification, pitfalls)
-- **[docs/使用指南.md](docs/使用指南.md)**: usage guide for both editions + Space Migration + cleaning FAQ
+- **[docs/USER_GUIDE_EN.md](docs/USER_GUIDE_EN.md)**: English usage guide for both editions + Space Migration + cleaning FAQ (authoritative version: [使用指南.md](docs/使用指南.md), Chinese)
 - **[docs/项目说明.md](docs/项目说明.md)**: product whitepaper (intent, panorama, architecture, mechanisms, themes, safety, release, glossary)
 - **[docs/AI接手后的开发路线图.md](docs/AI接手后的开发路线图.md)**: handover calibration, phased task cards, acceptance criteria, execution templates
 - **[docs/桌面版开发指南.md](docs/桌面版开发指南.md)**: Tauri edition code map, command/event contracts, build & debug, extension guide
