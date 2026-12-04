@@ -360,7 +360,8 @@ body.sidebar-resizing {
 .actionbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  /* 行距 8px：两排按钮时排与排之间留呼吸感；列距保持 6px */
+  gap: 8px 6px;
   padding: 7px 12px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-secondary);
@@ -376,6 +377,33 @@ body.sidebar-resizing {
 .actionbar .sp {
   flex: 1;
   min-width: 8px;
+}
+
+/* 窄窗口（≤1150px，含默认 980）：工具栏改为 4+4 网格铺满整行。
+   按钮自然换行会让第二排只剩「操作记录/清理选中」、右侧大片空白；
+   网格让两排各占四个等宽按钮，观感是刻意的命令面板式布局。
+   阈值按 8 个按钮单行所需宽度（约 890px 主区）+ 默认侧栏 248px 推得。
+   注意：此块必须放在上方 .grp/.sp 基础规则之后，否则会被覆盖。 */
+@media (max-width: 1150px) {
+  .actionbar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 6px;
+  }
+
+  .actionbar .grp {
+    display: contents;
+  }
+
+  .actionbar .sp {
+    display: none;
+  }
+
+  .actionbar .mbtn {
+    justify-content: center;
+    min-width: 0;
+    overflow: hidden;
+  }
 }
 
 /* 按钮 */
@@ -710,7 +738,7 @@ body.sidebar-resizing {
   background: color-mix(in srgb, var(--risk-safe) 16%, transparent);
 }
 
-.risk.confirm {
+.risk.risk-confirm {
   color: var(--risk-confirm);
   background: color-mix(in srgb, var(--risk-confirm) 16%, transparent);
 }

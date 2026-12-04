@@ -1224,7 +1224,7 @@ const LINK_STATUS_META: Record<LinkStatus, { label: string; cls: string }> = {
   ok: { label: "正常", cls: "safe" },
   targetMissing: { label: "目标缺失", cls: "danger" },
   linkMissing: { label: "联接缺失", cls: "notice" },
-  notLink: { label: "非联接目录", cls: "confirm" },
+  notLink: { label: "非联接目录", cls: "risk-confirm" },
 };
 
 /** 后端抛出的错误统一取可读文本（Rust 侧已是中文） */

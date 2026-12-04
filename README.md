@@ -43,12 +43,12 @@ AI 空间管家做三件事：
 
 | 对&nbsp;比&nbsp;项 | 轻量版（PowerShell） | 桌面版（Tauri 2） |
 |---|---|---|
-| 状态 | 已发布，v2.1.0 | 开发中，2.1.0 |
+| 状态 | 已发布，v2.1.1 | 已发布，2.1.1 |
 | 目录 | `app/` | `desktop/` |
 | 运行 | 双击 `AI-SpaceKeeper.exe` | 已构建 exe：`desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | 依赖 | Windows 自带 PowerShell 5.1 / .NET Framework 4.x | WebView2（Win10/11 自带）；开发需 Rust + MSVC |
 | 界面 | WinForms 自绘深色界面 | HTML/CSS/TS + Tauri |
-| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | Gitee 发行版 `desktop-v2.1.0`（安装包不入库） |
+| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | Gitee 发行版 `desktop-v2.1.1`（安装包不入库） |
 | 功能 | 全量（含占用检测、检测更新、转移还原） | 全量（扫描/清理/设置/空间搬家/磁盘盘点/注册表残留） |
 
 两版共享同一份工具库 [`app/Data/tools.json`](app/Data/tools.json)。
@@ -79,9 +79,9 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
-也可直接下载安装包（v2.1.0，Windows x64）：
+也可直接下载安装包（v2.1.1，Windows x64）：
 
-https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0
+https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.1
 
 **从源码构建 / 开发预览**：
 

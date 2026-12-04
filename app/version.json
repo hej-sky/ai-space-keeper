@@ -1,12 +1,12 @@
 {
-  "version": "2.1.0",
-  "desktopVersion": "2.1.0",
+  "version": "2.1.1",
+  "desktopVersion": "2.1.1",
   "url": "https://gitee.com/hejsky/ai-space-keeper",
   "zip": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/AI-SpaceKeeper-Green.zip",
-  "notes": "轻量版 2.1.0：新增磁盘盘点、联接健康检查、注册表残留受限清理（先备份后删除）、临时文件识别；八款皮肤主题；文件占用检测与一键关闭重试；转移目录可还原",
-  "desktopNotes": "桌面版 2.1.0：新增磁盘盘点、联接健康检查、注册表残留受限清理；检测更新与主题实时切换；扫描/清理/空间搬家全流程可用",
+  "notes": "轻量版 2.1.1：窄窗工具栏改为 4+4 等宽网格（修复最小宽度下按钮被裁切）、默认窗口尺寸与最小尺寸一致（1000×640）",
+  "desktopNotes": "桌面版 2.1.1：修复「建议确认」风险徽章边线、窄窗工具栏改为 4+4 等宽网格、默认窗口尺寸与最小尺寸一致（980×620）",
   "downloads": {
-    "windows": "https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.0",
+    "windows": "https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.1",
     "linux": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.0.0-linux-amd64.deb"
   }
 }

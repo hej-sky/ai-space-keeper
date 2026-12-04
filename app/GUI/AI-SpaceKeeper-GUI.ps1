@@ -490,8 +490,9 @@ $form.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
 $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$fw = [Math]::Min(1360, [int](($wa.Width - 40) / $script:DpiScale))
-$fh = [Math]::Min(840, [int](($wa.Height - 40) / $script:DpiScale))
+# 默认尺寸与最小尺寸一致（1000×640，小屏由 min 兜底），与桌面版「默认即最小比例」对齐
+$fw = [Math]::Min(1000, [int](($wa.Width - 40) / $script:DpiScale))
+$fh = [Math]::Min(640, [int](($wa.Height - 40) / $script:DpiScale))
 $form.Size = New-Object System.Drawing.Size($fw, $fh)
 $form.MinimumSize = New-Object System.Drawing.Size([Math]::Min(1000, $fw), [Math]::Min(640, $fh))
 
@@ -981,6 +982,69 @@ $rightBtns.Controls.Add($btnClean)
 # 锚点最后设置：以最终坐标为基准记录右缘距离，避免早期定位值被锚点记住
 $btnLog.Anchor = 'Top,Right'
 $btnClean.Anchor = 'Top,Right'
+
+# --- 窄宽模式：4 列 × 2 行等宽网格，与桌面版 4+4 工具栏同构 ---
+# 单行布局所需最小宽：左组约 606 + 右组约 313 + 内边距 ≈ 940；
+# btnBar 宽度不足时按钮会被 Dock=Right 的右组挤出裁切（旧 P0 问题），
+# 此时切换为网格，按钮在两个容器间搬运（事件在控件上，搬移不丢）。
+$gridBtns = New-Object System.Windows.Forms.TableLayoutPanel
+$gridBtns.Dock = 'Fill'
+$gridBtns.BackColor = $T.Surface
+$gridBtns.ColumnCount = 4
+$gridBtns.RowCount = 2
+1..4 | ForEach-Object { [void]$gridBtns.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 25))) }
+1..2 | ForEach-Object { [void]$gridBtns.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 50))) }
+$gridBtns.Padding = New-Object System.Windows.Forms.Padding(12, 4, 12, 6)
+$gridBtns.Visible = $false
+# 加在 z 序末位：WinForms Dock 布局跳过隐藏控件，宽模式下不参与布局
+$btnBar.Controls.Add($gridBtns)
+
+$script:ToolbarNarrow = $null
+function Update-ToolbarMode {
+    $narrow = $btnBar.Width -lt 940
+    if ($script:ToolbarNarrow -eq $narrow) { return }
+    $script:ToolbarNarrow = $narrow
+    if ($narrow) {
+        $btnBar.Height = 100
+        $topArea.Height = 148
+        foreach ($b in @($btnScanAll, $btnStop, $btnSafe, $btnInvert, $btnExpand, $btnOnlyRelated, $btnLog, $btnClean)) {
+            $b.Dock = 'Fill'
+            $b.Margin = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
+            $gridBtns.Controls.Add($b)
+        }
+        # 网格里「停止」常驻改禁用，避免 TLP 留空格
+        $btnStop.Visible = $true
+        if (-not $script:worker) { $btnStop.Enabled = $false }
+        $flowLeftBtns.Visible = $false
+        $rightBtns.Visible = $false
+        $gridBtns.Visible = $true
+    } else {
+        $btnBar.Height = 57
+        $topArea.Height = 105
+        $gridBtns.Visible = $false
+        $flowLeftBtns.Visible = $true
+        $rightBtns.Visible = $true
+        foreach ($b in @($btnScanAll, $btnStop, $btnSafe, $btnInvert, $btnExpand, $btnOnlyRelated)) {
+            $b.Dock = 'None'
+            $b.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+            $flowLeftBtns.Controls.Add($b)
+        }
+        foreach ($b in @($btnLog, $btnClean)) {
+            $b.Dock = 'None'
+            $b.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
+            $rightBtns.Controls.Add($b)
+        }
+        # 恢复右组贴右坐标（btnClean 宽度随文字变化，回宽模式需重测）
+        $btnClean.Width = Measure-BtnWidth $btnClean.Text $btnClean
+        $btnClean.Top = 12
+        $btnClean.Left = $rightBtns.Width - $btnClean.Width - $script:RightGroupPad
+        $btnLog.Top = 12
+        $btnLog.Left = $btnClean.Left - $btnLog.Width - 16
+        if (-not $script:worker) { $btnStop.Visible = $false; $btnStop.Enabled = $true }
+    }
+}
+$btnBar.Add_Resize({ Update-ToolbarMode })
+$null = $form.Add_Shown({ Update-ToolbarMode })
 
 # Dock 按 z 序逆序处理（后加的先布局、占最上）：statBar 必须排在 btnBar 之上，调到 z 序末位
 $topArea.Controls.SetChildIndex($statBar, 2)
@@ -1492,8 +1556,8 @@ $script:workerTimer.Add_Tick({
         $script:progress.done = 0
         $script:mqOffset = -1
         $mqPanel.Invalidate()
-        $btnStop.Visible = $false
-        $btnStop.Enabled = $true
+        if ($btnStop.Parent -eq $gridBtns) { $btnStop.Enabled = $false }   # 网格模式常驻，只禁用
+        else { $btnStop.Visible = $false; $btnStop.Enabled = $true }
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
         Set-ButtonsEnabled $true
     }

@@ -211,7 +211,7 @@ export interface RegistryCleanReport {
 // 评估等级 → 界面文案 / 样式
 export const RISK_META: Record<Assessment, { label: string; cls: string }> = {
   safe: { label: "可安全清理", cls: "safe" },
-  "safe-but-check": { label: "建议确认", cls: "confirm" },
+  "safe-but-check": { label: "建议确认", cls: "risk-confirm" },
   warning: { label: "需要留意", cls: "notice" },
   danger: { label: "请勿删除", cls: "danger" },
   unknown: { label: "待确认", cls: "unknown" },
