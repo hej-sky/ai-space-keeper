@@ -43,12 +43,12 @@ AI SpaceKeeper does three things:
 
 | Item | Lightweight (PowerShell) | Desktop (Tauri 2) |
 |---|---|---|
-| Status | Released, v2.1.1 | Released, 2.1.1 |
+| Status | Released, v2.2.0 | Released, 2.2.0 |
 | Directory | `app/` | `desktop/` |
 | Run | Double-click `AI-SpaceKeeper.exe` | Built exe: `desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | Dependencies | Windows built-in PowerShell 5.1 / .NET Framework 4.x | WebView2 (bundled with Win10/11); Rust + MSVC for development |
 | UI | WinForms custom dark interface | HTML/CSS/TS + Tauri |
-| Distribution | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | GitHub / Gitee Release `desktop-v2.1.1` (installers not committed to the repo) |
+| Distribution | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | GitHub / Gitee Release `desktop-v2.2.0` (installers not committed to the repo) |
 | Features | Full (incl. in-use detection, Update Check, transfer & restore) | Full (Scan / Clean / Settings / Space Migration / Disk Inventory / registry residue) |
 
 Both editions share the same Tool Database: [`app/Data/tools.json`](app/Data/tools.json).
@@ -79,10 +79,10 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
-Or download the installer (v2.1.1, Windows x64) from the Releases page — direct asset links:
+Or download the installer (v2.2.0, Windows x64) from the Releases page — direct asset links:
 
-- **Setup (NSIS)**: https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.1.1/AI-SpaceKeeper-2.1.1-win-x64-setup.exe
-- **MSI**: https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.1.1/AI-SpaceKeeper-2.1.1-win-x64.msi
+- **Setup (NSIS)**: https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.2.0/AI-SpaceKeeper-2.2.0-win-x64-setup.exe
+- **MSI**: https://github.com/hej-sky/ai-space-keeper/releases/download/desktop-v2.2.0/AI-SpaceKeeper-2.2.0-win-x64.msi
 
 **Build from source / development preview**:
 

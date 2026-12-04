@@ -10,10 +10,13 @@ import {
   cleanRegistryResidue,
   diagnoseLinks,
   diskInventory,
+  generateSuggestions,
   getAppVersion,
   getSettings,
   getTools,
   isTauri,
+  listCommonSkills,
+  listRuleFiles,
   openPath,
   openUrl,
   readLog,
@@ -36,8 +39,16 @@ import {
   type ToolGroup,
   type TreeNode,
 } from "./tree";
-import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ToolDbDiff, type ToolInfo } from "./types";
+import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type CommonSkillEntry, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type RuleToolReport, type ScanItem, type Suggestion, type ToolDbDiff, type ToolInfo } from "./types";
 import { closeTransfer, initTransfer, openTransferWith } from "./transfer";
+
+// ============================================================
+// 生产模式禁用右键菜单：WebView2 默认菜单含「重新加载 / 检查元素」等网页调试项，
+// 正式版不应出现；dev 与浏览器预览保留以便调试
+// ============================================================
+if (!import.meta.env.DEV) {
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+}
 
 // ============================================================
 // 主题定义（与 design/index.html 的 8 套皮肤一一对应）
@@ -69,6 +80,9 @@ const THEMES: ThemeDef[] = [
 // ============================================================
 // 状态
 // ============================================================
+/** 行内展开面板类型 */
+type PanelKind = "rules" | "skills" | "docs";
+
 interface AppState {
   tools: ToolInfo[];
   items: ScanItem[];
@@ -87,6 +101,16 @@ interface AppState {
   logs: LogEntry[];
   nodeIndex: Map<string, TreeNode>;
   lastScanAt: number | null;
+  /** 规则与技能对话框的当前页签 */
+  rulesTab: PanelKind;
+  /** 规则与技能对话框当前聚焦的工具（一对一：菜单在哪个工具上打开就显示哪个） */
+  rulesToolId: string | null;
+  /** 规则/技能/文档报告缓存；首次打开对话框时加载，失败保持 null 可重试 */
+  ruleReports: RuleToolReport[] | null;
+  /** 主内容区视图：扫描结果 / 常用 Skill 推荐 */
+  view: "scan" | "skills";
+  /** 常用 Skill 清单缓存；首次打开面板时加载 */
+  commonSkills: CommonSkillEntry[] | null;
 }
 
 const state: AppState = {
@@ -107,6 +131,12 @@ const state: AppState = {
   logs: [],
   nodeIndex: new Map(),
   lastScanAt: null,
+  rulesTab: "rules",
+  rulesToolId: null,
+  ruleReports: null,
+  /** 主内容区视图：扫描结果 / 常用 Skill 推荐 */
+  view: "scan" as "scan" | "skills",
+  commonSkills: null as CommonSkillEntry[] | null,
 };
 
 // 扫描代次：点击「停止」后让旧扫描的迟到回调失效
@@ -140,6 +170,13 @@ const el = {
   btnLog: $<HTMLButtonElement>("btnLog"),
   btnClean: $<HTMLButtonElement>("btnClean"),
   treeBody: $<HTMLTableSectionElement>("treeBody"),
+  tableWrap: $<HTMLDivElement>("tableWrap"),
+  actionbar: $<HTMLDivElement>("actionbar"),
+  btnCommonSkills: $<HTMLButtonElement>("btnCommonSkills"),
+  skillsPanel: $<HTMLDivElement>("skillsPanel"),
+  skillsList: $<HTMLDivElement>("skillsList"),
+  skillsCount: $<HTMLElement>("skillsCount"),
+  btnSkillsClose: $<HTMLButtonElement>("btnSkillsClose"),
   emptyState: $<HTMLDivElement>("emptyState"),
   detailBar: $<HTMLDivElement>("detailBar"),
   detailBarText: $<HTMLSpanElement>("detailBarText"),
@@ -183,6 +220,15 @@ const el = {
   btnScanRegistry: $<HTMLButtonElement>("btnScanRegistry"),
   btnCleanRegistry: $<HTMLButtonElement>("btnCleanRegistry"),
   btnRefreshDisk: $<HTMLButtonElement>("btnRefreshDisk"),
+  toolMenu: $<HTMLDivElement>("toolMenu"),
+  rulesOverlay: $<HTMLDivElement>("rulesOverlay"),
+  rulesTabs: $<HTMLDivElement>("rulesTabs"),
+  rulesList: $<HTMLDivElement>("rulesList"),
+  rulesTitle: $<HTMLElement>("rulesTitle"),
+  btnRefreshRules: $<HTMLButtonElement>("btnRefreshRules"),
+  adviceBar: $<HTMLDivElement>("adviceBar"),
+  adviceList: $<HTMLDivElement>("adviceList"),
+  btnAdviceClose: $<HTMLButtonElement>("btnAdviceClose"),
   toast: $<HTMLDivElement>("toast"),
 };
 
@@ -423,19 +469,174 @@ function renderToolList(): void {
       // 扫描中整行锁死：不显示操作按钮、不可点击（避免误触其它工具或切换筛选打断扫描）
       if (state.scanning) cls.push("busy");
       const tag = size !== null ? formatSize(size) : t.installed ? "已安装" : "未安装";
-      return `<div class="${cls.join(" ")}" data-tool-id="${esc(t.id)}" role="option" aria-selected="${
+      const row = `<div class="${cls.join(" ")}" data-tool-id="${esc(t.id)}" role="option" aria-selected="${
         state.toolFilter === t.id
       }" title="${esc(t.name)}">
         <span class="dot"></span>
         <span class="nm">${esc(t.name)}</span>
         <span class="tag2">${esc(tag)}</span>
         <span class="acts">
-          <button data-scan-tool="${esc(t.id)}" type="button" ${state.scanning ? "disabled" : ""} title="扫描 ${esc(t.name)}">🔍</button>
-          <button class="mv" data-move-tool="${esc(t.id)}" type="button" ${state.scanning ? "disabled" : ""} title="转移 ${esc(t.name)} 的目录">⇄</button>
+          <button data-tool-menu="${esc(t.id)}" type="button" ${state.scanning ? "disabled" : ""} title="工具菜单：扫描 / 转移 / 规则 / 技能 / 文档">☰ 操作</button>
         </span>
       </div>`;
+      return row;
     })
     .join("");
+}
+
+/** 工具菜单定义；needInstall 的项对未安装工具置灰 */
+const TOOL_MENU_ITEMS: { key: string; label: string; needInstall: boolean }[] = [
+  { key: "scan", label: "🔍 扫描", needInstall: true },
+  { key: "move", label: "⇄ 转移", needInstall: true },
+  { key: "rules", label: "📐 规则", needInstall: false },
+  { key: "skills", label: "🧩 技能", needInstall: false },
+  { key: "docs", label: "📄 文档", needInstall: false },
+];
+
+/** 在按钮附近弹出（或收起）该工具的五项菜单 */
+function toggleToolMenu(btn: HTMLButtonElement): void {
+  const toolId = btn.dataset.toolMenu ?? "";
+  if (!el.toolMenu.hidden && el.toolMenu.dataset.tool === toolId) {
+    el.toolMenu.hidden = true;
+    return;
+  }
+  const tool = state.tools.find((t) => t.id === toolId);
+  if (!tool) return;
+  el.toolMenu.innerHTML = TOOL_MENU_ITEMS.map((it) => {
+    const disabled = it.needInstall && (!tool.installed || state.scanning);
+    const title = disabled ? (!tool.installed ? "请先安装该工具" : "扫描进行中") : "";
+    return `<button type="button" data-menu-action="${it.key}" data-menu-tool="${esc(toolId)}" ${
+      disabled ? "disabled" : ""
+    } title="${esc(title)}">${it.label}</button>`;
+  }).join("");
+  el.toolMenu.dataset.tool = toolId;
+  const rect = btn.getBoundingClientRect();
+  const menuW = 132;
+  const menuH = 190;
+  el.toolMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menuW - 8))}px`;
+  el.toolMenu.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - menuH))}px`;
+  el.toolMenu.hidden = false;
+}
+
+/** 菜单动作分发：扫描/转移直达原功能，其余打开规则与技能对话框的对应页签 */
+async function handleMenuAction(toolId: string, action: string): Promise<void> {
+  if (action === "scan") {
+    void scanOneTool(toolId);
+    return;
+  }
+  if (action === "move") {
+    const tool = state.tools.find((t) => t.id === toolId);
+    const first = state.items.find((i) => i.toolId === toolId && i.path);
+    const target = tool?.rootPath || first?.path || "";
+    openTransferWith(target);
+    if (!target) toast("未找到该工具的目录，请在搬家面板里手动选择");
+    return;
+  }
+  void openRulesDialog(toolId, action as PanelKind);
+}
+
+/** 首次打开对话框时加载规则/技能/文档报告（带缓存；「刷新」清缓存重查） */
+let ruleReportsLoading = false;
+async function ensureRuleReports(): Promise<void> {
+  if (state.ruleReports || ruleReportsLoading) return;
+  ruleReportsLoading = true;
+  try {
+    state.ruleReports = await listRuleFiles();
+  } catch (err) {
+    toast(`规则数据加载失败：${errText(err)}`);
+  } finally {
+    ruleReportsLoading = false;
+    if (!el.rulesOverlay.hidden) renderRulesList();
+  }
+}
+
+/** 页签切换：只更新高亮与列表，不重新拉数据 */
+function setRulesTab(kind: PanelKind): void {
+  state.rulesTab = kind;
+  for (const b of el.rulesTabs.querySelectorAll("button")) {
+    b.classList.toggle("active", (b as HTMLElement).dataset.rulesTab === kind);
+  }
+}
+
+async function openRulesDialog(toolId: string, kind: PanelKind): Promise<void> {
+  state.rulesToolId = toolId;
+  state.rulesTab = kind;
+  const tool = state.tools.find((t) => t.id === toolId);
+  el.rulesTitle.textContent = tool ? `规则与技能 · ${tool.name}` : "规则与技能";
+  el.rulesOverlay.hidden = false;
+  setRulesTab(kind);
+  renderRulesList();
+  await ensureRuleReports();
+}
+
+function renderRulesList(): void {
+  const reports = state.ruleReports;
+  if (!reports) {
+    el.rulesList.innerHTML = diskHint("正在加载…");
+    return;
+  }
+  const kind = state.rulesTab;
+  const report = reports.find((r) => r.toolId === state.rulesToolId) ?? null;
+  const pick = (r: RuleToolReport) =>
+    kind === "rules" ? r.ruleFiles : kind === "skills" ? r.skillTips : r.relatedLinks;
+  if (!report || pick(report).length === 0) {
+    el.rulesList.innerHTML = diskHint(
+      report
+        ? "该工具本页暂无数据，可通过设置里的「检查工具库更新」获取最新数据"
+        : "该工具暂未收录数据，可通过设置里的「检查工具库更新」获取",
+    );
+    return;
+  }
+  const countText =
+    kind === "rules"
+      ? `规则文件 ${report.ruleFiles.length} 条`
+      : kind === "skills"
+        ? `推荐 ${report.skillTips.length} 条`
+        : `${report.relatedLinks.length} 条链接`;
+  let body = "";
+  if (kind === "rules") {
+    const rows = report.ruleFiles
+      .map((f) => {
+        const badge = f.exists
+          ? `<span class="risk safe">已配置</span>`
+          : `<span class="risk risk-confirm">未配置</span>`;
+        const note = f.exists ? f.purpose : f.guide || f.purpose;
+        const act = f.exists
+          ? `<button class="mbtn" type="button" data-open-rule="${esc(f.path)}">📂 打开</button>`
+          : "";
+        return `<div class="rules-row">
+          <div class="rules-info"><b>${esc(f.name)}</b><div class="rules-path mono">${esc(f.path)}</div><div class="rules-note">${esc(note)}</div></div>
+          <div class="rules-meta">${badge}<span class="rules-size mono${f.exists ? "" : " dim"}">${f.exists ? esc(f.sizeHuman) : "—"}</span><span class="rules-time dim">${f.exists && f.lastWrite ? esc(f.lastWrite) : "—"}</span><span class="rules-act">${act}</span></div>
+        </div>`;
+      })
+      .join("");
+    body = `<div class="rules-rows">${rows}</div>`;
+  } else if (kind === "skills") {
+    const tips = report.skillTips
+      .map(
+        (s) => `<div class="skill-tip">
+          <b>${esc(s.name)}</b><span class="dim">${esc(s.purpose)}</span>
+          <div class="skill-how">${esc(s.howTo)}</div>
+          ${s.link ? `<a href="${esc(s.link)}" data-open-skill="${esc(s.link)}">官方文档 ↗</a>` : ""}
+        </div>`,
+      )
+      .join("");
+    body = `<div class="skill-tips">${tips}</div>`;
+  } else {
+    const docs = report.relatedLinks
+      .map(
+        (l) => `<div class="doc-row">
+          <div class="doc-info"><b>${esc(l.name)}</b><div class="doc-url dim">${esc(l.url)}</div></div>
+          <button class="mbtn" type="button" data-open-url="${esc(l.url)}">↗ 跳转</button>
+        </div>`,
+      )
+      .join("");
+    body = `<div class="doc-rows">${docs}</div>`;
+  }
+  el.rulesList.innerHTML = `<div class="rules-card">
+    <div class="rules-card-head"><b>${esc(report.toolName)}</b><span class="dim">${countText}</span></div>
+    ${body}
+  </div>`;
 }
 
 // ============================================================
@@ -716,6 +917,7 @@ async function runScan(toolIds: string[], allMode: boolean): Promise<void> {
     const secs = ((performance.now() - started) / 1000).toFixed(1);
     setStatus(`扫描完成 · ${state.items.length} 条记录 · 耗时 ${secs}s`);
     toast(`扫描完成：${state.items.length} 条记录`);
+    void loadSuggestions();
     renderAll();
   } catch (err) {
     if (token === scanSeq) {
@@ -734,6 +936,10 @@ async function runScan(toolIds: string[], allMode: boolean): Promise<void> {
 
 function scanAllTools(): void {
   const ids = state.tools.filter((t) => t.installed || toolSize(t.id) !== null).map((t) => t.id);
+  if (state.view !== "scan") {
+    state.view = "scan";
+    renderView();
+  }
   void runScan(ids, true);
 }
 
@@ -741,6 +947,10 @@ async function scanOneTool(toolId: string): Promise<void> {
   if (state.scanning) {
     toast("正在扫描，请稍候");
     return;
+  }
+  if (state.view !== "scan") {
+    state.view = "scan";
+    renderView();
   }
   const tool = state.tools.find((t) => t.id === toolId);
   const token = ++scanSeq;
@@ -768,6 +978,7 @@ async function scanOneTool(toolId: string): Promise<void> {
     state.lastScanAt = Date.now();
     setStatus(`扫描完成：${tool?.name ?? toolId} · ${items.length} 条记录`);
     toast(`${tool?.name ?? toolId}：${items.length} 条记录`);
+    void loadSuggestions();
     renderAll();
   } catch (err) {
     if (token === scanSeq) {
@@ -781,6 +992,29 @@ async function scanOneTool(toolId: string): Promise<void> {
       updateActionState();
       updateStats();
     }
+  }
+}
+
+// ============================================================
+// 扫描建议条（离线规则引擎，随扫描完成刷新）
+// ============================================================
+function renderSuggestions(list: Suggestion[]): void {
+  if (list.length === 0) {
+    el.adviceBar.hidden = true;
+    return;
+  }
+  el.adviceList.innerHTML = list
+    .map((s) => `<div class="advice-line"><i class="advice-dot ${esc(s.kind)}"></i><span>${esc(s.text)}</span></div>`)
+    .join("");
+  el.adviceBar.hidden = false;
+}
+
+async function loadSuggestions(): Promise<void> {
+  try {
+    renderSuggestions(await generateSuggestions(state.items));
+  } catch {
+    // 建议是增值信息，失败不影响主流程
+    el.adviceBar.hidden = true;
   }
 }
 
@@ -834,27 +1068,72 @@ async function cleanChecked(): Promise<void> {
 // 事件绑定
 // ============================================================
 function bindEvents(): void {
-  // 工具列表
+  // 工具列表（☰ 操作菜单；菜单项打开对话框或直达原功能）
   el.toolList.addEventListener("click", (e) => {
     if (state.scanning) return;   // 扫描中锁定左侧列表（按钮已 disabled，这里兜底）
-    const mv = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-move-tool]");
-    if (mv?.dataset.moveTool) {
-      e.stopPropagation();
-      const first = state.items.find((i) => i.toolId === mv.dataset.moveTool && i.path);
-      openTransferWith(first?.path ?? "");
-      if (!first) toast("该工具还没有扫描结果，请在搬家面板里手动选择目录");
-      return;
-    }
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-scan-tool]");
-    if (btn?.dataset.scanTool) {
-      e.stopPropagation();
-      void scanOneTool(btn.dataset.scanTool);
+    const menuBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tool-menu]");
+    if (menuBtn?.dataset.toolMenu) {
+      toggleToolMenu(menuBtn);
       return;
     }
     const row = (e.target as HTMLElement).closest<HTMLElement>("[data-tool-id]");
     if (!row?.dataset.toolId) return;
     state.toolFilter = state.toolFilter === row.dataset.toolId ? null : row.dataset.toolId;
     renderAll();
+  });
+
+  // ☰ 菜单项点击
+  el.toolMenu.addEventListener("click", (e) => {
+    const item = (e.target as HTMLElement).closest<HTMLElement>("[data-menu-action]");
+    if (!item?.dataset.menuAction) return;
+    el.toolMenu.hidden = true;
+    void handleMenuAction(item.dataset.menuTool ?? "", item.dataset.menuAction);
+  });
+
+  // 点击菜单以外区域收起菜单
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (!el.toolMenu.hidden && !t.closest("#toolMenu") && !t.closest("[data-tool-menu]")) {
+      el.toolMenu.hidden = true;
+    }
+  });
+
+  // 规则与技能对话框（三页签只读体检）
+  for (const id of ["btnCloseRules", "btnRulesDone"]) {
+    $(id).addEventListener("click", () => {
+      el.rulesOverlay.hidden = true;
+    });
+  }
+  el.rulesOverlay.addEventListener("click", (e) => {
+    if (e.target === el.rulesOverlay) el.rulesOverlay.hidden = true;
+  });
+  el.rulesTabs.addEventListener("click", (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-rules-tab]");
+    if (!tab?.dataset.rulesTab) return;
+    setRulesTab(tab.dataset.rulesTab as PanelKind);
+    renderRulesList();
+  });
+  el.btnRefreshRules.addEventListener("click", () => {
+    state.ruleReports = null;
+    renderRulesList();
+    void ensureRuleReports();
+  });
+  el.rulesList.addEventListener("click", (e) => {
+    const openBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-open-rule]");
+    if (openBtn?.dataset.openRule) {
+      void openPath(openBtn.dataset.openRule);
+      return;
+    }
+    const urlBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-open-url]");
+    if (urlBtn?.dataset.openUrl) {
+      void openUrl(urlBtn.dataset.openUrl);
+      return;
+    }
+    const linkEl = (e.target as HTMLElement).closest<HTMLAnchorElement>("[data-open-skill]");
+    if (linkEl?.dataset.openSkill) {
+      e.preventDefault();
+      void openUrl(linkEl.dataset.openSkill);
+    }
   });
 
   el.btnShowUninstalled.addEventListener("click", () => {
@@ -1093,13 +1372,40 @@ function bindEvents(): void {
     updateRegistryActions();
   });
 
+  // 常用 Skill 推荐视图开关与条目按钮
+  el.btnCommonSkills.addEventListener("click", () => {
+    state.view = "skills";
+    renderView();
+  });
+  el.btnSkillsClose.addEventListener("click", () => {
+    state.view = "scan";
+    renderView();
+  });
+  el.skillsList.addEventListener("click", (e) => {
+    const dirBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-open-skill-dir]");
+    if (dirBtn?.dataset.openSkillDir) {
+      void openPath(dirBtn.dataset.openSkillDir);
+      return;
+    }
+    const urlBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-open-skill-url]");
+    if (urlBtn?.dataset.openSkillUrl) {
+      void openUrl(urlBtn.dataset.openSkillUrl);
+    }
+  });
+
+  // 建议条：手动关闭后直到下次扫描完成才重新出现
+  el.btnAdviceClose.addEventListener("click", () => {
+    el.adviceBar.hidden = true;
+  });
+
   // 键盘
   document.addEventListener("keydown", (e) => {
     if (e.key === "F5") {
       e.preventDefault();
       scanAllTools();
     } else if (e.key === "Escape") {
-      for (const overlay of [el.settingsOverlay, el.logOverlay, el.addOverlay, el.updateOverlay, el.diskOverlay]) {
+      el.toolMenu.hidden = true;
+      for (const overlay of [el.settingsOverlay, el.logOverlay, el.addOverlay, el.updateOverlay, el.diskOverlay, el.rulesOverlay]) {
         overlay.hidden = true;
       }
       closeTransfer();
@@ -1533,6 +1839,61 @@ async function restoreFromLinkList(link: string): Promise<void> {
 function renderAll(): void {
   renderToolList();
   renderTable();
+  renderView();
+}
+
+// ============================================================
+// 常用 Skill 推荐（覆盖主内容区；数据随工具库远端覆盖层更新）
+// ============================================================
+function renderView(): void {
+  const skills = state.view === "skills";
+  el.skillsPanel.hidden = !skills;
+  el.tableWrap.hidden = skills;
+  el.actionbar.hidden = skills;
+  if (skills) void ensureCommonSkills();
+}
+
+async function ensureCommonSkills(): Promise<void> {
+  if (state.commonSkills) {
+    renderSkillsList();
+    return;
+  }
+  el.skillsList.innerHTML = diskHint("正在加载…");
+  try {
+    state.commonSkills = await listCommonSkills();
+  } catch (err) {
+    el.skillsList.innerHTML = diskHint(`加载常用 Skill 清单失败：${errText(err)}`, true);
+    return;
+  }
+  renderSkillsList();
+}
+
+function renderSkillsList(): void {
+  const list = state.commonSkills ?? [];
+  el.skillsCount.textContent = `共 ${list.length} 条`;
+  el.skillsList.innerHTML = list
+    .map((s) => {
+      const badge =
+        s.kind === "builtin"
+          ? s.exists
+            ? `<span class="risk safe">已内置 · 就位</span>`
+            : `<span class="risk risk-confirm">已内置 · 未放入</span>`
+          : `<span class="risk notice">需下载</span>`;
+      const act =
+        s.kind === "builtin"
+          ? `<button class="mbtn" type="button" data-open-skill-dir="${esc(s.absPath ?? "")}" ${
+              s.exists ? "" : "disabled"
+            } title="${esc(s.absPath ?? "")}">📂 打开目录</button>`
+          : `<button class="mbtn" type="button" data-open-skill-url="${esc(s.target)}">↗ 前往下载</button>`;
+      return `<div class="skill-entry">
+        <div class="skill-entry-info">
+          <b>${esc(s.name)}</b>${badge}
+          <div class="skill-entry-intro">${esc(s.intro)}</div>
+        </div>
+        <div class="skill-entry-act">${act}</div>
+      </div>`;
+    })
+    .join("");
 }
 
 // 左右侧栏拖拽调宽：分隔条 mousedown → 全局 mousemove 改 --sidebar-w → mouseup 记忆到 localStorage

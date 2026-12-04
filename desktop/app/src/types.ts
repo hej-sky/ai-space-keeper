@@ -29,6 +29,8 @@ export interface ToolInfo {
   platforms: string[];
   installed: boolean;
   pathCount: number;
+  /** 工具根目录（安装检测路径展开），用于「转移」预填；取不到为 null */
+  rootPath?: string | null;
 }
 
 export interface AppSettings {
@@ -206,6 +208,68 @@ export interface RegistryCleanReport {
   backupDir: string;
   /** 每个键一行中文结果 */
   details: string[];
+}
+
+// ============================================================
+// 规则与技能（只读体检）+ 扫描建议（离线规则引擎）
+// ============================================================
+/** 一条规则文件的本机真实状态 */
+export interface RuleFileStatus {
+  name: string;
+  /** 展开后的绝对路径 */
+  path: string;
+  purpose: string;
+  /** 未配置时的指导说明（去哪里创建） */
+  guide: string;
+  exists: boolean;
+  isDir: boolean;
+  sizeHuman: string;
+  lastWrite: string | null;
+}
+
+/** 一条技能/规则推荐（仅展示与指引） */
+export interface SkillTipView {
+  name: string;
+  purpose: string;
+  howTo: string;
+  link: string | null;
+}
+
+/** 一条官方文档链接（仅展示与跳转） */
+export interface RelatedLinkView {
+  name: string;
+  url: string;
+}
+
+/** 常用 Skill 推荐条目（全局清单，随工具库远端覆盖层更新） */
+export interface CommonSkillEntry {
+  name: string;
+  intro: string;
+  /** "builtin"（本地包内置，target 为应用数据目录 skills/ 下的子目录名）或 "link"（外部下载地址） */
+  kind: "builtin" | "link";
+  target: string;
+  /** 仅 builtin：本地目录是否已放入；link 为 null */
+  exists: boolean | null;
+  /** 仅 builtin：绝对路径（打开目录用）；link 为 null */
+  absPath: string | null;
+}
+
+/** 按工具分组的规则与技能报告 */
+export interface RuleToolReport {
+  toolId: string;
+  toolName: string;
+  installed: boolean;
+  ruleFiles: RuleFileStatus[];
+  skillTips: SkillTipView[];
+  relatedLinks: RelatedLinkView[];
+}
+
+/** 一条扫描建议；kind 用于配色与图标 */
+export type SuggestionKind = "clean" | "confirm" | "move" | "caution" | "info";
+
+export interface Suggestion {
+  kind: SuggestionKind;
+  text: string;
 }
 
 // 评估等级 → 界面文案 / 样式

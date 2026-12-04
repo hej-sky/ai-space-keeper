@@ -1,5 +1,5 @@
 // 浏览器预览用的模拟数据：字段形态与 Rust 后端完全一致，便于脱离 Tauri 调试界面
-import type { DiskInventory, LinkDiagnosis, LogEntry, RegistryCleanReport, RegistryResidue, ScanItem, ToolInfo } from "./types";
+import type { CommonSkillEntry, DiskInventory, LinkDiagnosis, LogEntry, RegistryCleanReport, RegistryResidue, RuleToolReport, ScanItem, Suggestion, ToolInfo } from "./types";
 
 const HOUR = 3600 * 1000;
 
@@ -54,24 +54,24 @@ function item(toolId: string, path: string, spec: MockSpec): ScanItem {
 }
 
 export const MOCK_TOOLS: ToolInfo[] = [
-  { id: "cursor", name: "Cursor", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 13 },
-  { id: "trae-cn", name: "Trae CN (国内版)", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 14 },
-  { id: "workbuddy", name: "WorkBuddy", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 6 },
-  { id: "lingma", name: "通义灵码 Lingma", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 4 },
-  { id: "claude-code", name: "Claude Code (CLI)", category: "ai-cli", platforms: ["windows"], installed: true, pathCount: 3 },
-  { id: "trae", name: "Trae (国际版)", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 8 },
-  { id: "windsurf", name: "Windsurf", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 11 },
-  { id: "codebuddy", name: "CodeBuddy (腾讯云代码助手)", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 1 },
-  { id: "codex", name: "Codex CLI", category: "ai-cli", platforms: ["windows"], installed: false, pathCount: 2 },
-  { id: "opencode", name: "OpenCode", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 3 },
-  { id: "kiro", name: "Kiro (AWS)", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 1 },
-  { id: "qoder", name: "Qoder / QoderWork", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 2 },
-  { id: "deepseek", name: "DeepSeek 桌面客户端", category: "ai-chat", platforms: ["windows"], installed: false, pathCount: 8 },
-  { id: "claude-desktop", name: "Claude Desktop", category: "ai-chat", platforms: ["windows"], installed: false, pathCount: 7 },
-  { id: "chatgpt-desktop", name: "ChatGPT Desktop", category: "ai-chat", platforms: ["windows"], installed: false, pathCount: 5 },
-  { id: "ollama", name: "Ollama", category: "ai-model-runtime", platforms: ["windows"], installed: false, pathCount: 2 },
-  { id: "lmstudio", name: "LM Studio", category: "ai-model-runtime", platforms: ["windows"], installed: false, pathCount: 2 },
-  { id: "huggingface", name: "Hugging Face Cache", category: "ai-model-runtime", platforms: ["windows"], installed: false, pathCount: 2 },
+  { id: "cursor", name: "Cursor", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 13, rootPath: "C:\\Users\\Administrator\\.cursor" },
+  { id: "trae-cn", name: "Trae CN (国内版)", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 14, rootPath: "C:\\Users\\Administrator\\.trae-cn" },
+  { id: "workbuddy", name: "WorkBuddy", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 6, rootPath: "C:\\Users\\Administrator\\.workbuddy" },
+  { id: "lingma", name: "通义灵码 Lingma", category: "ai-editor", platforms: ["windows"], installed: true, pathCount: 4, rootPath: null },
+  { id: "claude-code", name: "Claude Code (CLI)", category: "ai-cli", platforms: ["windows"], installed: true, pathCount: 3, rootPath: "C:\\Users\\Administrator\\.claude" },
+  { id: "trae", name: "Trae (国际版)", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 8, rootPath: null },
+  { id: "windsurf", name: "Windsurf", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 11, rootPath: null },
+  { id: "codebuddy", name: "CodeBuddy (腾讯云代码助手)", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 1, rootPath: null },
+  { id: "codex", name: "Codex CLI", category: "ai-cli", platforms: ["windows"], installed: false, pathCount: 2, rootPath: null },
+  { id: "opencode", name: "OpenCode", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 3, rootPath: null },
+  { id: "kiro", name: "Kiro (AWS)", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 1, rootPath: null },
+  { id: "qoder", name: "Qoder / QoderWork", category: "ai-editor", platforms: ["windows"], installed: false, pathCount: 2, rootPath: null },
+  { id: "deepseek", name: "DeepSeek 桌面客户端", category: "ai-chat", platforms: ["windows"], installed: false, pathCount: 8, rootPath: null },
+  { id: "claude-desktop", name: "Claude Desktop", category: "ai-chat", platforms: ["windows"], installed: false, pathCount: 7, rootPath: null },
+  { id: "chatgpt-desktop", name: "ChatGPT Desktop", category: "ai-chat", platforms: ["windows"], installed: false, pathCount: 5, rootPath: null },
+  { id: "ollama", name: "Ollama", category: "ai-model-runtime", platforms: ["windows"], installed: false, pathCount: 2, rootPath: null },
+  { id: "lmstudio", name: "LM Studio", category: "ai-model-runtime", platforms: ["windows"], installed: false, pathCount: 2, rootPath: null },
+  { id: "huggingface", name: "Hugging Face Cache", category: "ai-model-runtime", platforms: ["windows"], installed: false, pathCount: 2, rootPath: null },
 ];
 
 const MB = 1024 * 1024;
@@ -365,4 +365,190 @@ export function mockRegistryCleanReport(keys: string[]): RegistryCleanReport {
     backupDir: "C:\\Users\\Administrator\\AppData\\Roaming\\AI SpaceKeeper\\backups\\registry",
     details: keys.map((key, idx) => `${key} — 已删除（备份：${stamp}-${idx + 1}.reg）`),
   };
+}
+
+// ============================================================
+// 规则与技能（浏览器预览用：真实数据由后端 list_rule_files 生成）
+// ============================================================
+export const MOCK_RULE_REPORTS: RuleToolReport[] = [
+  {
+    toolId: "claude-code",
+    toolName: "Claude Code (CLI)",
+    installed: true,
+    ruleFiles: [
+      {
+        name: "CLAUDE.md（全局记忆）",
+        path: "C:\\Users\\Administrator\\.claude\\CLAUDE.md",
+        purpose: "跨项目生效的全局规则与偏好，会话开始时自动加载",
+        guide: "在 %USERPROFILE%\\.claude\\ 下创建 CLAUDE.md；也可在 Claude Code 会话里运行 /memory 编辑",
+        exists: false,
+        isDir: false,
+        sizeHuman: "",
+        lastWrite: null,
+      },
+      {
+        name: "Skills 技能目录",
+        path: "C:\\Users\\Administrator\\.claude\\skills",
+        purpose: "个人技能目录（每个子文件夹一个 SKILL.md），按需自动加载或以 /技能名 调用",
+        guide: "创建 %USERPROFILE%\\.claude\\skills\\<技能名>\\SKILL.md，正文直接写使用说明即可",
+        exists: true,
+        isDir: true,
+        sizeHuman: "185.65 KB",
+        lastWrite: "2026-11-19 09:12:27",
+      },
+      {
+        name: "Commands 自定义命令目录",
+        path: "C:\\Users\\Administrator\\.claude\\commands",
+        purpose: "自定义斜杠命令目录（每个 .md 文件对应一条 /命令）",
+        guide: "创建 %USERPROFILE%\\.claude\\commands\\<命令名>.md，文件名即命令名",
+        exists: false,
+        isDir: false,
+        sizeHuman: "",
+        lastWrite: null,
+      },
+    ],
+    skillTips: [
+      {
+        name: "项目级记忆 CLAUDE.md",
+        purpose: "把团队规范写进项目根目录的 CLAUDE.md，只对当前项目生效",
+        howTo: "在项目根目录创建 CLAUDE.md（或 .claude/CLAUDE.md），写清构建、测试、代码风格约定",
+        link: "https://code.claude.com/docs/en/claude-directory",
+      },
+      {
+        name: "技能（Skills）",
+        purpose: "把可复用的工作流固化成 SKILL.md，Claude 在相关场景自动调用",
+        howTo: "在 .claude/skills/<名称>/SKILL.md 写使用说明，或直接让 Claude 帮你生成",
+        link: "https://code.claude.com/docs/en/skills",
+      },
+    ],
+    relatedLinks: [
+      { name: "记忆与目录结构说明", url: "https://code.claude.com/docs/en/claude-directory" },
+      { name: "技能（Skills）官方文档", url: "https://code.claude.com/docs/en/skills" },
+    ],
+  },
+  {
+    toolId: "cursor",
+    toolName: "Cursor",
+    installed: true,
+    ruleFiles: [
+      {
+        name: "用户规则目录（全局）",
+        path: "C:\\Users\\Administrator\\.cursor\\rules",
+        purpose: "跨项目生效的用户规则文件目录",
+        guide: "创建 %USERPROFILE%\\.cursor\\rules\\<名称>.mdc",
+        exists: true,
+        isDir: true,
+        sizeHuman: "6.5 KB",
+        lastWrite: "2026-11-28 18:02:44",
+      },
+      {
+        name: "全局 MCP 配置",
+        path: "C:\\Users\\Administrator\\.cursor\\mcp.json",
+        purpose: "全局 MCP 服务器配置",
+        guide: "在 %USERPROFILE%\\.cursor\\mcp.json 中添加 mcpServers 配置",
+        exists: false,
+        isDir: false,
+        sizeHuman: "",
+        lastWrite: null,
+      },
+    ],
+    skillTips: [
+      {
+        name: "项目规则（Project Rules）",
+        purpose: "把团队规范写进 .cursor/rules/*.mdc，仅对当前项目生效并随 git 版本化",
+        howTo: "在项目根目录创建 .cursor/rules/<名称>.mdc",
+        link: "https://cursor.com/docs/rules",
+      },
+    ],
+    relatedLinks: [
+      { name: "Rules 规则说明", url: "https://cursor.com/docs/rules" },
+    ],
+  },
+  {
+    toolId: "trae-cn",
+    toolName: "Trae CN (国内版)",
+    installed: true,
+    ruleFiles: [
+      {
+        name: "用户规则（全局）",
+        path: "C:\\Users\\Administrator\\.trae-cn\\user_rules",
+        purpose: "跨项目生效的用户规则目录",
+        guide: "在 Trae 的 设置 > 规则 中配置用户规则后生成",
+        exists: false,
+        isDir: false,
+        sizeHuman: "",
+        lastWrite: null,
+      },
+    ],
+    skillTips: [
+      {
+        name: "项目规则（.trae/rules）",
+        purpose: "把项目规范写进 .trae/rules/*.md，仅对当前项目生效",
+        howTo: "在项目根目录创建 .trae/rules/project_rules.md",
+        link: "https://docs.trae.ai/ide/rules",
+      },
+    ],
+    relatedLinks: [
+      { name: "Rules 规则说明", url: "https://docs.trae.ai/ide/rules" },
+    ],
+  },
+];
+
+/** 常用 Skill 推荐清单（浏览器预览模拟数据） */
+export const MOCK_COMMON_SKILLS: CommonSkillEntry[] = [
+  {
+    name: "示例技能（本地包占位）",
+    intro: "把 skill 文件夹放入应用数据目录的 skills 文件夹下即可显示「已就位」；本条为占位示例",
+    kind: "builtin",
+    target: "demo-skill",
+    exists: false,
+    absPath: "C:\\Users\\Administrator\\AppData\\Roaming\\ai-spacekeeper\\skills\\demo-skill",
+  },
+  {
+    name: "Anthropic 官方技能示例库",
+    intro: "官方维护的 Claude Code 技能合集，下载后放入本地 skills 目录",
+    kind: "link",
+    target: "https://github.com/anthropics/skills",
+    exists: null,
+    absPath: null,
+  },
+  {
+    name: "技能（Skills）编写指南",
+    intro: "官方文档：SKILL.md 的写法与目录结构",
+    kind: "link",
+    target: "https://code.claude.com/docs/en/skills",
+    exists: null,
+    absPath: null,
+  },
+];
+
+/** 与 Rust 规则引擎同思路的前端模拟：浏览器预览时建议条可正常展示 */
+export function mockSuggestions(items: ScanItem[]): Suggestion[] {
+  const MB = 1024 * 1024;
+  const out: Suggestion[] = [];
+  const nameOf = (id: string) => MOCK_TOOLS.find((t) => t.id === id)?.name ?? id;
+  const bySizeDesc = (a: ScanItem, b: ScanItem) => b.sizeBytes - a.sizeBytes;
+
+  const cleanable = items.filter((i) => i.assessment === "safe" && i.path).sort(bySizeDesc);
+  for (const it of cleanable.slice(0, 2)) {
+    if (it.sizeBytes >= 100 * MB) {
+      out.push({ kind: "clean", text: `${nameOf(it.toolId)} 的「${it.name}」占用 ${it.sizeHuman}，可安全清理` });
+    }
+  }
+  const confirmIt = items.filter((i) => i.assessment === "safe-but-check" && i.path).sort(bySizeDesc)[0];
+  if (confirmIt && confirmIt.sizeBytes >= 200 * MB) {
+    out.push({ kind: "confirm", text: `${nameOf(confirmIt.toolId)} 的「${confirmIt.name}」占用 ${confirmIt.sizeHuman}，建议确认内容后再清理` });
+  }
+  const dangerIt = items.filter((i) => i.assessment === "danger" && !i.parentName && i.path).sort(bySizeDesc)[0];
+  if (dangerIt && dangerIt.sizeBytes >= 500 * MB) {
+    out.push({ kind: "move", text: `${nameOf(dangerIt.toolId)} 的「${dangerIt.name}」占用 ${dangerIt.sizeHuman} 且请勿删除，可用「空间搬家」迁移到其他盘` });
+  }
+  const warn = items.filter((i) => i.assessment === "warning").length;
+  if (warn > 0) {
+    out.push({ kind: "caution", text: `有 ${warn} 个「需要留意」的条目（会话、历史、状态类数据），清理前请逐项确认` });
+  }
+  if (cleanable.length === 0) {
+    out.push({ kind: "info", text: "本次扫描未发现可安全清理的条目" });
+  }
+  return out.slice(0, 5);
 }

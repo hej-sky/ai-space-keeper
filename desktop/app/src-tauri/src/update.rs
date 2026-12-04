@@ -2,6 +2,8 @@
 //!
 //! 设计要点：
 //! - 只做「检查 + 提示」，不下载、不安装；
+//! - 更新源按优先级排列：自有服务器（发布脚本同步）→ Gitee 仓库回退，
+//!   主源不可达时自动尝试下一源，全部失败才归为 error 状态；
 //! - 网络失败不当作命令错误（`Err`），而是 `status = "error"` + 可展示的中文 `message`，
 //!   前端只需要分辨一个字段；
 //! - 版本比较复用 `spacekeeper-core::update`，纯函数、有单测。
@@ -11,9 +13,32 @@ use std::time::Duration;
 
 use spacekeeper_core::update as version;
 
-/// 与旧版 PowerShell 共用同一份版本清单，保证两版看到同一个最新版本
-const VERSION_URL: &str = "https://gitee.com/hejsky/ai-space-keeper/raw/master/app/version.json";
+/// 版本清单源，按优先级排列；服务器的清单由发布脚本重写下载地址，仓库正本保持 Gitee 地址
+/// （基址 https://update.spacekeeper.cn 与 scripts/publish-server.ps1 的 Domain 默认值保持一致）
+const VERSION_URLS: [&str; 2] = [
+    "https://update.spacekeeper.cn/update/version.json",
+    "https://gitee.com/hejsky/ai-space-keeper/raw/master/app/version.json",
+];
 const REQUEST_TIMEOUT_SECS: u64 = 8;
+
+/// 依次尝试多个更新源，返回第一个成功响应；全部失败时汇总各源原因
+/// （同步阻塞，调用方须放在 spawn_blocking 里）
+pub(crate) fn fetch_first_ok(urls: &[&str], what: &str) -> Result<String, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        // Gitee raw 对空 User-Agent 容易返回 403，必须显式设置
+        .user_agent("AI-SpaceKeeper/2.1 (+https://gitee.com/hejsky/ai-space-keeper)")
+        .build();
+    let mut failures: Vec<String> = Vec::new();
+    for url in urls {
+        match agent.get(*url).call() {
+            Ok(resp) => return resp.into_string().map_err(|e| format!("读取{what}失败：{e}")),
+            Err(ureq::Error::Status(code, _)) => failures.push(format!("{url} 返回 HTTP {code}")),
+            Err(e) => failures.push(format!("{url} 网络不可用（{e}）")),
+        }
+    }
+    Err(format!("所有{what}更新源均不可达。{}", failures.join("；")))
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,20 +116,10 @@ fn pick_download(remote: &RemoteVersion) -> Option<String> {
         .or_else(|| remote.zip.clone())
 }
 
-/// 拉取远端版本清单（同步阻塞，调用方须放在 spawn_blocking 里）
+/// 拉取远端版本清单：主源（自有服务器）失败自动回退 Gitee
+/// （同步阻塞，调用方须放在 spawn_blocking 里）
 fn fetch_remote() -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        // Gitee raw 对空 User-Agent 容易返回 403，必须显式设置
-        .user_agent("AI-SpaceKeeper/2.0 (+https://gitee.com/hejsky/ai-space-keeper)")
-        .build();
-    match agent.get(VERSION_URL).call() {
-        Ok(resp) => resp
-            .into_string()
-            .map_err(|e| format!("读取更新信息失败：{e}")),
-        Err(ureq::Error::Status(code, _)) => Err(format!("更新服务器返回 HTTP {code}，请稍后重试")),
-        Err(e) => Err(format!("网络不可用，无法检测更新：{e}")),
-    }
+    fetch_first_ok(&VERSION_URLS, "更新信息")
 }
 
 /// 把远端 JSON 解析成检查结果；解析失败归为 error 状态
@@ -230,5 +245,22 @@ mod tests {
             r.download_url.as_deref(),
             Some("https://gitee.com/hejsky/ai-space-keeper")
         );
+    }
+
+    #[test]
+    fn server_source_comes_before_repo_fallback() {
+        assert_eq!(VERSION_URLS.len(), 2, "版本清单应有主备两个源");
+        assert!(VERSION_URLS[0].starts_with("https://update.spacekeeper.cn/"), "主源应为自有服务器");
+        assert!(VERSION_URLS[0].ends_with("/update/version.json"));
+        assert!(VERSION_URLS[1].starts_with("https://gitee.com/"), "备源应为 Gitee 仓库");
+        assert!(VERSION_URLS[1].ends_with("/raw/master/app/version.json"));
+    }
+
+    #[test]
+    fn fetch_first_ok_reports_every_source_on_failure() {
+        let err = fetch_first_ok(&[], "更新信息").expect_err("空源列表应报错");
+        assert!(err.contains("所有更新信息更新源均不可达"), "错误信息应可展示：{err}");
+        let err = fetch_first_ok(&["https://127.0.0.1:1/none.json"], "更新信息").expect_err("不可达源应报错");
+        assert!(err.contains("https://127.0.0.1:1/none.json"), "错误信息应包含各源原因：{err}");
     }
 }

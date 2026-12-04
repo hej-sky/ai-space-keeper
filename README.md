@@ -32,6 +32,8 @@ AI 空间管家做三件事：
 - **中文解释与关联**：识别缓存/会话/工作区/历史，反显关联项目、原文件、会话标题
 - **安全清理**：默认移入回收站；二次确认；已转移的目录联接自动跳过
 - **空间搬家**：`robocopy` 搬到其他盘 + 原位置建目录联接；支持只建链接、还原、失败自动回滚
+- **规则与技能（桌面版）**：按工具体检常用规则文件（CLAUDE.md、`.cursor/rules`、`user_rules` 等）的本机配置状态，附技能推荐；只读不写
+- **AI 建议（桌面版）**：扫描完成后自动给出 3~5 条中文建议（可清理大项、可搬家项、注意事项），纯本地规则引擎
 - **占用检测**（轻量版）：Restart Manager 定位占用进程，一键关闭后重试
 - **操作记录**：扫描/清理/搬家写入 `operations.jsonl`，界面内可查
 - **八套主题**：标准模式（星海 / 琥珀 / 极光 / 晴空）+ 护眼模式（墨夜 / 暖檀 / 苔青 / 素白），默认「星海」
@@ -43,12 +45,12 @@ AI 空间管家做三件事：
 
 | 对&nbsp;比&nbsp;项 | 轻量版（PowerShell） | 桌面版（Tauri 2） |
 |---|---|---|
-| 状态 | 已发布，v2.1.1 | 已发布，2.1.1 |
+| 状态 | 已发布，v2.2.0 | 已发布，2.2.0 |
 | 目录 | `app/` | `desktop/` |
 | 运行 | 双击 `AI-SpaceKeeper.exe` | 已构建 exe：`desktop/app/src-tauri/target/release/ai-spacekeeper.exe` |
 | 依赖 | Windows 自带 PowerShell 5.1 / .NET Framework 4.x | WebView2（Win10/11 自带）；开发需 Rust + MSVC |
 | 界面 | WinForms 自绘深色界面 | HTML/CSS/TS + Tauri |
-| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | Gitee 发行版 `desktop-v2.1.1`（安装包不入库） |
+| 分发 | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | Gitee 发行版 `desktop-v2.2.0`（安装包不入库） |
 | 功能 | 全量（含占用检测、检测更新、转移还原） | 全量（扫描/清理/设置/空间搬家/磁盘盘点/注册表残留） |
 
 两版共享同一份工具库 [`app/Data/tools.json`](app/Data/tools.json)。
@@ -79,9 +81,9 @@ cd ai-space-keeper\app
 desktop\app\src-tauri\target\release\ai-spacekeeper.exe
 ```
 
-也可直接下载安装包（v2.1.1，Windows x64）：
+也可直接下载安装包（v2.2.0，Windows x64）：
 
-https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.1
+https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.2.0
 
 **从源码构建 / 开发预览**：
 

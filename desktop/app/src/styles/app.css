@@ -194,6 +194,104 @@ body.sidebar-resizing {
   padding: 0 6px 10px;
 }
 
+/* 左侧栏底部入口：常用 Skill 推荐 */
+.skills-entry {
+  flex: none;
+  margin: 0 8px 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.skills-entry:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* 常用 Skill 推荐面板：覆盖主内容区 */
+.skills-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.skills-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.skills-head b {
+  color: var(--text-primary);
+}
+
+.skills-head .sp {
+  flex: 1;
+}
+
+.skills-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skill-entry {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+
+.skill-entry-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.skill-entry-info b {
+  color: var(--text-primary);
+  font-size: 13.5px;
+}
+
+.skill-entry-intro {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.skill-entry-act {
+  flex: none;
+}
+
+.skills-foot {
+  flex: none;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
 .tool-row {
   position: relative;
   display: flex;
@@ -275,15 +373,9 @@ body.sidebar-resizing {
   color: var(--accent-secondary);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  padding: 5px 6px;
+  padding: 5px 8px;
   background: var(--bg-secondary);
   transition: background 0.15s, border-color 0.15s;
-}
-
-.tool-row .acts button.mv {
-  color: #fff;
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
 }
 
 .tool-row .acts button:hover {
@@ -291,7 +383,7 @@ body.sidebar-resizing {
   border-color: var(--accent-primary);
 }
 
-/* 侧栏仅 224px：只留 68px 给两个图标按钮，其余宽度留给工具名，避免被压成「C…」 */
+/* 侧栏仅 224px：给「☰ 操作」按钮留 68px，其余宽度留给工具名，避免被压成「C…」 */
 .tool-row:hover .nm,
 .tool-row.selected .nm {
   padding-right: 68px;
@@ -1874,4 +1966,326 @@ tr.scanning td {
 .hint:hover {
   color: var(--text-primary);
   border-color: var(--accent-primary);
+}
+
+/* ==========================================================
+   扫描建议条（AI 建议 v1）+ 规则与技能页
+   ========================================================== */
+
+/* 建议条：统计区下方，随扫描完成出现 */
+.advice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+}
+
+.advice-ico {
+  flex: none;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.advice-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.advice-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.advice-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  position: relative;
+  top: -1px;
+}
+
+.advice-dot.clean {
+  background: var(--risk-safe);
+}
+
+.advice-dot.confirm {
+  background: var(--risk-confirm);
+}
+
+.advice-dot.move {
+  background: var(--accent-primary);
+}
+
+.advice-dot.caution {
+  background: var(--risk-notice);
+}
+
+.advice-dot.info {
+  background: var(--text-muted);
+}
+
+/* 规则与技能对话框：三页签 + 卡片式分组（复用 .rules-row / .skill-tips / .doc-rows） */
+/* 窗口矮时由弹窗内部滚动；禁止 .disk-list 与卡片被 flex 压缩导致行内容被裁切 */
+.dialog.rules .dlg-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.dialog.rules .dlg-title,
+.dialog.rules .dlg-foot {
+  flex: none;
+}
+
+.dialog.rules .disk-list {
+  flex: none;
+}
+
+.rules-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.rules-tab {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rules-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.rules-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+
+.rules-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+}
+
+.rules-card-head b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tool-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 132px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+.tool-menu button {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tool-menu button:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+}
+
+.tool-menu button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.doc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
+.doc-row b {
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.doc-url {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.doc-row .mbtn {
+  flex: none;
+}
+
+.rules-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 11px 14px;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.rules-rows .rules-row:last-child {
+  border-bottom: none;
+}
+
+.rules-info {
+  flex: 1;
+  min-width: 260px;
+}
+
+.rules-info b {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.rules-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.rules-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+  line-height: 1.55;
+}
+
+.rules-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 1px;
+}
+
+.rules-meta .risk {
+  min-width: 62px;
+  text-align: center;
+}
+
+.rules-size {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 64px;
+  text-align: right;
+}
+
+.rules-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.rules-act {
+  min-width: 76px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.skill-tips {
+  border-top: 1px dashed var(--border-subtle);
+  background: var(--bg-secondary);
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skill-tips-title {
+  font-size: 12px;
+}
+
+.skill-tip {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  font-size: 12.5px;
+}
+
+.skill-tip b {
+  color: var(--text-primary);
+}
+
+.skill-tip .dim {
+  font-size: 12px;
+}
+
+.skill-how {
+  width: 100%;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.skill-tip a {
+  margin-left: auto;
+  color: var(--accent-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.skill-tip a:hover {
+  text-decoration: underline;
 }

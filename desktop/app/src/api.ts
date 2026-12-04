@@ -2,8 +2,8 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type ScanItem, type ScanProgress, type ToolDbDiff, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
-import { MOCK_DISK_INVENTORY, MOCK_LINK_DIAGNOSES, MOCK_LOGS, MOCK_REGISTRY_RESIDUE, MOCK_TOOLS, mockRegistryCleanReport, mockScanItems } from "./mock";
+import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type CommonSkillEntry, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type RuleToolReport, type ScanItem, type ScanProgress, type Suggestion, type ToolDbDiff, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
+import { MOCK_COMMON_SKILLS, MOCK_DISK_INVENTORY, MOCK_LINK_DIAGNOSES, MOCK_LOGS, MOCK_REGISTRY_RESIDUE, MOCK_RULE_REPORTS, MOCK_TOOLS, mockRegistryCleanReport, mockScanItems, mockSuggestions } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -77,6 +77,27 @@ export async function scanTools(toolIds: string[], cb: ScanCallbacks = {}): Prom
 export async function cancelScan(): Promise<void> {
   if (!isTauri) return;
   await invoke("cancel_scan");
+}
+
+// ============================================================
+// 规则与技能（只读体检）+ 扫描建议（离线规则引擎）
+// ============================================================
+/** 规则文件体检 + 技能推荐（只读；浏览器预览返回模拟数据） */
+export async function listRuleFiles(): Promise<RuleToolReport[]> {
+  if (!isTauri) return MOCK_RULE_REPORTS;
+  return invoke<RuleToolReport[]>("list_rule_files");
+}
+
+/** 常用 Skill 推荐清单（随工具库远端覆盖层更新；浏览器预览返回模拟数据） */
+export async function listCommonSkills(): Promise<CommonSkillEntry[]> {
+  if (!isTauri) return MOCK_COMMON_SKILLS;
+  return invoke<CommonSkillEntry[]>("list_common_skills");
+}
+
+/** 扫描建议（纯本地规则引擎；浏览器预览用同规则的前端模拟实现） */
+export async function generateSuggestions(items: ScanItem[]): Promise<Suggestion[]> {
+  if (!isTauri) return mockSuggestions(items);
+  return invoke<Suggestion[]>("generate_suggestions", { items });
 }
 
 export async function cleanItems(paths: string[]): Promise<CleanResult> {

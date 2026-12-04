@@ -1,12 +1,12 @@
 {
-  "version": "2.1.1",
-  "desktopVersion": "2.1.1",
+  "version": "2.2.0",
+  "desktopVersion": "2.2.0",
   "url": "https://gitee.com/hejsky/ai-space-keeper",
   "zip": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/AI-SpaceKeeper-Green.zip",
-  "notes": "轻量版 2.1.1：窄窗工具栏改为 4+4 等宽网格（修复最小宽度下按钮被裁切）、默认窗口尺寸与最小尺寸一致（1000×640）",
-  "desktopNotes": "桌面版 2.1.1：修复「建议确认」风险徽章边线、窄窗工具栏改为 4+4 等宽网格、默认窗口尺寸与最小尺寸一致（980×620）",
+  "notes": "轻量版 2.2.0：共享工具库新增规则文件/技能推荐/官方文档链接数据与常用 Skill 清单（扫描与清理逻辑不变）",
+  "desktopNotes": "桌面版 2.2.0：新增规则与技能体检（按工具一对一页签）、工具行「☰ 操作」菜单（扫描/转移/规则/技能/文档）、常用 Skill 推荐面板、扫描建议条、自建服务器主备更新源；生产模式禁用右键菜单",
   "downloads": {
-    "windows": "https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.1.1",
+    "windows": "https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.2.0",
     "linux": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.0.0-linux-amd64.deb"
   }
 }

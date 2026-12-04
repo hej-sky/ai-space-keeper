@@ -1,6 +1,7 @@
-//! 工具库远程更新：拉取 Gitee master 上的 `tools.json`，与内置库对比后由用户确认应用。
+//! 工具库远程更新：拉取远端 `tools.json`，与内置库对比后由用户确认应用。
 //!
 //! 设计要点（对齐 update.rs）：
+//! - 更新源按优先级排列：自有服务器 → Gitee 仓库回退，主源不可达自动换源；
 //! - 「检查」（diff）与「应用」（落盘）拆成两个命令，应用前必须经过前端确认；
 //! - 网络失败 / 格式异常不当作命令错误，而是 `status = "error"` + 可展示的中文 message；
 //! - diff 与覆盖合并都是纯函数，有单测；
@@ -8,13 +9,17 @@
 //!   「内置 → 远端覆盖 → 用户自定义」的顺序合并（用户自定义优先级最高）。
 
 use serde::Serialize;
-use std::time::Duration;
 
 use spacekeeper_core::ToolDatabase;
 
-/// 与旧版 PowerShell 客户端共用同一份仓库工具库，工具定义提交进 master 即可下发
-const TOOL_DB_URL: &str = "https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json";
-const REQUEST_TIMEOUT_SECS: u64 = 8;
+use super::update::fetch_first_ok;
+
+/// 工具库源，按优先级排列：服务器的 tools.json 为仓库正本原样拷贝，
+/// Gitee master 与旧版 PowerShell 客户端共用，工具定义提交进 master 即可下发
+const TOOL_DB_URLS: [&str; 2] = [
+    "https://update.spacekeeper.cn/update/tools.json",
+    "https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json",
+];
 /// 与 lib.rs 使用同一相对路径（同在 src-tauri/src/ 下），二进制内只嵌入一份
 pub const BUILTIN_TOOLS: &str = include_str!("../../../../app/Data/tools.json");
 /// 远端工具库数量上限：超过视为异常内容，拒绝下载
@@ -69,13 +74,17 @@ fn display(t: &spacekeeper_core::ToolDef) -> String {
     format!("{}（{}）", t.name, t.id)
 }
 
-/// 按 id 覆盖合并：同名工具用 extra 的定义替换 base，新工具追加
+/// 按 id 覆盖合并：同名工具用 extra 的定义替换 base，新工具追加；
+/// extra 携带常用 Skill 清单时整表覆盖，未携带则保留 base（内置）
 pub fn merge_override(base: &mut ToolDatabase, extra: ToolDatabase) {
     for t in extra.tools {
         match base.tools.iter_mut().find(|b| b.id == t.id) {
             Some(slot) => *slot = t,
             None => base.tools.push(t),
         }
+    }
+    if !extra.common_skills.is_empty() {
+        base.common_skills = extra.common_skills;
     }
 }
 
@@ -95,17 +104,10 @@ fn validate(db: &ToolDatabase) -> Result<(), String> {
     Ok(())
 }
 
-/// 拉取远端工具库（同步阻塞，调用方须放在 spawn_blocking 里）
+/// 拉取远端工具库：主源（自有服务器）失败自动回退 Gitee
+/// （同步阻塞，调用方须放在 spawn_blocking 里）
 fn fetch_tool_db() -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .user_agent("AI-SpaceKeeper/2.1 (+https://gitee.com/hejsky/ai-space-keeper)")
-        .build();
-    match agent.get(TOOL_DB_URL).call() {
-        Ok(resp) => resp.into_string().map_err(|e| format!("读取工具库失败：{e}")),
-        Err(ureq::Error::Status(code, _)) => Err(format!("工具库服务器返回 HTTP {code}，请稍后重试")),
-        Err(e) => Err(format!("网络不可用，无法检查工具库更新：{e}")),
-    }
+    fetch_first_ok(&TOOL_DB_URLS, "工具库")
 }
 
 /// 解析远端 JSON 并与内置库对比；解析/校验失败归为 error 状态
@@ -219,6 +221,24 @@ mod tests {
     }
 
     #[test]
+    fn merge_override_carries_common_skills_only_when_present() {
+        let base_json = r#"{"tools":[],"commonSkills":[{"name":"内置A","intro":"","kind":"builtin","target":"a"}]}"#;
+        let mut base = db_of(base_json);
+        // 远端未带 commonSkills：保留内置
+        merge_override(&mut base, db_of(r#"{"tools":[]}"#));
+        assert_eq!(base.common_skills.len(), 1, "远端未带清单时应保留内置");
+        // 远端带了：整表覆盖
+        merge_override(
+            &mut base,
+            db_of(
+                r#"{"tools":[],"commonSkills":[{"name":"远端B","intro":"","kind":"link","target":"https://example.com"}]}"#,
+            ),
+        );
+        assert_eq!(base.common_skills.len(), 1);
+        assert_eq!(base.common_skills[0].name, "远端B");
+    }
+
+    #[test]
     fn diff_detects_add_remove_change() {
         let builtin = db_of(BUILTIN_TOOLS);
         // 构造远端：删除末尾一个工具 + 改第一个工具的名称
@@ -254,5 +274,14 @@ mod tests {
     fn interpret_tolerates_bom() {
         let with_bom = format!("\u{feff}{}", BUILTIN_TOOLS);
         assert_eq!(interpret(&with_bom).status, "upToDate");
+    }
+
+    #[test]
+    fn server_source_comes_before_repo_fallback() {
+        assert_eq!(TOOL_DB_URLS.len(), 2, "工具库应有主备两个源");
+        assert!(TOOL_DB_URLS[0].starts_with("https://update.spacekeeper.cn/"), "主源应为自有服务器");
+        assert!(TOOL_DB_URLS[0].ends_with("/update/tools.json"));
+        assert!(TOOL_DB_URLS[1].starts_with("https://gitee.com/"), "备源应为 Gitee 仓库");
+        assert!(TOOL_DB_URLS[1].ends_with("/raw/master/app/Data/tools.json"));
     }
 }

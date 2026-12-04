@@ -23,6 +23,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 pub mod update;
+pub mod suggestions;
 
 // ============================================================
 // 数据模型：与 app/Data/tools.json 及 custom-tools.json 对齐
@@ -33,6 +34,24 @@ pub mod update;
 pub struct ToolDatabase {
     #[serde(default)]
     pub tools: Vec<ToolDef>,
+    /// 全局常用 Skill 推荐清单（可选；builtin 条目 target 为应用数据目录 skills/ 下的子目录名，
+    /// link 条目 target 为下载地址；仅展示与打开，不自动写入任何文件）
+    #[serde(default)]
+    pub common_skills: Vec<CommonSkillDef>,
+}
+
+/// 常用 Skill 推荐条目：kind = "builtin"（本地包内置）或 "link"（外部下载地址）
+#[derive(Debug, Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CommonSkillDef {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub intro: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub target: String,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -52,6 +71,15 @@ pub struct ToolDef {
     /// 临时/缓存类目录：扫描时单独归类为「临时文件」，默认需用户确认才可清理
     #[serde(default)]
     pub temp_paths: Vec<PathDef>,
+    /// 该工具常见规则文件声明（可选；规则与技能页的只读体检数据源）
+    #[serde(default)]
+    pub rules_files: Vec<RuleFileDef>,
+    /// 常用技能/规则推荐条目（可选；仅展示与指引，不自动写入）
+    #[serde(default)]
+    pub skill_tips: Vec<SkillTipDef>,
+    /// 官方文档链接（可选；「文档」行内面板数据源，人工维护、随远端覆盖层更新）
+    #[serde(default)]
+    pub related_links: Vec<RelatedLinkDef>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -78,8 +106,47 @@ pub struct PathDef {
     pub note: String,
 }
 
+/// 规则文件声明：path 使用与 paths.resolve 相同的 %VAR% 宏语法
+#[derive(Debug, Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleFileDef {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub purpose: String,
+    #[serde(default)]
+    pub guide: String,
+}
+
+/// 技能推荐条目：仅展示与指引，不自动写入任何文件
+#[derive(Debug, Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillTipDef {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub purpose: String,
+    #[serde(default)]
+    pub how_to: String,
+    #[serde(default)]
+    pub link: Option<String>,
+}
+
+/// 官方文档链接条目：仅展示与跳转，不自动写入任何文件
+#[derive(Debug, Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RelatedLinkDef {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+}
+
 /// 输出条目：字段与 PowerShell 版 Scan-AIToolStorage 的 JSON 结构一一对应
-#[derive(Debug, Serialize, Clone)]
+/// （作为 Tauri 命令 generate_suggestions 的入参，因此同时派生 Deserialize）
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanItem {
     pub path: String,
@@ -364,6 +431,11 @@ fn resolve_macros(raw: &str) -> String {
     } else {
         expanded.replace('\\', "/")
     }
+}
+
+/// 对外暴露的路径模板展开（%VAR% 宏），语义与扫描一致；规则文件页等外部模块复用
+pub fn expand_path(raw: &str) -> String {
+    resolve_macros(raw)
 }
 
 #[cfg(windows)]
@@ -1209,6 +1281,8 @@ pub struct ToolSummary {
     pub platforms: Vec<String>,
     pub installed: bool,
     pub path_count: usize,
+    /// 工具根目录（第一个 directory 型安装检测路径展开），用于「转移」预填；取不到为 None
+    pub root_path: Option<String>,
 }
 
 /// 读取并解析 tools.json（自动去掉 BOM）
@@ -1226,6 +1300,10 @@ pub fn parse_database(raw: &str) -> Result<ToolDatabase, String> {
 /// 合并自定义工具到基础库
 pub fn merge_database(base: &mut ToolDatabase, extra: ToolDatabase) {
     base.tools.extend(extra.tools);
+    // 自定义层也允许携带常用 Skill 清单；未携带时保留下层
+    if !extra.common_skills.is_empty() {
+        base.common_skills = extra.common_skills;
+    }
 }
 
 /// 生成工具列表摘要
@@ -1239,6 +1317,12 @@ pub fn list_tools(db: &ToolDatabase) -> Vec<ToolSummary> {
             platforms: t.platforms.clone(),
             installed: tool_installed(t),
             path_count: t.paths.len(),
+            root_path: t
+                .install_checks
+                .iter()
+                .find(|c| c.kind == "directory")
+                .map(|c| expand_path(&c.path))
+                .filter(|p| !p.trim().is_empty() && !p.contains('%')),
         })
         .collect()
 }
@@ -1308,6 +1392,9 @@ mod tests {
                 risk: String::new(), // 留空应默认 safe-but-check
                 note: String::new(),
             }],
+            rules_files: Vec::new(),
+            skill_tips: Vec::new(),
+            related_links: Vec::new(),
         };
         let items = scan_tool_items(&tool);
         let hit = items
@@ -1339,6 +1426,9 @@ mod tests {
                 note: String::new(),
             }],
             temp_paths: Vec::new(),
+            rules_files: Vec::new(),
+            skill_tips: Vec::new(),
+            related_links: Vec::new(),
         };
         let items = scan_tool_items(&tool);
         assert!(items.iter().all(|i| i.purpose != "临时文件"));

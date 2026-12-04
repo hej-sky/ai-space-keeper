@@ -27,6 +27,8 @@ desktop/app/src-tauri/gen/
 
 # 桌面版安装包（通过 Gitee 发行版分发，不入库；绿色包在 dist 根目录仍需入库）
 dist/v2.1.0-win/
+# 自有服务器发布同步的临时产物（scripts/publish-server.ps1 生成，不入库）
+dist/server-release/
 
 # AI 编码助手工作目录
 .trae/

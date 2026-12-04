@@ -246,6 +246,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 | 需求 | 改哪里 |
 |---|---|
 | 新增/修正某款 AI 工具的路径 | `app/Data/tools.json`（必要时同步 `app/Private/ToolDatabase.ps1`），然后重编桌面版 |
+| 定期核对工具库数据是否过时 | 按 `docs/项目说明.md` 8.4「工具库巡检流程」执行（信源在 relatedLinks 字段里） |
 | 调整风险判断规则 | 轻量版 `app/Private/Helpers.ps1`；桌面版 `desktop/core/src/lib.rs` 的 `rules()` / `assess()` |
 | 调整路径中文解释 | 轻量版 `Get-PathDescription`；桌面版 `path_description()` |
 | 调整关联反显 | 轻量版 `Get-PathAssociation`；桌面版 `path_association()` |
@@ -253,7 +254,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 | 改主题 | 轻量版 `$script:ThemeDefs` + `Apply-Theme`；桌面版 `styles/tokens.css` + `THEMES` |
 | 改空间搬家逻辑 | `desktop/app/src-tauri/src/transfer.rs`（+ `src/transfer.ts` 交互） |
 | 改轻量版转移目录 | `app/Private/Helpers.ps1` 的 `Move-ToLinkedLocation` / `New-DirectoryJunction` |
-| 改发布流程 | `app/build-exe.ps1`、`app/version.json`、`dist/`（注意版本号一致性） |
+| 改发布流程 | `app/build-exe.ps1`、`app/version.json`、`dist/`、`scripts/publish-server.ps1`（自有服务器主备源，见 docs/项目说明.md 8.3；注意版本号一致性） |
 
 ---
 

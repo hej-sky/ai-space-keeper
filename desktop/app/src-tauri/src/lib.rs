@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 mod links;
 mod disk;
 mod registry;
+mod rules;
 mod transfer;
 mod update;
 mod tool_db;
@@ -59,6 +60,51 @@ fn remote_tools_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("settings.json"))
+}
+
+// ============================================================
+// 常用 Skill 推荐（全局清单，随工具库远端覆盖层更新）
+// ============================================================
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommonSkillEntry {
+    pub name: String,
+    pub intro: String,
+    /// "builtin"（本地包内置）或 "link"（外部下载地址）
+    pub kind: String,
+    /// builtin: 应用数据目录 skills/ 下的子目录名；link: 下载地址 URL
+    pub target: String,
+    /// 仅 builtin：本地目录是否已放入
+    pub exists: Option<bool>,
+    /// 仅 builtin：绝对路径，用于「打开目录」
+    pub abs_path: Option<String>,
+}
+
+/// 只读枚举常用 Skill 清单；builtin 条目检查 skills/ 目录真实存在性
+#[tauri::command]
+fn list_common_skills(app: tauri::AppHandle) -> Result<Vec<CommonSkillEntry>, String> {
+    let db = load_database(&app)?;
+    let skills_dir = data_dir(&app)?.join("skills");
+    Ok(db
+        .common_skills
+        .iter()
+        .map(|s| {
+            let (exists, abs_path) = if s.kind == "builtin" {
+                let p = skills_dir.join(&s.target);
+                (Some(p.is_dir()), Some(p.to_string_lossy().to_string()))
+            } else {
+                (None, None)
+            };
+            CommonSkillEntry {
+                name: s.name.clone(),
+                intro: s.intro.clone(),
+                kind: s.kind.clone(),
+                target: s.target.clone(),
+                exists,
+                abs_path,
+            }
+        })
+        .collect())
 }
 
 fn log_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -216,6 +262,29 @@ async fn scan_tools(
 #[tauri::command]
 fn cancel_scan(state: State<'_, AppState>) {
     state.cancel.store(true, Ordering::Relaxed);
+}
+
+// ============================================================
+// 规则与技能（只读体检）+ 扫描建议（离线规则引擎）
+// ============================================================
+#[tauri::command]
+fn list_rule_files(state: State<'_, AppState>) -> Result<Vec<rules::RuleToolReport>, String> {
+    let db = state.db.lock().map_err(|_| "工具库锁定失败")?;
+    Ok(rules::list_rule_files(&db))
+}
+
+#[tauri::command]
+fn generate_suggestions(
+    state: State<'_, AppState>,
+    items: Vec<core::ScanItem>,
+) -> Result<Vec<core::suggestions::Suggestion>, String> {
+    let db = state.db.lock().map_err(|_| "工具库锁定失败")?;
+    let names: std::collections::HashMap<String, String> = db
+        .tools
+        .iter()
+        .map(|t| (t.id.clone(), t.name.clone()))
+        .collect();
+    Ok(core::suggestions::generate_suggestions(&items, &names))
 }
 
 // ============================================================
@@ -452,13 +521,16 @@ fn add_custom_tool(
             note: "用户自定义目录：请确认内容后再清理".to_string(),
         }],
         temp_paths: Vec::new(),
+        rules_files: Vec::new(),
+        skill_tips: Vec::new(),
+        related_links: Vec::new(),
     };
 
     let custom_path = custom_tools_path(&app)?;
     let mut custom = if custom_path.is_file() {
-        core::load_database(&custom_path).unwrap_or(core::ToolDatabase { tools: Vec::new() })
+        core::load_database(&custom_path).unwrap_or(core::ToolDatabase { tools: Vec::new(), common_skills: Vec::new() })
     } else {
-        core::ToolDatabase { tools: Vec::new() }
+        core::ToolDatabase { tools: Vec::new(), common_skills: Vec::new() }
     };
     custom.tools.push(tool.clone());
     let raw = serde_json::to_string_pretty(&custom).map_err(|e| e.to_string())?;
@@ -476,6 +548,7 @@ fn add_custom_tool(
         platforms: vec![std::env::consts::OS.to_string()],
         installed: true,
         path_count: 1,
+        root_path: Some(path),
     })
 }
 
@@ -682,6 +755,9 @@ pub fn run() {
             get_tools,
             scan_tools,
             cancel_scan,
+            list_rule_files,
+            list_common_skills,
+            generate_suggestions,
             get_settings,
             save_settings,
             clean_items,
