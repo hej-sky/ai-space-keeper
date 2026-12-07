@@ -680,6 +680,7 @@ function rowHtml(node: TreeNode): string {
   const cls = [
     state.selectedKey === node.key ? "selected" : "",
     isLocked(item) ? "locked" : "",
+    node.isTool ? "root-row" : "",
   ]
     .filter(Boolean)
     .join(" ");

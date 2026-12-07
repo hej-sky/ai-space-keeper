@@ -116,7 +116,7 @@ public class AiskMenuRenderer : ToolStripProfessionalRenderer {
         base.OnRenderItemText(e);
     }
 }
-'@ -ErrorAction SilentlyContinue
+'@ -ReferencedAssemblies @('System.dll', 'System.Drawing', 'System.Windows.Forms') -ErrorAction Stop
 
 # 菜单换肤：把当前主题色喂给渲染器（menuTools / ctxMenu 创建后与 Apply-Theme 里都会调用）
 function Set-MenuTheme {
@@ -125,9 +125,15 @@ function Set-MenuTheme {
             $T.Border.R, $T.Border.G, $T.Border.B, $T.Text.R, $T.Text.G, $T.Text.B,
             $T.TextDim.R, $T.TextDim.G, $T.TextDim.B, $T.Accent.R, $T.Accent.G, $T.Accent.B)
         foreach ($m in @($menuTools, $ctxMenu)) {
-            if ($m) { $m.Renderer = New-Object AiskMenuRenderer; [void]$m.Invalidate() }
+            if ($m) {
+                $m.Renderer = New-Object AiskMenuRenderer
+                [void]$m.Invalidate()
+            }
         }
-    } catch { }
+        Log "菜单深色渲染器已应用"
+    } catch {
+        Log "Set-MenuTheme 失败：$($_.Exception.Message)（菜单回退系统白底）"
+    }
 }
 
 # 让最后一个「可见」列自动补足客户区宽度，避免表头/行右侧露出原生白块。
@@ -215,6 +221,34 @@ function Update-TabStripMask($form) {
 # 统一美化弹窗 ListView：深色自绘表头与行（体检 / Skill 推荐弹窗用；原生白表头与深色主题不搭）
 function Set-LvStyle($lv) {
     $lv.OwnerDraw = $true
+    # 双缓冲：消除 hover 增量重绘时的系统擦除闪烁（DoubleBuffered 为 protected，反射开启）
+    try {
+        $pb = $lv.GetType().GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic')
+        if ($pb) { $pb.SetValue($lv, $true, $null) }
+    } catch { }
+    # hover 追踪：实验证实 OwnerDraw 重绘的 ItemState 不含 Hot 标志（恒为 False），
+    # 且 Windows 对 hot 行只做脏区增量重绘（DrawSubItem 仅触发首列），部分列停留在系统
+    # hot 样式帧上 → 用户看到「hover 后文字消失、移开才恢复」。因此用 MouseMove 自行
+    # 追踪悬停行，变化时失效整行逼出完整重绘（全部列的 DrawSubItem 都会触发）。
+    if (-not $script:lvHoverState) { $script:lvHoverState = @{} }
+    $script:lvHoverState[$lv] = -1
+    $lv.Add_MouseMove({
+        param($s, $e)
+        $it = $s.GetItemAt($e.X, $e.Y)
+        $idx = if ($it) { $it.Index } else { -1 }
+        $cur = $script:lvHoverState[$s]
+        if ($idx -ne $cur) {
+            if ($cur -ge 0 -and $cur -lt $s.Items.Count) { $s.Invalidate($s.Items[$cur].Bounds) }
+            if ($idx -ge 0 -and $it) { $s.Invalidate($it.Bounds) }
+            $script:lvHoverState[$s] = $idx
+        }
+    })
+    $lv.Add_MouseLeave({
+        param($s, $e)
+        $cur = $script:lvHoverState[$s]
+        if ($cur -ge 0 -and $cur -lt $s.Items.Count) { $s.Invalidate($s.Items[$cur].Bounds) }
+        $script:lvHoverState[$s] = -1
+    })
     # Resize 可能早于本函数绑定（控件先加入容器完成了布局），因此额外在句柄创建后补一次
     $lv.Add_Resize({ Sync-LvColumns $this })
     $lv.Add_HandleCreated({
@@ -254,18 +288,24 @@ function Set-LvStyle($lv) {
         param($s, $e)
         if ($e.ItemIndex -lt 0) { return }
         $sel = (($e.State -band [System.Windows.Forms.ListViewItemStates]::Selected) -ne 0)
-        $b = New-Object System.Drawing.SolidBrush($(if ($sel) { $T.SelBg } else { $T.Surface2 }))
+        $hov = ($script:lvHoverState[$s] -eq $e.ItemIndex)
+        $b = New-Object System.Drawing.SolidBrush($(if ($sel) { $T.SelBg } elseif ($hov) { $T.ScanBg } else { $T.Surface2 }))
         $e.Graphics.FillRectangle($b, $e.Bounds)
         $b.Dispose()
     })
     $lv.Add_DrawSubItem({
         param($s, $e)
         $sel = (($e.ItemState -band [System.Windows.Forms.ListViewItemStates]::Selected) -ne 0)
-        $b = New-Object System.Drawing.SolidBrush($(if ($sel) { $T.SelBg } else { $T.Surface2 }))
+        $hov = ($script:lvHoverState[$s] -eq $e.Item.Index)
+        $b = New-Object System.Drawing.SolidBrush($(if ($sel) { $T.SelBg } elseif ($hov) { $T.ScanBg } else { $T.Surface2 }))
         $e.Graphics.FillRectangle($b, $e.Bounds)
         $b.Dispose()
         $txt = $(if ($e.SubItem) { $e.SubItem.Text } else { '' })
         $col = $(if ($sel) { [System.Drawing.Color]::White } elseif ($e.SubItem) { $e.SubItem.ForeColor } else { $e.Item.ForeColor })
+        # hover 重绘路径下 SubItem.ForeColor 可能返回空色（A=0），画出来文字不可见；兜底到行色/正文色
+        if ($col.IsEmpty) {
+            $col = $(if ($e.Item -and -not $e.Item.ForeColor.IsEmpty) { $e.Item.ForeColor } else { $T.Text })
+        }
         $r = [System.Drawing.Rectangle]::new(($e.Bounds.X + 6), $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Width - 8)), $e.Bounds.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $txt, $fontBase, $r, $col,
             ([System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
@@ -897,12 +937,31 @@ $treeItems.Add_DrawNode({
     }
     $clientW = $treeItems.ClientSize.Width
 
-    # 行背景：选中为深蓝，其余为树背景色
+    # 行背景：选中为主题色水平渐变（左 SelBg → 右树背景，对齐桌面端 selected 行渐变）；
+    # hover 行用 ScanBg 高亮；工具根行（Level 0）用 Surface 块增强层级；其余为树背景色
     $isSel = (($e.State -band [System.Windows.Forms.TreeNodeStates]::Selected) -ne 0)
-    $bgColor = if ($isSel) { $T.SelBg } else { $treeItems.BackColor }
-    $bgBrush = New-Object System.Drawing.SolidBrush($bgColor)
-    $g.FillRectangle($bgBrush, 0, $rowTop, $clientW, $rowH)
-    $bgBrush.Dispose()
+    $isHover = ($null -ne $script:hoverNode -and [object]::ReferenceEquals($script:hoverNode, $n) -and -not $isSel)
+    $isRoot = ($n.Level -eq 0)
+    if ($isSel) {
+        $rowRect = [System.Drawing.Rectangle]::new(0, $rowTop, $clientW, $rowH)
+        $gradBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+            $rowRect, $T.SelBg, $treeItems.BackColor, [System.Drawing.Drawing2D.LinearGradientMode]::Horizontal)
+        $g.FillRectangle($gradBrush, 0, $rowTop, $clientW, $rowH)
+        $gradBrush.Dispose()
+    } else {
+        $rowBg = if ($isHover) { $T.ScanBg }
+                 elseif ($isRoot) { $T.Surface }
+                 else { $treeItems.BackColor }
+        $bgBrush = New-Object System.Drawing.SolidBrush($rowBg)
+        $g.FillRectangle($bgBrush, 0, $rowTop, $clientW, $rowH)
+        $bgBrush.Dispose()
+        # 工具根行底部 1px 分隔线（对齐桌面端 root-row 行的层级分隔）
+        if ($isRoot) {
+            $rootLine = New-Object System.Drawing.Pen($T.Border)
+            $g.DrawLine($rootLine, 0, ($rowTop + $rowH - 1), $clientW, ($rowTop + $rowH - 1))
+            $rootLine.Dispose()
+        }
+    }
     # 选中行左侧 accent 竖条（对齐桌面端 .treegrid tbody tr.selected td:first-child）
     if ($isSel) {
         $selAccent = New-Object System.Drawing.SolidBrush($T.Accent)
@@ -963,6 +1022,25 @@ $treeItems.Add_DrawNode({
              [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor `
              [System.Windows.Forms.TextFormatFlags]::NoPrefix
     [System.Windows.Forms.TextRenderer]::DrawText($g, $n.Text, $font, $textRect, $color, $flags)
+})
+
+# 行 hover 高亮：MouseMove 追踪悬停节点，仅失效新旧两行，避免整树重绘抖动
+$script:hoverNode = $null
+$treeItems.Add_MouseMove({
+    param($s, $e)
+    $n = $treeItems.GetNodeAt($e.Location)
+    if ($n -ne $script:hoverNode) {
+        $old = $script:hoverNode
+        $script:hoverNode = $n
+        try { if ($old -and $old.Bounds.Height -gt 0) { $treeItems.Invalidate($old.Bounds) } } catch { }
+        try { if ($n -and $n.Bounds.Height -gt 0) { $treeItems.Invalidate($n.Bounds) } } catch { }
+    }
+})
+$treeItems.Add_MouseLeave({
+    if ($script:hoverNode) {
+        try { if ($script:hoverNode.Bounds.Height -gt 0) { $treeItems.Invalidate($script:hoverNode.Bounds) } } catch { }
+        $script:hoverNode = $null
+    }
 })
 
 # 详情卡片（Bottom）
@@ -1693,6 +1771,12 @@ $menuTools.Add_Opening({
     $miRemoveCustom.Visible = [bool]$isCustom
     if (-not ($isCustom -or $isTool)) { $e.Cancel = $true }
 })
+# 菜单项行高舒展：统一内距（对齐桌面端菜单的呼吸感）
+foreach ($it in $menuTools.Items) {
+    if ($it -is [System.Windows.Forms.ToolStripMenuItem]) {
+        $it.Padding = New-Object System.Windows.Forms.Padding(2, 5, 8, 5)
+    }
+}
 Set-MenuTheme
 
 $leftHeader = New-Object System.Windows.Forms.Panel
@@ -1735,6 +1819,17 @@ $accentStrip = New-Object System.Windows.Forms.Panel
 $accentStrip.Dock = 'Left'
 $accentStrip.Width = 4
 $accentStrip.BackColor = $T.Accent
+# 渐变竖条：Accent → AccentBg 垂直渐变 + 光晕（对齐桌面端 .titlebar-bar 的品牌条语言）
+$accentStrip.Add_Paint({
+    param($s, $e)
+    try {
+        $r = [System.Drawing.Rectangle]::new(0, 0, $s.ClientSize.Width, $s.ClientSize.Height)
+        $gb = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+            $r, $T.Accent, $T.AccentBg, [System.Drawing.Drawing2D.LinearGradientMode]::Vertical)
+        $e.Graphics.FillRectangle($gb, $r)
+        $gb.Dispose()
+    } catch { }
+})
 $titleBar.Controls.Add($accentStrip)
 
 $lblTitle = New-Object System.Windows.Forms.Label
@@ -5839,18 +5934,22 @@ public class GuiCap {
                             $menuTools.Show($lstTools, (New-Object System.Drawing.Point(200, 240)))
                             [System.Windows.Forms.Application]::DoEvents()
                             Start-Sleep -Milliseconds 400
+                            [void][System.Windows.Forms.Application]::DoEvents()
+                            # ContextMenuStrip 是分层窗口，PrintWindow 只能打到未合成层（拍出来全白失真）；
+                            # 直接拍菜单所在的真实屏幕区域（含周边上下文，便于核对菜单是否真的弹出）
                             $mh = $menuTools.Handle
                             $mr2 = New-Object GuiCap+RECT
                             [void][GuiCap]::GetWindowRect($mh, [ref]$mr2)
                             $mw2 = $mr2.Right - $mr2.Left; $mh2 = $mr2.Bottom - $mr2.Top
-                            $mbmp = New-Object System.Drawing.Bitmap($mw2, $mh2)
+                            $shotW = [Math]::Min($mw2 + 160, [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width - $mr2.Left)
+                            $shotH = [Math]::Min($mh2 + 160, [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height - $mr2.Top)
+                            if ($shotW -lt 50 -or $shotH -lt 50) { $shotW = $mw2; $shotH = $mh2 }
+                            $mbmp = New-Object System.Drawing.Bitmap($shotW, $shotH)
                             $mg = [System.Drawing.Graphics]::FromImage($mbmp)
-                            $mhdc = $mg.GetHdc()
-                            [void][GuiCap]::PrintWindow($mh, $mhdc, 2)
-                            $mg.ReleaseHdc($mhdc)
+                            $mg.CopyFromScreen($mr2.Left, $mr2.Top, 0, 0, $mbmp.Size)
                             $mbmp.Save(($capPath -replace '\.png$', '.toolmenu.png'), [System.Drawing.Imaging.ImageFormat]::Png)
                             $mg.Dispose(); $mbmp.Dispose()
-                            Log "CAPTURED toolmenu ${mw2}x${mh2}"
+                            Log "CAPTURED toolmenu ${mw2}x${mh2} at ($($mr2.Left),$($mr2.Top)) shot=${shotW}x${shotH}"
                             $menuTools.Close()
                         } else { Log "TOOLMENU SKIP: no installed tool node" }
                     } catch {

@@ -2289,3 +2289,416 @@ tr.scanning td {
 .skill-tip a:hover {
   text-decoration: underline;
 }
+
+/* ==========================================================
+   氛围精修层（UI polish，2026-12）
+   原则：不改布局与交互结构、不硬编码主题色；
+   全部走 tokens.css 语义变量，8 套主题自动适配。
+   顺序在基础规则之后，同优先级规则在此覆盖。
+   ========================================================== */
+
+/* —— 1. 环境光：主区透出两层极淡的主题色光斑 —— */
+body {
+  background:
+    radial-gradient(1100px 520px at 12% -8%,
+      color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent 60%),
+    radial-gradient(900px 500px at 105% 112%,
+      color-mix(in srgb, var(--accent-secondary) 5%, transparent), transparent 55%),
+    var(--bg-primary);
+}
+
+.app,
+.main {
+  background: transparent;
+}
+
+/* —— 2. 细噪点：压住纯色的塑料感（灰度、极低透明度，深浅主题通用） —— */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2000; /* overlay(50) 之上、pointer-events 穿透，只提供统一颗粒质感 */
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* —— 3. 按钮：hover 轻浮起 + 光晕，按压回落 —— */
+.mbtn {
+  transition: color 0.15s, border-color 0.15s, background 0.15s,
+    transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.mbtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent-primary) 14%, transparent);
+}
+
+.mbtn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  box-shadow: none;
+}
+
+.mbtn.primary {
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent-primary) 30%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent);
+}
+
+.mbtn.primary:hover:not(:disabled) {
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--accent-primary) 45%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent);
+}
+
+.mbtn.danger:hover:not(:disabled) {
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+/* —— 4. 侧栏工具行：左缘光条滑入 + 选中光晕 —— */
+.tool-row {
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.tool-row::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 20%;
+  bottom: 20%;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, var(--accent-secondary), var(--accent-primary));
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.tool-row:hover::before {
+  opacity: 0.75;
+  transform: scaleY(1);
+}
+
+.tool-row.selected::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.tool-row:hover {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-primary) 8%, transparent), transparent 80%);
+}
+
+.tool-row.selected {
+  background: linear-gradient(90deg, var(--accent-soft), transparent 85%);
+  border-color: color-mix(in srgb, var(--accent-primary) 35%, var(--border-strong));
+  box-shadow: 0 1px 10px color-mix(in srgb, var(--accent-primary) 10%, transparent);
+}
+
+/* —— 5. 结果树：柔和分隔线 + 斑马纹 + hover 渐变亮起 —— */
+.treegrid tbody td {
+  border-bottom-color: color-mix(in srgb, var(--border-subtle) 72%, transparent);
+}
+
+.treegrid tbody tr {
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.treegrid tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--bg-tertiary) 30%, transparent);
+}
+
+.treegrid tbody tr:hover {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent 65%);
+  box-shadow: none;
+}
+
+.treegrid tbody tr.selected {
+  background: linear-gradient(90deg,
+    var(--accent-soft), color-mix(in srgb, var(--accent-primary) 4%, transparent) 72%);
+}
+
+/* 表头底缘：一缕主题色 hairline */
+.treegrid thead th {
+  border-bottom-color: color-mix(in srgb, var(--accent-primary) 22%, var(--border-subtle));
+}
+
+/* —— 6. 风险徽章：同色 inset 光边（currentColor 自动跟随风险色） —— */
+.risk {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+}
+
+/* —— 7. 对话框：顶部主题色 hairline + 多层景深阴影 —— */
+.dialog {
+  position: relative;
+  box-shadow:
+    var(--shadow),
+    0 24px 64px rgba(0, 0, 0, 0.42),
+    0 0 0 1px color-mix(in srgb, var(--border-strong) 55%, transparent);
+}
+
+.dialog::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent,
+    var(--accent-primary) 28%, var(--accent-secondary) 72%, transparent);
+  opacity: 0.85;
+}
+
+.overlay {
+  backdrop-filter: blur(5px) saturate(1.05);
+}
+
+/* —— 8. 侧栏底部入口：hover 轻浮起 —— */
+.skills-entry {
+  transition: background 0.15s, border-color 0.15s, color 0.15s,
+    transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.skills-entry:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--accent-primary) 12%, transparent);
+}
+
+/* —— 9. 状态栏与空状态 —— */
+.statusbar .right {
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent-secondary) 40%, transparent);
+}
+
+.statbar {
+  background: linear-gradient(180deg, var(--bg-secondary), var(--bg-tertiary));
+}
+
+.empty-mark {
+  animation: empty-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes empty-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+/* —— 10. 无障碍：用户偏好减少动效时全部静止 —— */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================
+   整体美化层（v2，2026-12）
+   统计卡片化 / 品牌标题 / 侧栏造型 / 按钮体系 / 建议条卡片 /
+   根节点行强调。全部走 tokens.css 语义变量，8 套主题自动适配。
+   ========================================================== */
+
+/* —— A. 统计条：卡片化 + 核心数字强调 —— */
+.statbar {
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.statbar > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 80%, transparent);
+  background: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.statbar > span:hover {
+  border-color: color-mix(in srgb, var(--accent-primary) 30%, var(--border-subtle));
+}
+
+.statbar > span b {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.statbar > span .hint {
+  margin-left: 2px;
+}
+
+/* 可释放体积：全局最关键的数字 */
+#statReclaim {
+  color: var(--accent-secondary);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent-secondary) 35%, transparent);
+}
+
+.statbar > span.ok b {
+  color: var(--success);
+}
+
+/* —— B. 标题栏：渐变品牌标题 + 主题色 hairline —— */
+.titlebar {
+  padding: 10px 16px;
+}
+
+.titlebar-bar {
+  height: 36px;
+  width: 4.5px;
+  border-radius: 3px;
+  box-shadow:
+    0 0 16px var(--accent-glow),
+    0 0 4px var(--accent-glow);
+}
+
+.titlebar-text .tt {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  background: linear-gradient(92deg,
+    var(--text-primary) 15%, var(--accent-secondary) 65%, var(--accent-primary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.titlebar-text .st {
+  margin-top: 3px;
+  letter-spacing: 0.3px;
+}
+
+.titlebar {
+  position: relative;
+}
+
+.titlebar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg,
+    var(--accent-primary), var(--accent-secondary) 30%,
+    transparent 70%);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.titlebar .mbtn {
+  border-radius: var(--radius-md);
+}
+
+/* —— C. 侧栏：渐变底 + 徽章点 —— */
+.sidebar {
+  background: linear-gradient(180deg,
+    var(--bg-secondary),
+    color-mix(in srgb, var(--bg-secondary) 86%, var(--bg-primary)));
+}
+
+.tool-row .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+}
+
+.tool-row.installed .dot {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--success) 65%, transparent);
+}
+
+.side-head b {
+  letter-spacing: 0.5px;
+}
+
+/* —— D. 按钮体系：更圆润的胶囊层级 —— */
+.mbtn {
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+}
+
+.mbtn.primary {
+  background: linear-gradient(135deg,
+    var(--accent-primary),
+    color-mix(in srgb, var(--accent-primary) 76%, var(--accent-secondary)));
+  border-color: transparent;
+}
+
+.mbtn.primary:hover:not(:disabled) {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--accent-primary) 92%, var(--accent-secondary)),
+    color-mix(in srgb, var(--accent-primary) 70%, var(--accent-secondary)));
+}
+
+/* —— E. 建议条：卡片化 + 主题色描边 —— */
+.advice {
+  margin: 10px 14px 6px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 26%, var(--border-subtle));
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(90deg, var(--accent-soft), transparent 55%),
+    var(--bg-secondary);
+  box-shadow: 0 2px 14px color-mix(in srgb, var(--accent-primary) 8%, transparent);
+}
+
+.advice-line {
+  line-height: 1.6;
+}
+
+/* —— F. 结果树：工具根行强调 + 体积列强调 —— */
+.treegrid tbody tr.root-row {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--bg-tertiary) 85%, transparent),
+    color-mix(in srgb, var(--bg-tertiary) 30%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--border-strong) 60%, transparent);
+}
+
+.treegrid tbody tr.root-row td {
+  border-bottom-color: var(--border-strong);
+}
+
+.treegrid tbody tr.root-row .node-label {
+  font-size: 14.5px;
+  letter-spacing: 0.2px;
+}
+
+.treegrid tbody tr.root-row .node-sub {
+  color: var(--accent-secondary);
+  opacity: 0.9;
+}
+
+.treegrid td.num {
+  font-weight: 600;
+}
+
+/* —— G. 详情栏与体积条 —— */
+.detailbar {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-soft) 55%, var(--bg-tertiary)),
+    var(--bg-tertiary));
+}
+
+.detailbar .dot {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-primary) 55%, transparent);
+}
+
+.detail-open .vbar .track {
+  border-radius: 999px;
+}
+
+.detail-open .vbar .fill {
+  background: linear-gradient(90deg,
+    var(--accent-primary), var(--accent-secondary));
+  border-radius: 999px;
+}
