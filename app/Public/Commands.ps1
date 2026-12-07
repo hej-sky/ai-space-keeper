@@ -31,14 +31,23 @@ function Update-AIToolDatabase {
     [CmdletBinding()]
     param([switch]$Apply)
     $checkedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-    $url = 'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json'
+    # 主备双源：自建服务器优先，Gitee raw 回退（与桌面版 update/tool_db 同构）
+    $urls = @(
+        'https://update.spacekeeper.cn/update/tools.json',
+        'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json'
+    )
     $errObj = { param($m) [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = $m } }
 
-    try {
-        $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.1 (+https://gitee.com/hejsky/ai-space-keeper)' }
-        $raw = [string]$resp.Content
-    } catch {
-        return & $errObj "网络不可用，无法检查工具库更新：$($_.Exception.Message)"
+    $raw = $null; $lastErr = $null
+    foreach ($u in $urls) {
+        try {
+            $resp = Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.2 (+https://gitee.com/hejsky/ai-space-keeper)' }
+            $raw = [string]$resp.Content
+            break
+        } catch { $lastErr = $_ }
+    }
+    if (-not $raw) {
+        return & $errObj "网络不可用，无法检查工具库更新：$($lastErr.Exception.Message)"
     }
     $raw = $raw.TrimStart([char]0xFEFF).Trim()
     try { $remoteDoc = $raw | ConvertFrom-Json } catch { return & $errObj "远端工具库格式异常，已放弃本次更新" }
@@ -111,10 +120,26 @@ function Get-AIToolDatabase {
             installChecks   = $t.installChecks
             paths           = $t.paths
             officialCleanup = $t.officialCleanup
+            rulesFiles      = $t.rulesFiles
+            skillTips       = $t.skillTips
+            relatedLinks    = $t.relatedLinks
         }
     }
     if ($OnlyInstalled) { $result = $result | Where-Object { $_.installed } }
     return @($result)
+}
+
+function Get-AICommonSkills {
+    <#
+    .SYNOPSIS
+    返回常用 Skill 推荐清单（tools.json 顶层 commonSkills；远端覆盖层整表替换）
+    .DESCRIPTION
+    条目字段：name / intro / kind（builtin/link）/ target（builtin 为本地 skills 子目录名，link 为下载地址）。
+    .OUTPUT PSCustomObject：Skills（条目数组）、Error（中文错误说明或 $null）
+    #>
+    [CmdletBinding()]
+    param()
+    return Get-CommonSkills
 }
 
 function Get-AIToolList {

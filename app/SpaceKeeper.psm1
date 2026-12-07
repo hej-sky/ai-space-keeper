@@ -11,6 +11,7 @@ if (Test-Path -LiteralPath $publicFile) { . $publicFile } else { Write-Error "Mi
 
 Export-ModuleMember -Function @(
     'Get-AIToolDatabase',
+    'Get-AICommonSkills',
     'Get-AIToolList',
     'Scan-AIToolStorage',
     'Clear-AIToolCache',

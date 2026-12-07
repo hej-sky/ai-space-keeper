@@ -260,6 +260,37 @@ function Get-AIToolData {
     } catch { Write-Error "Parse tools.json failed: $_"; return @() }
 }
 
+function Get-CommonSkills {
+    <#
+    .SYNOPSIS
+    读取常用 Skill 推荐清单（tools.json 顶层 commonSkills；远端覆盖层整表替换）
+    .DESCRIPTION
+    条目字段（与桌面版 CommonSkillEntry 一致）：
+    name / intro / kind（builtin/link）/ target（builtin 为本地 skills 子目录名，link 为下载地址）。
+    返回 [pscustomobject]@{ Skills=@(); Error=$null }，异常时 Error 带中文原因。
+    #>
+    $result = @{ Skills = @(); Error = $null }
+    $doc = $null
+    try {
+        $doc = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\Data\tools.json") -Raw -Encoding UTF8) | ConvertFrom-Json
+    } catch {
+        $result.Error = "读取工具库失败：$($_.Exception.Message)"; return [pscustomobject]$result
+    }
+    # 远端覆盖层：带 commonSkills 则整表替换（与工具按 id 覆盖同层优先级）
+    $remotePath = Join-Path $PSScriptRoot "..\Data\remote-tools.json"
+    if (Test-Path -LiteralPath $remotePath) {
+        try {
+            $remoteData = (Get-Content -LiteralPath $remotePath -Raw -Encoding UTF8) | ConvertFrom-Json
+            $prop = $remoteData.PSObject.Properties['commonSkills']
+            if ($prop -and $prop.Value) { $doc = $remoteData }
+        } catch { }
+    }
+    $prop = $doc.PSObject.Properties['commonSkills']
+    if (-not $prop -or -not $prop.Value) { return [pscustomobject]$result }
+    $result.Skills = @($prop.Value)
+    return [pscustomobject]$result
+}
+
 function Test-ToolInstalled {
     param([Parameter(Mandatory)]$Tool)
     if (-not $Tool.installChecks -or $Tool.installChecks.Count -eq 0) { return $false }

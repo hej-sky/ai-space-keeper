@@ -16,6 +16,7 @@
 
     FunctionsToExport = @(
         'Get-AIToolDatabase',
+        'Get-AICommonSkills',
         'Get-AIToolList',
         'Scan-AIToolStorage',
         'Clear-AIToolCache',

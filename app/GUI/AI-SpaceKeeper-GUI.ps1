@@ -40,6 +40,238 @@ public class ConsoleHider {
     } catch {}
 }
 
+# 深色菜单渲染器：ContextMenuStrip 默认白底与主题不搭，用 ProfessionalRenderer 重绘。
+# 颜色放静态类（编译一次），Apply-Theme 时通过 Set() 更新，再刷 renderer 即可换肤。
+Add-Type -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+public static class AiskMenuTheme {
+    public static Color Bg = Color.FromArgb(15, 20, 32);
+    public static Color Hover = Color.FromArgb(30, 58, 138);
+    public static Color Border = Color.FromArgb(42, 53, 80);
+    public static Color Text = Color.FromArgb(232, 237, 245);
+    public static Color TextDim = Color.FromArgb(148, 163, 184);
+    public static Color Accent = Color.FromArgb(59, 130, 246);
+    public static void Set(int bgR, int bgG, int bgB, int hR, int hG, int hB,
+                           int boR, int boG, int boB, int tR, int tG, int tB,
+                           int dR, int dG, int dB, int aR, int aG, int aB) {
+        Bg = Color.FromArgb(bgR, bgG, bgB);
+        Hover = Color.FromArgb(hR, hG, hB);
+        Border = Color.FromArgb(boR, boG, boB);
+        Text = Color.FromArgb(tR, tG, tB);
+        TextDim = Color.FromArgb(dR, dG, dB);
+        Accent = Color.FromArgb(aR, aG, aB);
+    }
+}
+
+public class AiskMenuColors : ProfessionalColorTable {
+    public override Color ToolStripDropDownBackground { get { return AiskMenuTheme.Bg; } }
+    public override Color ToolStripBorder { get { return AiskMenuTheme.Bg; } }
+    public override Color ImageMarginGradientBegin { get { return AiskMenuTheme.Bg; } }
+    public override Color ImageMarginGradientMiddle { get { return AiskMenuTheme.Bg; } }
+    public override Color ImageMarginGradientEnd { get { return AiskMenuTheme.Bg; } }
+    public override Color MenuBorder { get { return AiskMenuTheme.Border; } }
+    public override Color MenuItemBorder { get { return Color.Transparent; } }
+    public override Color MenuItemSelected { get { return AiskMenuTheme.Hover; } }
+    public override Color MenuItemSelectedGradientBegin { get { return AiskMenuTheme.Hover; } }
+    public override Color MenuItemSelectedGradientEnd { get { return AiskMenuTheme.Hover; } }
+    public override Color MenuItemPressedGradientBegin { get { return AiskMenuTheme.Hover; } }
+    public override Color MenuItemPressedGradientEnd { get { return AiskMenuTheme.Hover; } }
+    public override Color SeparatorDark { get { return AiskMenuTheme.Border; } }
+    public override Color SeparatorLight { get { return AiskMenuTheme.Border; } }
+    public override Color CheckBackground { get { return AiskMenuTheme.Hover; } }
+    public override Color CheckSelectedBackground { get { return AiskMenuTheme.Hover; } }
+    public override Color CheckPressedBackground { get { return AiskMenuTheme.Hover; } }
+}
+
+public class AiskMenuRenderer : ToolStripProfessionalRenderer {
+    public AiskMenuRenderer() : base(new AiskMenuColors()) { RoundedEdges = false; }
+    static GraphicsPath RoundRect(Rectangle r, int d) {
+        GraphicsPath p = new GraphicsPath();
+        int dd = d * 2;
+        if (r.Width < dd || r.Height < dd) { p.AddRectangle(r); return p; }
+        p.AddArc(r.X, r.Y, dd, dd, 180, 90);
+        p.AddArc(r.Right - dd, r.Y, dd, dd, 270, 90);
+        p.AddArc(r.Right - dd, r.Bottom - dd, dd, dd, 0, 90);
+        p.AddArc(r.X, r.Bottom - dd, dd, dd, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e) {
+        Rectangle rc = new Rectangle(Point.Empty, e.Item.Size);
+        using (SolidBrush bg = new SolidBrush(AiskMenuTheme.Bg)) { e.Graphics.FillRectangle(bg, rc); }
+        ToolStripMenuItem mi = e.Item as ToolStripMenuItem;
+        if (mi != null && mi.Selected && mi.Enabled) {
+            rc.Inflate(-2, -1);
+            GraphicsPath p = RoundRect(rc, 4);
+            using (SolidBrush hb = new SolidBrush(AiskMenuTheme.Hover)) { e.Graphics.FillPath(hb, p); }
+            p.Dispose();
+        }
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
+        e.TextColor = e.Item.Enabled ? AiskMenuTheme.Text : AiskMenuTheme.TextDim;
+        base.OnRenderItemText(e);
+    }
+}
+'@ -ErrorAction SilentlyContinue
+
+# 菜单换肤：把当前主题色喂给渲染器（menuTools / ctxMenu 创建后与 Apply-Theme 里都会调用）
+function Set-MenuTheme {
+    try {
+        [AiskMenuTheme]::Set($T.Bg.R, $T.Bg.G, $T.Bg.B, $T.SelBg.R, $T.SelBg.G, $T.SelBg.B,
+            $T.Border.R, $T.Border.G, $T.Border.B, $T.Text.R, $T.Text.G, $T.Text.B,
+            $T.TextDim.R, $T.TextDim.G, $T.TextDim.B, $T.Accent.R, $T.Accent.G, $T.Accent.B)
+        foreach ($m in @($menuTools, $ctxMenu)) {
+            if ($m) { $m.Renderer = New-Object AiskMenuRenderer; [void]$m.Invalidate() }
+        }
+    } catch { }
+}
+
+# 让最后一个「可见」列自动补足客户区宽度，避免表头/行右侧露出原生白块。
+# 注意：部分页签在可见列后面追加了 0 宽的隐藏列（只存数据不显示），所以不能直接取 Columns 的最后一列。
+function Sync-LvColumns($lv) {
+    try {
+        $cols = $lv.Columns
+        if ($cols.Count -lt 1) { return }
+        if ($lv.Tag -isnot [hashtable]) { $lv.Tag = @{} }
+        if ($lv.Tag['_colSync']) { return }
+        $client = $lv.ClientSize.Width
+        if ($client -le 0) { return }
+        $last = -1
+        for ($i = ($cols.Count - 1); $i -ge 0; $i--) {
+            if ($cols[$i].Width -gt 0) { $last = $i; break }
+        }
+        if ($last -lt 0) { return }
+        $sum = 0
+        for ($i = 0; $i -lt $cols.Count; $i++) {
+            if ($i -ne $last) { $sum += $cols[$i].Width }
+        }
+        $want = $client - $sum
+        if ($want -lt 40) { $want = 40 }
+        if ($cols[$last].Width -eq $want) { return }
+        # 改列宽可能再次触发 Resize，加个重入锁避免死循环
+        $lv.Tag['_colSync'] = $true
+        try { $cols[$last].Width = $want }
+        finally { $lv.Tag['_colSync'] = $false }
+    } catch { }
+}
+
+# TabControl 的系统页签条只在页签项范围内绘制，右侧空白和底部描边会露出系统灰白底。
+# 保持紧凑页签宽度不变，用同色面板盖住右侧空白和底部描边（选中页签的下划线区域留空）。
+function Add-TabStripMask($tabs, $dlg) {
+    $tabs.Name = 'companionTabs'
+    $mask = New-Object System.Windows.Forms.Panel
+    $mask.Name = 'companionTabMask'
+    $mask.BackColor = $T.Bg
+    $lineL = New-Object System.Windows.Forms.Panel
+    $lineL.Name = 'companionTabLineL'
+    $lineL.BackColor = $T.Border
+    $lineR = New-Object System.Windows.Forms.Panel
+    $lineR.Name = 'companionTabLineR'
+    $lineR.BackColor = $T.Border
+    foreach ($c in @($mask, $lineL, $lineR)) {
+        $dlg.Controls.Add($c)
+        $c.BringToFront()
+    }
+    $dlg.Add_Shown({ Update-TabStripMask $this })
+    $dlg.Add_Resize({ Update-TabStripMask $this })
+    $tabs.Add_SelectedIndexChanged({
+        $f = $this.FindForm()
+        if ($f) { Update-TabStripMask $f }
+    })
+}
+
+# 按当前页签布局重新摆放遮罩，选中页签下方保留强调色下划线
+function Update-TabStripMask($form) {
+    try {
+        $t = $form.Controls | Where-Object { $_.Name -eq 'companionTabs' } | Select-Object -First 1
+        $m = $form.Controls | Where-Object { $_.Name -eq 'companionTabMask' } | Select-Object -First 1
+        $ll = $form.Controls | Where-Object { $_.Name -eq 'companionTabLineL' } | Select-Object -First 1
+        $lr = $form.Controls | Where-Object { $_.Name -eq 'companionTabLineR' } | Select-Object -First 1
+        if (-not ($t -and $m -and $ll -and $lr)) { return }
+        if ($t.TabPages.Count -lt 1) { return }
+        $last = $t.GetTabRect($t.TabPages.Count - 1)
+        if ($last.Width -le 0) { return }
+        $m.Left = $t.Left + $last.Right + 1
+        $m.Top = $t.Top
+        $m.Width = [Math]::Max(0, ($t.Left + $t.Width) - $m.Left)
+        $m.Height = $last.Bottom
+        $sel = $t.GetTabRect($t.SelectedIndex)
+        $lineTop = $t.Top + $last.Bottom - 2
+        $ll.Left = $t.Left
+        $ll.Top = $lineTop
+        $ll.Width = [Math]::Max(0, $sel.Left)
+        $ll.Height = 4
+        $lr.Left = $t.Left + $sel.Right
+        $lr.Top = $lineTop
+        $lr.Width = [Math]::Max(0, $t.Width - $sel.Right)
+        $lr.Height = 4
+    } catch { }
+}
+
+# 统一美化弹窗 ListView：深色自绘表头与行（体检 / Skill 推荐弹窗用；原生白表头与深色主题不搭）
+function Set-LvStyle($lv) {
+    $lv.OwnerDraw = $true
+    # Resize 可能早于本函数绑定（控件先加入容器完成了布局），因此额外在句柄创建后补一次
+    $lv.Add_Resize({ Sync-LvColumns $this })
+    $lv.Add_HandleCreated({
+        try {
+            $ref = $this
+            [void]$ref.BeginInvoke([System.Windows.Forms.MethodInvoker]{ Sync-LvColumns $ref })
+        } catch { }
+    })
+    $lv.Add_DrawColumnHeader({
+        param($s, $e)
+        # 列总宽不满时的右侧空白区也走本事件，e.Header 为 null，同样填深色避免白块
+        $b = New-Object System.Drawing.SolidBrush($T.Surface2)
+        $e.Graphics.FillRectangle($b, $e.Bounds)
+        $b.Dispose()
+        if (-not $e.Header) { return }
+        $r = [System.Drawing.Rectangle]::new(($e.Bounds.X + 6), $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Width - 8)), $e.Bounds.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $fontSmall, $r, $T.TextDim,
+            ([System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
+        $p = New-Object System.Drawing.Pen($T.Border)
+        $e.Graphics.DrawLine($p, $e.Bounds.Left, ($e.Bounds.Bottom - 1), $e.Bounds.Right, ($e.Bounds.Bottom - 1))
+        $p.Dispose()
+        # 最后一列右侧的像素级空隙也补深色（不同 DPI 下表头宽度可能比客户区少 1-2px）
+        $lastVisible = -1
+        for ($i = ($s.Columns.Count - 1); $i -ge 0; $i--) {
+            if ($s.Columns[$i].Width -gt 0) { $lastVisible = $i; break }
+        }
+        if ($e.ColumnIndex -eq $lastVisible) {
+            $gap = $s.ClientSize.Width - $e.Bounds.Right
+            if ($gap -gt 0) {
+                $b2 = New-Object System.Drawing.SolidBrush($T.Surface2)
+                $e.Graphics.FillRectangle($b2, $e.Bounds.Right, $e.Bounds.Top, $gap, $e.Bounds.Height)
+                $b2.Dispose()
+            }
+        }
+    })
+    $lv.Add_DrawItem({
+        param($s, $e)
+        if ($e.ItemIndex -lt 0) { return }
+        $sel = (($e.State -band [System.Windows.Forms.ListViewItemStates]::Selected) -ne 0)
+        $b = New-Object System.Drawing.SolidBrush($(if ($sel) { $T.SelBg } else { $T.Surface2 }))
+        $e.Graphics.FillRectangle($b, $e.Bounds)
+        $b.Dispose()
+    })
+    $lv.Add_DrawSubItem({
+        param($s, $e)
+        $sel = (($e.ItemState -band [System.Windows.Forms.ListViewItemStates]::Selected) -ne 0)
+        $b = New-Object System.Drawing.SolidBrush($(if ($sel) { $T.SelBg } else { $T.Surface2 }))
+        $e.Graphics.FillRectangle($b, $e.Bounds)
+        $b.Dispose()
+        $txt = $(if ($e.SubItem) { $e.SubItem.Text } else { '' })
+        $col = $(if ($sel) { [System.Drawing.Color]::White } elseif ($e.SubItem) { $e.SubItem.ForeColor } else { $e.Item.ForeColor })
+        $r = [System.Drawing.Rectangle]::new(($e.Bounds.X + 6), $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Width - 8)), $e.Bounds.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $txt, $fontBase, $r, $col,
+            ([System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
+    })
+}
+
 # ============ 0. 日志 ============
 $logFile = Join-Path $PSScriptRoot "gui-debug.log"
 "=== GUI Start $(Get-Date) ===" | Out-File $logFile -Encoding UTF8 -Force
@@ -496,6 +728,30 @@ $fh = [Math]::Min(640, [int](($wa.Height - 40) / $script:DpiScale))
 $form.Size = New-Object System.Drawing.Size($fw, $fh)
 $form.MinimumSize = New-Object System.Drawing.Size([Math]::Min(1000, $fw), [Math]::Min(640, $fh))
 
+# 客户区顶部视觉锚点：4px accent 渐变竖条 + glow（对齐桌面端 .titlebar-bar）
+# 原生标题栏是系统非客户区无法自绘，这里在客户区 y=0 画一条，视觉上紧接标题栏蓝横条
+$form.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $clientW = $s.ClientSize.Width
+    if ($clientW -lt 1) { return }
+    # glow：先画一层 16px 宽的半透明 Accent 条（用 Color.FromArgb 45 alpha）
+    try {
+        $glowBrush = New-Object System.Drawing.SolidBrush(
+            [System.Drawing.Color]::FromArgb(45, $T.Accent.R, $T.Accent.G, $T.Accent.B))
+        $g.FillRectangle($glowBrush, 0, 0, 16, 4)
+        $glowBrush.Dispose()
+    } catch { }
+    # 主竖条：4px 宽，Accent 渐变到 AccentBg（从上到下 90°）
+    $mainRect = New-Object System.Drawing.Rectangle(0, 0, 4, 4)
+    if ($mainRect.Width -gt 0 -and $mainRect.Height -gt 0) {
+        $linBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+            $mainRect, $T.Accent, $T.AccentBg, 90)
+        $g.FillRectangle($linBrush, $mainRect)
+        $linBrush.Dispose()
+    }
+})
+
 # 窗口与任务栏图标
 try {
     $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"
@@ -647,6 +903,12 @@ $treeItems.Add_DrawNode({
     $bgBrush = New-Object System.Drawing.SolidBrush($bgColor)
     $g.FillRectangle($bgBrush, 0, $rowTop, $clientW, $rowH)
     $bgBrush.Dispose()
+    # 选中行左侧 accent 竖条（对齐桌面端 .treegrid tbody tr.selected td:first-child）
+    if ($isSel) {
+        $selAccent = New-Object System.Drawing.SolidBrush($T.Accent)
+        $g.FillRectangle($selAccent, 0, $rowTop, 2, $rowH)
+        $selAccent.Dispose()
+    }
 
     $baseLeft = 8 + ($n.Level * 19)
 
@@ -818,9 +1080,27 @@ Update-DetailLayout
 # 顶部区域（Top，最后加 → 优先占位，不会被 Fill 吞掉）
 $topArea = New-Object System.Windows.Forms.Panel
 $topArea.Dock = 'Top'
-$topArea.Height = 105
+$topArea.Height = 143   # 统计 44 + 按钮 57 + 建议条 38 + 余量 4（窄宽两档见 Update-ToolbarMode）
 $topArea.BackColor = $T.Surface
 $rightPanel.Controls.Add($topArea)
+
+# 建议条（Dock=Top；后加的控件占最上，必须先建才能排在 statBar 之下）
+$sugBar = New-Object System.Windows.Forms.Panel
+$sugBar.Dock = 'Top'
+$sugBar.Height = 38
+$sugBar.BackColor = $T.Surface
+$topArea.Controls.Add($sugBar)
+
+$lblSuggest = New-Object System.Windows.Forms.Label
+$lblSuggest.Dock = 'Fill'
+$lblSuggest.BackColor = $T.Surface
+$lblSuggest.ForeColor = $T.TextDim
+$lblSuggest.TextAlign = 'MiddleLeft'
+$lblSuggest.Padding = New-Object System.Windows.Forms.Padding(14, 0, 14, 0)
+$lblSuggest.Font = $fontSmall
+$lblSuggest.AutoEllipsis = $true
+$lblSuggest.Text = ""
+$sugBar.Controls.Add($lblSuggest)
 
 # 统计条（Dock=Top；此处的 $rightW 尚未定义，绝不能用锚点+绝对宽度，否则永远到不了右边缘）
 $statBar = New-Object System.Windows.Forms.Panel
@@ -1006,7 +1286,7 @@ function Update-ToolbarMode {
     $script:ToolbarNarrow = $narrow
     if ($narrow) {
         $btnBar.Height = 100
-        $topArea.Height = 148
+        $topArea.Height = 186
         foreach ($b in @($btnScanAll, $btnStop, $btnSafe, $btnInvert, $btnExpand, $btnOnlyRelated, $btnLog, $btnClean)) {
             $b.Dock = 'Fill'
             $b.Margin = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
@@ -1020,7 +1300,7 @@ function Update-ToolbarMode {
         $gridBtns.Visible = $true
     } else {
         $btnBar.Height = 57
-        $topArea.Height = 105
+        $topArea.Height = 143
         $gridBtns.Visible = $false
         $flowLeftBtns.Visible = $true
         $rightBtns.Visible = $true
@@ -1133,32 +1413,15 @@ $lstTools.Add_AfterSelect({
     # 原逻辑是这里直接调 Start-Scan @($node.Tag.toolId)
 })
 
-# 计算行内「扫描/转移」按钮的矩形区域，给 MouseMove（手型光标）和 MouseDown（命中检测）共用
+# 计算行内「≡ 操作」按钮的矩形区域，给 MouseMove（手型光标）和 MouseDown（命中检测）共用
+# 与桌面版一致：每行只留一个操作按钮，扫描/转移/规则/技能/文档都收进弹出的菜单
 function Get-LineBtnRect([System.Windows.Forms.TreeNode]$node) {
-    if (-not $node -or $node.Tag -isnot [hashtable]) { return $null }
-    $plan = $script:toolPlans[$node.Tag.toolId]
-    $installed = $node.Tag.installed
-    $scanW = 58; $moveW = 58; $gap = 6; $padRight = 8
-    $hasMove = ($installed -and $plan -and $plan.movable)
-    $hasBlock = ($installed -and $plan -and -not $plan.movable)
-    $rightW = $scanW
-    if ($hasMove) { $rightW += $gap + $moveW }
-    elseif ($hasBlock) { $rightW += $gap + 58 }
-    $scanX = $lstTools.ClientSize.Width - $padRight - $rightW
+    if (-not $node -or $node.Tag -isnot [hashtable] -or -not $node.Tag.installed) { return $null }
+    $menuW = 64; $padRight = 8
+    $menuX = $lstTools.ClientSize.Width - $padRight - $menuW
     $top = $node.Bounds.Top
     $h = $node.Bounds.Height
-    # 注意：不能用 New-Object Rectangle($a + $b, $c, ...) —— PowerShell 逗号优先级高于 +，
-    # 会被解析成数组相加并抛 op_Addition 异常。统一用 [类型]::new() 显式调用构造函数。
-    $scanRect = [System.Drawing.Rectangle]::new($scanX, $top, $scanW, $h)
-    $moveRect = $null
-    if ($hasMove) {
-        $moveX = $scanX + $scanW + $gap
-        $moveRect = [System.Drawing.Rectangle]::new($moveX, $top, $moveW, $h)
-    } elseif ($hasBlock) {
-        $moveX = $scanX + $scanW + $gap
-        $moveRect = [System.Drawing.Rectangle]::new($moveX, $top, 58, $h)
-    }
-    return @{ scan=$scanRect; move=$moveRect; hasMove=$hasMove; hasBlock=$hasBlock }
+    return @{ menu = [System.Drawing.Rectangle]::new($menuX, $top, $menuW, $h) }
 }
 
 # 鼠标在行内按钮区域时显示手型光标
@@ -1171,13 +1434,9 @@ $lstTools.Add_MouseMove({
             return
         }
         $rects = Get-LineBtnRect $hit
-        if (-not $rects) { return }
         $onBtn = $false
-        # 扫描进行中按钮为禁用态，不显示手型光标
-        if (-not $script:worker) {
-            if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) { $onBtn = $true }
-            if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y)) { $onBtn = $true }
-        }
+        # 操作进行中按钮为禁用态，不显示手型光标
+        if ($rects -and -not $script:worker -and $rects['menu'].Contains($e.X, $e.Y)) { $onBtn = $true }
         $target = if ($onBtn) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default }
         if ($lstTools.Cursor -ne $target) { $lstTools.Cursor = $target }
     } catch {
@@ -1190,26 +1449,18 @@ $lstTools.Add_MouseLeave({
     if ($lstTools.Cursor -ne [System.Windows.Forms.Cursors]::Default) { $lstTools.Cursor = [System.Windows.Forms.Cursors]::Default }
 })
 
-# 点击工具行右侧的「扫描」/「转移」按钮
+# 点击工具行右侧的「≡ 操作」按钮：弹出操作菜单（扫描/转移/规则/技能/文档）
 $lstTools.Add_MouseDown({
     param($s, $e)
     try {
         $hit = $lstTools.GetNodeAt($e.X, $e.Y)
         if (-not $hit -or $hit.Tag -isnot [hashtable]) { return }
         $rects = Get-LineBtnRect $hit
-        if (-not $rects) { return }
-
-        # 点「扫描」（扫描进行中按钮为禁用态，点了不响应，也不再弹状态栏提示）
-        if ($rects['scan'] -and $rects['scan'].Contains($e.X, $e.Y)) {
-            $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
-            if (-not $script:worker) { Start-Scan @($hit.Tag.toolId) }
-            return
-        }
-        # 点「转移」
-        if ($rects['move'] -and $rects['move'].Contains($e.X, $e.Y) -and $rects['hasMove']) {
-            $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
-            if (-not $script:worker) { Start-ToolMove $hit.Tag.toolId }
-        }
+        if (-not $rects -or -not $rects['menu'].Contains($e.X, $e.Y)) { return }
+        # 先选中该行（菜单按 SelectedNode 取上下文），再在按钮位置弹菜单
+        $script:suppressSelectUntil = [DateTime]::Now.AddMilliseconds(500)
+        $lstTools.SelectedNode = $hit
+        if (-not $script:worker) { $menuTools.Show($lstTools, (New-Object System.Drawing.Point($e.X, $e.Y))) }
     } catch {
         Log "MouseDown 异常: $($_.Exception.Message) @L$($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"
     }
@@ -1228,6 +1479,13 @@ $lstTools.Add_DrawNode({
     $b = New-Object System.Drawing.SolidBrush($bg)
     $g.FillRectangle($b, 0, $rb.Top, $clientW, $rb.Height)
     $b.Dispose()
+    # 选中行左侧 accent 竖条（对齐桌面端 .treegrid tbody tr.selected td:first-child { box-shadow: inset 2px 0 0 accent-primary }）
+    # 仅工具节点（Tag=hashtable）画，分组节点不加
+    if ($isSel -and ($n.Tag -is [hashtable])) {
+        $ab = New-Object System.Drawing.SolidBrush($T.Accent)
+        $g.FillRectangle($ab, 0, $rb.Top, 2, $rb.Height)
+        $ab.Dispose()
+    }
 
     $x = 8 + ($n.Level * 16)
     $midY = $rb.Top + [int]($rb.Height / 2)
@@ -1265,16 +1523,9 @@ $lstTools.Add_DrawNode({
     $g.FillEllipse($db, $x, ($midY - 3), 6, 6)
     $db.Dispose()
 
-    $plan = $script:toolPlans[$n.Tag.toolId]
-    $scanW = 58; $moveW = 58; $gap = 6; $padRight = 8
-    $hasMove = ($installed -and $plan -and $plan.movable)
-    $hasBlock = ($installed -and $plan -and -not $plan.movable)
-    $rightW = 0
-    if ($installed) {
-        $rightW = $scanW
-        if ($hasMove) { $rightW += $gap + $moveW }
-        elseif ($hasBlock) { $rightW += $gap + 64 }
-    }
+    # 与桌面版一致：右侧只有一个「≡ 操作」按钮（已安装的行），扫描/转移收进菜单
+    $padRight = 8; $menuW = 64
+    $rightW = $(if ($installed) { $menuW + $padRight } else { 0 })
 
     $nameColor = if (-not $installed) { $T.TextDim } elseif ($isSel) { [System.Drawing.Color]::White } else { $T.Text }
     $nameRect = New-Object System.Drawing.Rectangle(($x + 12), $rb.Top, [Math]::Max(20, ($clientW - $x - 16 - $rightW)), $rb.Height)
@@ -1290,51 +1541,62 @@ $lstTools.Add_DrawNode({
 
     $bh = 26
     $by = $rb.Top + [int](($rb.Height - $bh) / 2)
-    $scanX = $clientW - $padRight - $rightW
-    # 扫描进行中：行内按钮画成禁用态（灰底灰字），明确告诉用户当前不能点
+    # 操作进行中：按钮画成禁用态（灰字），明确告诉用户当前不能点
     # 只读体检（Passive 任务）不算忙碌，按钮保持正常外观
     $busy = Test-BgBusy
-
-    # 扫描按钮：只扫描该工具
-    $sr = New-Object System.Drawing.Rectangle($scanX, $by, $scanW, $bh)
-    $sb = New-Object System.Drawing.SolidBrush($(if ($busy) { $T.Surface2 } else { $T.ScanBg }))
-    $g.FillRectangle($sb, $sr)
-    $sb.Dispose()
-    [System.Windows.Forms.TextRenderer]::DrawText($g, "🔍 扫描", $fontSmall, $sr, $(if ($busy) { $T.TextDim } else { $T.Text }),
+    $mr = New-Object System.Drawing.Rectangle(($clientW - $padRight - $menuW), $by, $menuW, $bh)
+    $mb = New-Object System.Drawing.SolidBrush($T.Surface2)
+    $g.FillRectangle($mb, $mr)
+    $mb.Dispose()
+    $mp = New-Object System.Drawing.Pen($T.Border)
+    $g.DrawRectangle($mp, $mr)
+    $mp.Dispose()
+    [System.Windows.Forms.TextRenderer]::DrawText($g, "≡ 操作", $fontSmall, $mr, $(if ($busy) { $T.TextDim } else { $T.Text }),
         ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
-
-    if ($hasMove) {
-        $br = New-Object System.Drawing.Rectangle(($scanX + $scanW + $gap), $by, $moveW, $bh)
-        $bb = New-Object System.Drawing.SolidBrush($(if ($busy) { $T.Surface2 } else { $T.AccentBg }))
-        $g.FillRectangle($bb, $br)
-        $bb.Dispose()
-        [System.Windows.Forms.TextRenderer]::DrawText($g, "⇄ 转移", $fontSmall, $br, $(if ($busy) { $T.TextDim } else { [System.Drawing.Color]::White }),
-            ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
-    } elseif ($hasBlock) {
-        $stRect = New-Object System.Drawing.Rectangle(($scanX + $scanW + 2), $rb.Top, 62, $rb.Height)
-        [System.Windows.Forms.TextRenderer]::DrawText($g, "无法转移", $fontSmall, $stRect, $T.TextDim,
-            ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::Right))
-    }
 })
+# --- 左侧底部：常用 Skill 推荐（对齐桌面端 sidebar.skills-entry） ---
+$skillBar = New-Object System.Windows.Forms.Panel
+$skillBar.Dock = 'Bottom'
+$skillBar.Height = 44
+$skillBar.Padding = New-Object System.Windows.Forms.Padding(8, 8, 8, 8)
+$skillBar.BackColor = $T.Surface
+$leftPanel.Controls.Add($skillBar)
+
+$btnSkillsBar = New-Btn "常用 Skill 推荐" 'ghost' 0
+$btnSkillsBar.Dock = 'Fill'
+$btnSkillsBar.Margin = New-Object System.Windows.Forms.Padding(0)
+$btnSkillsBar.Font = $fontSmall
+$btnSkillsBar.Height = 26
+# 对齐桌面端 skills-entry：bg=Surface, fg=TextDim, border=Border
+$btnSkillsBar.BackColor = $T.Surface
+$btnSkillsBar.ForeColor = $T.TextDim
+$btnSkillsBar.FlatAppearance.BorderSize = 1
+$btnSkillsBar.FlatAppearance.BorderColor = $T.Border
+# hover 近似桌面端 accent-soft，按下 SelBg
+$btnSkillsBar.FlatAppearance.MouseOverBackColor = $T.ScanBg
+$btnSkillsBar.FlatAppearance.MouseDownBackColor = $T.SelBg
+$btnSkillsBar.Add_Click({ Show-SkillsDialog })
+$skillBar.Controls.Add($btnSkillsBar)
+
 $leftPanel.Controls.Add($lstTools)
 
 # --- 左侧工具行：添加自定义目录 + 显示未安装开关 ---
 $leftToolbar = New-Object System.Windows.Forms.Panel
 $leftToolbar.Dock = 'Top'
-$leftToolbar.Height = 40
+$leftToolbar.Height = 36
 $leftToolbar.BackColor = $T.Surface
 $leftPanel.Controls.Add($leftToolbar)
 
-$btnAddDir = New-Btn "＋ 添加目录" 'ghost' 96
-$btnAddDir.Location = New-Object System.Drawing.Point(12, 7)
+$btnAddDir = New-Btn "添加目录" 'ghost' 96
+$btnAddDir.Location = New-Object System.Drawing.Point(12, 5)
 $btnAddDir.Height = 27
 $btnAddDir.Font = $fontSmall
 $btnAddDir.Add_Click({ Add-CustomToolDialog })
 $leftToolbar.Controls.Add($btnAddDir)
 
 $script:showUninstalled = $false
-$btnShowAll = New-Btn "👁 显示未安装" 'ghost' 108
-$btnShowAll.Location = New-Object System.Drawing.Point(114, 7)
+$btnShowAll = New-Btn "显示未安装" 'ghost' 108
+$btnShowAll.Location = New-Object System.Drawing.Point(114, 5)
 $btnShowAll.Height = 27
 $btnShowAll.Font = $fontSmall
 $btnShowAll.Add_Click({
@@ -1343,32 +1605,47 @@ $btnShowAll.Add_Click({
         $btnShowAll.BackColor = $T.AccentBg
         $btnShowAll.ForeColor = [System.Drawing.Color]::White
         $btnShowAll.FlatAppearance.BorderSize = 0
-        $btnShowAll.Text = "👁 显示未安装 ●"
+        $btnShowAll.Text = "显示未安装 ●"
     } else {
         $btnShowAll.BackColor = $T.Surface2
         $btnShowAll.ForeColor = $T.Text
         $btnShowAll.FlatAppearance.BorderSize = 1
         $btnShowAll.FlatAppearance.BorderColor = $T.Border
-        $btnShowAll.Text = "👁 显示未安装"
+        $btnShowAll.Text = "显示未安装"
     }
     Populate-ToolList
 })
 $leftToolbar.Controls.Add($btnShowAll)
 
-# 自定义工具右键菜单（移除）
+# 工具行操作菜单（行内「≡ 操作」按钮与右键共用）：与桌面版五项同构 + 轻量版自有项
 $menuTools = New-Object System.Windows.Forms.ContextMenuStrip
-$miRemoveCustom = New-Object System.Windows.Forms.ToolStripMenuItem "移除此自定义目录"
+$menuTools.Font = $fontBase
+$miScan = New-Object System.Windows.Forms.ToolStripMenuItem "🔍 扫描该工具"
+$miScan.Add_Click({
+    $n = $lstTools.SelectedNode
+    if (-not ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)) { return }
+    if (-not $script:worker) { Start-Scan @($n.Tag.toolId) }
+})
+[void]$menuTools.Items.Add($miScan)
+$miMove = New-Object System.Windows.Forms.ToolStripMenuItem "⇄ 转移目录"
+$miMove.Add_Click({
+    $n = $lstTools.SelectedNode
+    if (-not ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)) { return }
+    if (-not $script:worker) { Start-ToolMove $n.Tag.toolId }
+})
+[void]$menuTools.Items.Add($miMove)
+[void]$menuTools.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$miRemoveCustom = New-Object System.Windows.Forms.ToolStripMenuItem "✕ 移除此自定义目录"
 $miRemoveCustom.Add_Click({
     $n = $lstTools.SelectedNode
     if ($n -and $n.Tag -is [hashtable] -and $n.Tag.custom) { Remove-CustomTool $n.Tag.toolId }
 })
 [void]$menuTools.Items.Add($miRemoveCustom)
-[void]$menuTools.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-$miInspectTool = New-Object System.Windows.Forms.ToolStripMenuItem "深度分析该工具数据目录"
+$miInspectTool = New-Object System.Windows.Forms.ToolStripMenuItem "📊 深度分析该工具数据目录"
 $miInspectTool.Add_Click({
     $n = $lstTools.SelectedNode
     if (-not ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)) { return }
-    $t = Get-AIToolData -ToolId $n.Tag.toolId | Select-Object -First 1
+    $t = Get-AIToolDatabase -ToolId $n.Tag.toolId | Select-Object -First 1
     if (-not $t) { return }
     foreach ($p in @($t.paths)) {
         try { $rp = Resolve-EnvironmentMacros $p.resolve } catch { continue }
@@ -1385,23 +1662,51 @@ $miInspectTool.Add_Click({
     }
 })
 [void]$menuTools.Items.Add($miInspectTool)
+# 与桌面版「☰ 操作」菜单同构：规则 / 技能 / 文档（只读体检，不改任何文件）
+[void]$menuTools.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$miRules = New-Object System.Windows.Forms.ToolStripMenuItem "规则文件体检"
+$miRules.Add_Click({ Show-CompanionDialog 'rules' })
+$miSkills = New-Object System.Windows.Forms.ToolStripMenuItem "技能推荐"
+$miSkills.Add_Click({ Show-CompanionDialog 'skills' })
+$miDocs = New-Object System.Windows.Forms.ToolStripMenuItem "官方文档"
+$miDocs.Add_Click({ Show-CompanionDialog 'docs' })
+[void]$menuTools.Items.Add($miRules)
+[void]$menuTools.Items.Add($miSkills)
+[void]$menuTools.Items.Add($miDocs)
 $lstTools.ContextMenuStrip = $menuTools
 $menuTools.Add_Opening({
     param($s, $e)
     $n = $lstTools.GetNodeAt($lstTools.PointToClient([System.Windows.Forms.Cursor]::Position))
+    if (-not $n) { $n = $lstTools.SelectedNode }   # 程序化 Show（行内按钮）时用已选中行兜底
     if ($n) { $lstTools.SelectedNode = $n }
     $isCustom = ($n -and $n.Tag -is [hashtable] -and $n.Tag.custom)
-    $hasTool = ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)
+    $isTool = ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId)
+    $installed = ($isTool -and $n.Tag.installed)
+    $plan = $script:toolPlans[$n.Tag.toolId]
+    $miScan.Visible = [bool]$installed
+    $miMove.Visible = [bool]$installed
+    $miMove.Enabled = [bool]($installed -and $plan -and $plan.movable)   # 不可转移的置灰并保留提示语义
+    $miRules.Visible = [bool]$isTool
+    $miSkills.Visible = [bool]$isTool
+    $miDocs.Visible = [bool]$isTool
+    $miInspectTool.Visible = [bool]$installed
     $miRemoveCustom.Visible = [bool]$isCustom
-    $miInspectTool.Visible = [bool]$hasTool
-    if (-not ($isCustom -or $hasTool)) { $e.Cancel = $true }
+    if (-not ($isCustom -or $isTool)) { $e.Cancel = $true }
 })
+Set-MenuTheme
 
 $leftHeader = New-Object System.Windows.Forms.Panel
 $leftHeader.Dock = 'Top'
 $leftHeader.Height = 64  # 标题/副标题间距放宽后需要更高
 $leftHeader.BackColor = $T.Surface
 $leftPanel.Controls.Add($leftHeader)
+
+# 侧栏右边分隔线（对齐桌面端 border-right: 1px border-subtle）
+$sideDivider = New-Object System.Windows.Forms.Panel
+$sideDivider.Dock = 'Right'
+$sideDivider.Width = 1
+$sideDivider.BackColor = $T.Border
+$leftPanel.Controls.Add($sideDivider)
 
 $lblLeftTitle = New-Object System.Windows.Forms.Label
 $lblLeftTitle.Text = "AI 工具"
@@ -1765,6 +2070,7 @@ function Update-Stats($items) {
     if (-not $items -or $items.Count -eq 0) {
         $flowStats.Controls.Add((New-Chip "尚未扫描 · 点「扫描全部」开始" $T.TextDim))
         $flowStats.ResumeLayout()
+        Update-Suggestions $null
         return
     }
     $total  = ($items | Measure-Object sizeBytes -Sum).Sum
@@ -1779,6 +2085,35 @@ function Update-Stats($items) {
     $flowStats.Controls.Add((New-Chip "需留意 $(Format-Sz $warn)" $T.Warn))
     $flowStats.Controls.Add((New-Chip "勿删 $(Format-Sz $danger)" $T.Danger))
     $flowStats.ResumeLayout()
+    Update-Suggestions $items
+}
+
+# 扫描建议（离线规则引擎，与桌面版 core/suggestions.rs 同构；纯本地无联网）
+# 图标用 ● ▲ ■ ◆（BMP 几何符号）：Label 的 GDI 文本渲染对 💡📦 等增补平面 emoji 无回退，会显示成方框
+function Update-Suggestions($items) {
+    if (-not $items -or $items.Count -eq 0) {
+        $lblSuggest.Text = "● 本次扫描暂无可清理项"
+        return
+    }
+    $sug = @()
+    $safeItems = @($items | Where-Object { $_.assessment -eq 'safe' } | Sort-Object { [long]$_.sizeBytes } -Descending)
+    if ($safeItems.Count -gt 0) {
+        $sug += "● $($safeItems[0].parentName)$($safeItems[0].name) 占 $(Format-Sz $safeItems[0].sizeBytes)，可安全清理"
+    }
+    $checkItems = @($items | Where-Object { $_.assessment -eq 'safe-but-check' } | Sort-Object { [long]$_.sizeBytes } -Descending)
+    if ($checkItems.Count -gt 0) {
+        $sug += "▲ $($checkItems[0].parentName)$($checkItems[0].name) 占 $(Format-Sz $checkItems[0].sizeBytes)，建议确认后再清理"
+    }
+    $dangerItems = @($items | Where-Object { $_.assessment -eq 'danger' } | Sort-Object { [long]$_.sizeBytes } -Descending)
+    if ($dangerItems.Count -gt 0 -and [long]$dangerItems[0].sizeBytes -gt 500MB) {
+        $sug += "■ $($dangerItems[0].parentName)$($dangerItems[0].name) 属勿删项，可用「转移」搬去其他盘腾出空间"
+    }
+    if ($dangerItems.Count -gt 0) {
+        $sug += "◆ 已有 $($dangerItems.Count) 项被标记勿删，列表中已禁用勾选保护"
+    }
+    if ($sug.Count -eq 0) { $sug += "💡 本次扫描暂无可清理项" }
+    if ($sug.Count -gt 5) { $sug = $sug[0..4] }
+    $lblSuggest.Text = ($sug -join '　')
 }
 
 function Show-Detail($item) {
@@ -1917,6 +2252,414 @@ function Show-InsightDialog([string]$Title, [string]$Body, [string]$Path, [switc
         }
     })
     $bar.Controls.Add($btnOpen)
+
+    if ($Modeless) { $dlg.Show() } else { [void]$dlg.ShowDialog($form) }
+    return $dlg
+}
+
+# 规则 / 技能 / 文档 三页签体检对话框（与桌面版弹窗同构，纯只读）
+function Show-CompanionDialog([string]$Tab, [switch]$Modeless) {
+    $n = $lstTools.SelectedNode
+    if (-not ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId)) { return }
+    $tool = Get-AIToolDatabase -ToolId $n.Tag.toolId | Select-Object -First 1
+    if (-not $tool) { return }
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "规则与技能 · $($tool.name)"
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.Size = New-Object System.Drawing.Size(820, 560)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(640, 420)
+    $dlg.BackColor = $T.Bg
+    $dlg.ForeColor = $T.Text
+    $dlg.Font = $fontBase
+    $dlg.ShowInTaskbar = $false
+    try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
+    $dlg.Add_Shown({
+        try {
+            $dark = $script:DarkTitleValue
+            [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 20, [ref]$dark, 4)
+            [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 19, [ref]$dark, 4)
+        } catch {}
+    })
+
+    $tabs = New-Object System.Windows.Forms.TabControl
+    $tabs.Dock = 'Fill'
+    $tabs.BackColor = $T.Bg
+    # 页签自绘：选中 = Surface2 底 + 正文色 + Accent 下划线，未选 = Bg 底 + 弱色
+    $tabs.DrawMode = [System.Windows.Forms.TabDrawMode]::OwnerDrawFixed
+    $tabs.SizeMode = 'Fixed'
+    $tabs.ItemSize = New-Object System.Drawing.Size(112, 32)
+    $tabs.Add_DrawItem({
+        param($s, $e)
+        if ($e.Index -lt 0) { return }
+        $sel = ($s.SelectedIndex -eq $e.Index)
+        $bg = $(if ($sel) { $T.Surface2 } else { $T.Bg })
+        $b = New-Object System.Drawing.SolidBrush($bg)
+        $e.Graphics.FillRectangle($b, $e.Bounds)
+        $b.Dispose()
+        $tc = $(if ($sel) { $T.Text } else { $T.TextDim })
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $s.TabPages[$e.Index].Text, $fontBase, $e.Bounds, $tc,
+            ([System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
+        if ($sel) {
+            $ab = New-Object System.Drawing.SolidBrush($T.Accent)
+            $e.Graphics.FillRectangle($ab, ($e.Bounds.X + 12), ($e.Bounds.Bottom - 3), ($e.Bounds.Width - 24), 2)
+            $ab.Dispose()
+        }
+    })
+    foreach ($def in @(@('rules', '规则文件'), @('skills', '技能推荐'), @('docs', '官方文档'))) {
+        $tp = New-Object System.Windows.Forms.TabPage
+        $tp.Text = $def[1]
+        $tp.UseVisualStyleBackColor = $false
+        $tp.BackColor = $T.Surface
+        [void]$tabs.TabPages.Add($tp)
+        # 外包一层带内距的 Panel：TabPage.Padding 对 Dock=Fill 子控件不生效
+        $lvHost = New-Object System.Windows.Forms.Panel
+        $lvHost.Dock = 'Fill'
+        $lvHost.Padding = New-Object System.Windows.Forms.Padding(8)
+        $lvHost.BackColor = $T.Surface
+        $tp.Controls.Add($lvHost)
+        $lv = New-Object System.Windows.Forms.ListView
+        $lv.View = 'Details'
+        $lv.FullRowSelect = $true
+        $lv.MultiSelect = $false
+        $lv.HideSelection = $true
+        $lv.Dock = 'Fill'
+        $lv.BackColor = $T.Surface2
+        $lv.ForeColor = $T.Text
+        $lv.BorderStyle = 'None'
+        $lv.Name = "lv_$($def[0])"
+        $lv.Tag = @{}
+        $lvHost.Controls.Add($lv)
+        Set-LvStyle $lv
+    }
+    $dlg.Controls.Add($tabs)
+    Add-TabStripMask $tabs $dlg
+
+    # 底部：提示 + 操作按钮（打开位置 / 跳转 / 关闭）；分隔线垫在按钮栏上沿
+    $sep = New-Object System.Windows.Forms.Panel
+    $sep.Dock = 'Bottom'
+    $sep.Height = 1
+    $sep.BackColor = $T.Border
+    $dlg.Controls.Add($sep)
+    $bar = New-Object System.Windows.Forms.Panel
+    $bar.Dock = 'Bottom'
+    $bar.Height = 54
+    $bar.BackColor = $T.Surface
+    $dlg.Controls.Add($bar)
+
+    $btnClose = New-Btn "关闭" 'primary' 90
+    $btnClose.Anchor = 'Top,Right'
+    $btnClose.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 90 - 16), 11)
+    $btnClose.Add_Click({ $dlg.Close() })
+    $bar.Controls.Add($btnClose)
+
+    $btnJump = New-Btn "↗ 跳转" 'ghost' 100
+    $btnJump.Anchor = 'Top,Right'
+    $btnJump.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 90 - 16 - 100 - 8), 11)
+    $btnJump.Enabled = $false
+    $btnJump.Add_Click({
+        $lv = $tabs.SelectedTab.Controls[0].Controls[0]
+        if (-not $lv) { return }
+        $u = $lv.SelectedItems[0].SubItems['url'].Text
+        if ($u) { Start-Process $u }
+    })
+    $bar.Controls.Add($btnJump)
+
+    $btnOpen = New-Btn "📂 打开位置" 'ghost' 118
+    $btnOpen.Anchor = 'Top,Right'
+    $btnOpen.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 90 - 16 - 100 - 8 - 118 - 8), 11)
+    $btnOpen.Enabled = $false
+    $btnOpen.Add_Click({
+        $lv = $tabs.SelectedTab.Controls[0].Controls[0]
+        if (-not $lv) { return }
+        $p = $lv.SelectedItems[0].SubItems['path'].Text
+        if ($p -and (Test-Path -LiteralPath $p)) {
+            if (Test-Path -LiteralPath $p -PathType Container) { Start-Process explorer.exe "`"$p`"" }
+            else { Start-Process explorer.exe "/select,`"$p`"" }
+        }
+    })
+    $bar.Controls.Add($btnOpen)
+
+    # 提示标签最后加入（z 序垫底）：Dock=Fill 若先加入会把绝对定位的按钮盖住
+    $lblHint = New-Object System.Windows.Forms.Label
+    $lblHint.Dock = 'Fill'
+    $lblHint.ForeColor = $T.TextDim
+    $lblHint.Font = $fontSmall
+    $lblHint.TextAlign = 'MiddleLeft'
+    $lblHint.Padding = New-Object System.Windows.Forms.Padding(14, 0, 0, 0)
+    $lblHint.Text = "只读体检：不会创建、修改或删除任何规则文件"
+    $bar.Controls.Add($lblHint)
+
+    # 切换页签时刷新底部按钮可用性（构造期首签加入也会触发一次，此时层级未就绪）
+    $tabs.Add_SelectedIndexChanged({
+        $lv = $null
+        try { $lv = $this.SelectedTab.Controls[0].Controls[0] } catch { }
+        if ($lv) { Sync-LvColumns $lv }
+        $hasSel = ($lv -and $lv.SelectedItems.Count -gt 0)
+        $pCell = $(if ($hasSel) { $lv.SelectedItems[0].SubItems['path'] } else { $null })
+        $uCell = $(if ($hasSel) { $lv.SelectedItems[0].SubItems['url'] } else { $null })
+        $btnOpen.Enabled = [bool]($pCell -and $pCell.Text)
+        $btnJump.Enabled = [bool]($uCell -and $uCell.Text)
+    })
+
+    # --- 页 1：规则文件体检（真实文件系统状态） ---
+    $lvRules = $tabs.TabPages[0].Controls[0].Controls[0]
+    $c = $lvRules.Columns.Add("名称", 170); $c.Name = 'name'
+    $c = $lvRules.Columns.Add("状态", 92); $c.Name = 'status'
+    $c = $lvRules.Columns.Add("大小", 92); $c.Name = 'size'
+    $c = $lvRules.Columns.Add("修改时间", 132); $c.Name = 'mtime'
+    $c = $lvRules.Columns.Add("路径", 220); $c.Name = 'path'
+    $rulesProp = $tool.PSObject.Properties['rulesFiles']
+    if ($rulesProp -and $rulesProp.Value) {
+        foreach ($rf in @($rulesProp.Value)) {
+            $rp = $null
+            try { $rp = Resolve-EnvironmentMacros $rf.path } catch { }
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$rf.name)
+            $exists = $false; $szText = ""; $mtText = ""
+            if ($rp -and (Test-Path -LiteralPath $rp)) {
+                $exists = $true
+                try {
+                    $fi = Get-Item -LiteralPath $rp -Force
+                    if ($fi.PSIsContainer) {
+                        $bytes = Get-PathSize $rp
+                        $szText = Format-FileSize ([long]$bytes)
+                    } else { $szText = Format-FileSize $fi.Length; $mtText = $fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm') }
+                    $mtText = $fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
+                } catch { }
+            }
+            $it.SubItems.Add($(if ($exists) { "已配置" } else { "未配置" })) | Out-Null
+            $it.SubItems.Add($szText) | Out-Null
+            $it.SubItems.Add($mtText) | Out-Null
+            $it.SubItems.Add($(if ($rp) { $rp } else { [string]$rf.path })) | Out-Null
+            $it.SubItems[$it.SubItems.Count - 1].Name = 'path'
+            $it.SubItems[0].Name = 'name'
+            $it.SubItems[1].Name = 'status'
+            $it.SubItems[2].Name = 'size'
+            $it.SubItems[3].Name = 'mtime'
+            $it.UseItemStyleForSubItems = $true
+            if ($exists) { $it.ForeColor = $T.Text } else { $it.ForeColor = $T.TextDim }
+            [void]$lvRules.Items.Add($it)
+            if ($rp) { $lvRules.Tag[$it.Index] = $rp }
+        }
+        # 未配置项的指引写进提示行
+        $lblHint.Text = "只读体检：不会创建、修改或删除任何规则文件。未配置项可在工具官网文档指引的路径创建。"
+    }
+
+    # --- 页 2：技能推荐 ---
+    $lvTips = $tabs.TabPages[1].Controls[0].Controls[0]
+    $c = $lvTips.Columns.Add("名称", 190); $c.Name = 'name'
+    $c = $lvTips.Columns.Add("用途", 240); $c.Name = 'desc'
+    $c = $lvTips.Columns.Add("获取方式", 260); $c.Name = 'acquire'
+    $tipsProp = $tool.PSObject.Properties['skillTips']
+    if ($tipsProp -and $tipsProp.Value) {
+        foreach ($tip in @($tipsProp.Value)) {
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$tip.name)
+            $it.SubItems.Add([string]$tip.desc) | Out-Null
+            $it.SubItems.Add([string]$tip.acquire) | Out-Null
+            $it.SubItems[0].Name = 'name'; $it.SubItems[1].Name = 'desc'; $it.SubItems[2].Name = 'acquire'
+            $it.SubItems.Add($(if ($tip.PSObject.Properties['url'] -and $tip.url) { [string]$tip.url } else { "" })) | Out-Null
+            $it.SubItems[$it.SubItems.Count - 1].Name = 'url'
+            $it.SubItems.Add($(if ($tip.PSObject.Properties['url'] -and $tip.url) { "" } else { "" })) | Out-Null
+            $it.SubItems[$it.SubItems.Count - 1].Name = 'path'
+            [void]$lvTips.Items.Add($it)
+        }
+    }
+
+    # --- 页 3：官方文档 ---
+    $lvDocs = $tabs.TabPages[2].Controls[0].Controls[0]
+    $c = $lvDocs.Columns.Add("名称", 220); $c.Name = 'name'
+    $c = $lvDocs.Columns.Add("链接", 500); $c.Name = 'url'
+    $c = $lvDocs.Columns.Add("", 0); $c.Name = 'path'
+    $c = $lvDocs.Columns.Add("", 0); $c.Name = 'desc'
+    $c = $lvDocs.Columns.Add("", 0); $c.Name = 'status'
+    $c = $lvDocs.Columns.Add("", 0); $c.Name = 'size'
+    $c = $lvDocs.Columns.Add("", 0); $c.Name = 'mtime'
+    $c = $lvDocs.Columns.Add("", 0); $c.Name = 'acquire'
+    $relProp = $tool.PSObject.Properties['relatedLinks']
+    if ($relProp -and $relProp.Value) {
+        foreach ($rl in @($relProp.Value)) {
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$rl.name)
+            $it.SubItems.Add([string]$rl.url) | Out-Null
+            $it.SubItems[0].Name = 'name'; $it.SubItems[1].Name = 'url'
+            $it.SubItems.Add("") | Out-Null; $it.SubItems[$it.SubItems.Count - 1].Name = 'path'
+            $it.SubItems.Add("") | Out-Null; $it.SubItems[$it.SubItems.Count - 1].Name = 'desc'
+            $it.SubItems.Add("") | Out-Null; $it.SubItems[$it.SubItems.Count - 1].Name = 'status'
+            $it.SubItems.Add("") | Out-Null; $it.SubItems[$it.SubItems.Count - 1].Name = 'size'
+            $it.SubItems.Add("") | Out-Null; $it.SubItems[$it.SubItems.Count - 1].Name = 'mtime'
+            $it.SubItems.Add("") | Out-Null; $it.SubItems[$it.SubItems.Count - 1].Name = 'acquire'
+            [void]$lvDocs.Items.Add($it)
+        }
+    }
+
+    # 空数据页：显示「暂无数据」行（不编造内容）
+    foreach ($pair in @(@($lvRules, ($rulesProp -and $rulesProp.Value)), @($lvTips, ($tipsProp -and $tipsProp.Value)), @($lvDocs, ($relProp -and $relProp.Value)))) {
+        $lv = $pair[0]
+        if (-not $pair[1]) {
+            $empty = New-Object System.Windows.Forms.ListViewItem("暂无数据（该工具未收录此类内容）")
+            $empty.ForeColor = $T.TextDim
+            [void]$lv.Items.Add($empty)
+        }
+    }
+    foreach ($lv in @($lvRules, $lvTips, $lvDocs)) { Sync-LvColumns $lv }
+    # 显示后再补一次：部分列表在 HandleCreated 时还没拿到最终客户区宽度
+    $dlg.Add_Shown({
+        try { Sync-LvColumns $tabs.SelectedTab.Controls[0].Controls[0] } catch { }
+    })
+
+    # 选中行 → 启用/禁用底部按钮（不同页签的列不一致，空引用需守卫）
+    foreach ($lv in @($lvRules, $lvTips, $lvDocs)) {
+        $lv.Add_SelectedIndexChanged({
+            $sender = $this
+            $hasSel = ($sender.SelectedItems.Count -gt 0)
+            $pCell = $(if ($hasSel) { $sender.SelectedItems[0].SubItems['path'] } else { $null })
+            $uCell = $(if ($hasSel) { $sender.SelectedItems[0].SubItems['url'] } else { $null })
+            $btnOpen.Enabled = [bool]($pCell -and $pCell.Text)
+            $btnJump.Enabled = [bool]($uCell -and $uCell.Text)
+        })
+    }
+
+    # 初始页签
+    switch ($Tab) {
+        'skills' { $tabs.SelectedIndex = 1 }
+        'docs'   { $tabs.SelectedIndex = 2 }
+        default  { $tabs.SelectedIndex = 0 }
+    }
+
+    if ($Modeless) { $dlg.Show() } else { [void]$dlg.ShowDialog($form) }
+    return $dlg
+}
+
+# 常用 Skill 推荐对话框（与桌面版 skillsPanel 同构；本地包目录 AppRoot\Data\skills）
+function Show-SkillsDialog([switch]$Modeless) {
+    $cs = Get-AICommonSkills
+    $skillsDir = Join-Path $script:AppRoot 'Data\skills'
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "常用 Skill 推荐"
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.Size = New-Object System.Drawing.Size(760, 480)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(600, 380)
+    $dlg.BackColor = $T.Bg
+    $dlg.ForeColor = $T.Text
+    $dlg.Font = $fontBase
+    $dlg.ShowInTaskbar = $false
+    try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
+    $dlg.Add_Shown({
+        try {
+            $dark = $script:DarkTitleValue
+            [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 20, [ref]$dark, 4)
+            [void][Win32.DarkTitle]::DwmSetWindowAttribute($dlg.Handle, 19, [ref]$dark, 4)
+        } catch {}
+    })
+
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.View = 'Details'
+    $lv.FullRowSelect = $true
+    $lv.MultiSelect = $false
+    $lv.HideSelection = $true
+    $lv.Dock = 'Fill'
+    $lv.BackColor = $T.Surface2
+    $lv.ForeColor = $T.Text
+    $lv.BorderStyle = 'None'
+    $c = $lv.Columns.Add("名称", 190); $c.Name = 'name'
+    $c = $lv.Columns.Add("状态", 100); $c.Name = 'status'
+    $c = $lv.Columns.Add("类型", 70); $c.Name = 'kind'
+    $c = $lv.Columns.Add("介绍", 330); $c.Name = 'desc'
+    # 外包带内距的 Panel + 深色自绘表头/行
+    $lvHost = New-Object System.Windows.Forms.Panel
+    $lvHost.Dock = 'Fill'
+    $lvHost.Padding = New-Object System.Windows.Forms.Padding(8)
+    $lvHost.BackColor = $T.Bg
+    $lvHost.Controls.Add($lv)
+    $dlg.Controls.Add($lvHost)
+    Set-LvStyle $lv
+
+    # 分隔线垫在按钮栏上沿（Bottom 停靠：后加的在最下沿）
+    $sep = New-Object System.Windows.Forms.Panel
+    $sep.Dock = 'Bottom'
+    $sep.Height = 1
+    $sep.BackColor = $T.Border
+    $dlg.Controls.Add($sep)
+
+    $bar = New-Object System.Windows.Forms.Panel
+    $bar.Dock = 'Bottom'
+    $bar.Height = 54
+    $bar.BackColor = $T.Surface
+    $dlg.Controls.Add($bar)
+
+    $btnClose = New-Btn "关闭" 'primary' 90
+    $btnClose.Anchor = 'Top,Right'
+    $btnClose.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 90 - 16), 11)
+    $btnClose.Add_Click({ $dlg.Close() })
+    $bar.Controls.Add($btnClose)
+
+    $btnDownload = New-Btn "↗ 前往下载" 'ghost' 108
+    $btnDownload.Anchor = 'Top,Right'
+    $btnDownload.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 90 - 16 - 108 - 8), 11)
+    $btnDownload.Enabled = $false
+    $btnDownload.Add_Click({
+        if ($lv.SelectedItems.Count -gt 0) {
+            $u = $lv.SelectedItems[0].SubItems['url'].Text
+            if ($u) { Start-Process $u }
+        }
+    })
+    $bar.Controls.Add($btnDownload)
+
+    $btnOpenDir = New-Btn "📂 打开本地目录" 'ghost' 128
+    $btnOpenDir.Anchor = 'Top,Right'
+    $btnOpenDir.Location = New-Object System.Drawing.Point(($dlg.ClientSize.Width - 90 - 16 - 108 - 8 - 128 - 8), 11)
+    $btnOpenDir.Add_Click({
+        if (-not (Test-Path -LiteralPath $skillsDir)) { [void](New-Item -ItemType Directory -Path $skillsDir -Force) }
+        Start-Process explorer.exe "`"$skillsDir`""
+    })
+    $bar.Controls.Add($btnOpenDir)
+
+    # 提示标签最后加入（z 序垫底）：Dock=Fill 若先加入会把绝对定位的按钮盖住
+    $lblHint = New-Object System.Windows.Forms.Label
+    $lblHint.Dock = 'Fill'
+    $lblHint.ForeColor = $T.TextDim
+    $lblHint.Font = $fontSmall
+    $lblHint.TextAlign = 'MiddleLeft'
+    $lblHint.Padding = New-Object System.Windows.Forms.Padding(14, 0, 0, 0)
+    $lblHint.Text = "内置 Skill 放入 Data\skills\ 对应目录后自动识别为已就位"
+    $bar.Controls.Add($lblHint)
+
+    if ($cs.Error) {
+        $empty = New-Object System.Windows.Forms.ListViewItem($cs.Error)
+        $empty.ForeColor = $T.Warn
+        [void]$lv.Items.Add($empty)
+    } elseif (-not $cs.Skills -or $cs.Skills.Count -eq 0) {
+        $empty = New-Object System.Windows.Forms.ListViewItem("暂无推荐数据（工具库未收录 commonSkills）")
+        $empty.ForeColor = $T.TextDim
+        [void]$lv.Items.Add($empty)
+    } else {
+        foreach ($s in $cs.Skills) {
+            $kind = $(if ($s.PSObject.Properties['kind'] -and $s.kind -eq 'link') { '外链' } else { '内置' })
+            $status = "";
+            if ($kind -eq '内置') {
+                $target = $(if ($s.PSObject.Properties['target'] -and $s.target) { [string]$s.target } else { '' })
+                $p = $(if ($target) { Join-Path $skillsDir $target } else { '' })
+                if ($p -and (Test-Path -LiteralPath $p)) { $status = "已就位" } else { $status = "未放入" }
+            } else { $status = "需下载" }
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$s.name)
+            $it.SubItems.Add($status) | Out-Null
+            $it.SubItems.Add($kind) | Out-Null
+            $it.SubItems.Add($(if ($s.PSObject.Properties['intro'] -and $s.intro) { [string]$s.intro } else { '' })) | Out-Null
+            $it.SubItems[0].Name = 'name'; $it.SubItems[1].Name = 'status'; $it.SubItems[2].Name = 'kind'; $it.SubItems[3].Name = 'desc'
+            $it.SubItems.Add($(if ($kind -eq '外链' -and $s.PSObject.Properties['target'] -and $s.target) { [string]$s.target } else { '' })) | Out-Null
+            $it.SubItems[$it.SubItems.Count - 1].Name = 'url'
+            if ($status -eq '已就位') { $it.ForeColor = $T.Safe } elseif ($status -eq '需下载') { $it.ForeColor = $T.Check } else { $it.ForeColor = $T.Text }
+            [void]$lv.Items.Add($it)
+        }
+    }
+    Sync-LvColumns $lv
+    # 显示后再补一次，确保表头最后一列吃满可用宽度
+    $dlg.Add_Shown({ try { Sync-LvColumns $lv } catch { } })
+    $lv.Add_SelectedIndexChanged({
+        $hasSel = ($lv.SelectedItems.Count -gt 0)
+        $uCell = $(if ($hasSel) { $lv.SelectedItems[0].SubItems['url'] } else { $null })
+        $btnDownload.Enabled = [bool]($uCell -and $uCell.Text)
+    })
 
     if ($Modeless) { $dlg.Show() } else { [void]$dlg.ShowDialog($form) }
     return $dlg
@@ -3299,6 +4042,7 @@ $miLink = New-Object System.Windows.Forms.ToolStripMenuItem("只建立链接（�
 $miLink.Add_Click({ Invoke-LinkExisting })
 [void]$ctxMenu.Items.Add($miLink)
 $treeItems.ContextMenuStrip = $ctxMenu
+Set-MenuTheme
 # 自绘复选框：点击左侧状态图区域切换勾选
 function Toggle-NodeCheck($node) {
     if (-not $node -or -not ($node.Tag -is [PSCustomObject]) -or -not $node.Tag.assessment) { return }
@@ -3367,28 +4111,40 @@ Update-Stats @()
 Show-Detail $null
 
 # ============ 设置 / 关于 / 检测更新 ============
-$script:UpdateUrl = 'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/version.json'
+# 主备双源：自建服务器优先，Gitee raw 回退（与桌面版 update.rs / tool_db.rs 同构）
+$script:UpdateUrls = @(
+    'https://update.spacekeeper.cn/update/version.json',
+    'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/version.json'
+)
 $script:HomePage = 'https://gitee.com/hejsky/ai-space-keeper'
 $script:updateScript = @'
 param($ctx)
-try {
-    return Invoke-RestMethod -Uri $ctx.url -TimeoutSec 8
-} catch {
-    return "ERROR:$($_.Exception.Message)"
+$lastErr = $null
+foreach ($u in @($ctx.urls)) {
+    try { return Invoke-RestMethod -Uri $u -TimeoutSec 8 } catch { $lastErr = $_ }
 }
+return "ERROR:$($lastErr.Exception.Message)"
 '@
 
-# 工具库远程更新：远端源与版本更新同模式（Gitee master，仓库即 CDN）
-$script:ToolDbUrl = 'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json'
+# 工具库远程更新：远端源与版本更新同模式（主备双源，仓库即 CDN）
+$script:ToolDbUrls = @(
+    'https://update.spacekeeper.cn/update/tools.json',
+    'https://gitee.com/hejsky/ai-space-keeper/raw/master/app/Data/tools.json'
+)
 # 后台检查脚本：拉取远端 → 校验 → 与内置库按 id 对比，输出差异对象
 $script:toolDbScript = @'
 param($ctx)
 $checkedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-try {
-    $resp = Invoke-WebRequest -Uri $ctx.url -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.1' }
-    $raw = [string]$resp.Content
-} catch {
-    return [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = "网络不可用，无法检查工具库更新：$($_.Exception.Message)" }
+$raw = $null; $lastErr = $null
+foreach ($u in @($ctx.urls)) {
+    try {
+        $resp = Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.2' }
+        $raw = [string]$resp.Content
+        break
+    } catch { $lastErr = $_ }
+}
+if (-not $raw) {
+    return [pscustomobject]@{ Status = 'error'; Added = @(); Removed = @(); Changed = @(); RemoteTotal = 0; CheckedAt = $checkedAt; Message = "网络不可用，无法检查工具库更新：$($lastErr.Exception.Message)" }
 }
 $raw = $raw.TrimStart([char]0xFEFF).Trim()
 try { $remoteDoc = $raw | ConvertFrom-Json } catch {
@@ -3428,10 +4184,15 @@ return [pscustomobject]@{ Status = 'available'; Added = $added; Removed = $remov
 # 后台应用脚本：重新拉取并校验后写入覆盖层（apply 与 check 之间远端可能变化，落盘前必须再次校验）
 $script:toolDbApplyScript = @'
 param($ctx)
-try {
-    $resp = Invoke-WebRequest -Uri $ctx.url -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.1' }
-    $raw = [string]$resp.Content
-} catch { return "ERROR:下载工具库失败：$($_.Exception.Message)" }
+$raw = $null; $lastErr = $null
+foreach ($u in @($ctx.urls)) {
+    try {
+        $resp = Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 8 -Headers @{ 'User-Agent' = 'AI-SpaceKeeper/2.2' }
+        $raw = [string]$resp.Content
+        break
+    } catch { $lastErr = $_ }
+}
+if (-not $raw) { return "ERROR:下载工具库失败：$($lastErr.Exception.Message)" }
 $raw = $raw.TrimStart([char]0xFEFF).Trim()
 try { $doc = $raw | ConvertFrom-Json } catch { return "ERROR:远端工具库格式异常，已放弃写入" }
 $t = @($doc.tools)
@@ -3581,7 +4342,7 @@ function Invoke-UpdateCheck([switch]$Silent) {
     # 回调里 $Silent 恒为空，"-not $Silent" 恒为 True，启动时的静默检测就会误弹窗。
     # 因此这里用脚本作用域传递静默标记（同一时刻只有一个后台任务，不存在覆盖问题）
     $script:updateCheckSilent = [bool]$Silent
-    $ctx = @{ url = $script:UpdateUrl; progress = $script:progress }
+    $ctx = @{ urls = $script:UpdateUrls; progress = $script:progress }
     $ok = Start-BgTask -Label "正在检测更新" -ScriptText $script:updateScript -ArgList @($ctx) -OnDone {
         param($out, $errText)
         $silentCheck = [bool]$script:updateCheckSilent
@@ -3634,7 +4395,7 @@ function Invoke-ToolDbCheck([switch]$Silent) {
     # OnDone 是异步回调，PowerShell 脚本块不捕获函数局部变量——静默标记走脚本作用域（同 Invoke-UpdateCheck）
     $script:toolDbSilent = [bool]$Silent
     $ctx = @{
-        url         = $script:ToolDbUrl
+        urls        = $script:ToolDbUrls
         builtinPath = Join-Path $script:AppRoot 'Data\tools.json'
         progress    = $script:progress
     }
@@ -3678,7 +4439,7 @@ function Invoke-ToolDbCheck([switch]$Silent) {
 function Invoke-ToolDbApply {
     if ($script:worker) { return }
     $ctx = @{
-        url      = $script:ToolDbUrl
+        urls     = $script:ToolDbUrls
         destPath = Join-Path $script:AppRoot 'Data\remote-tools.json'
         progress = $script:progress
     }
@@ -3769,6 +4530,12 @@ function Apply-Theme([string]$ThemeId) {
         $btnShowAll.FlatAppearance.MouseDownBackColor = $T.Hover2
     }
 
+    # 底部 Skill 推荐按钮：颜色映射已处理 BackColor/ForeColor/BorderColor，这里补 hover 态
+    $btnSkillsBar.FlatAppearance.MouseOverBackColor = $T.ScanBg
+    $btnSkillsBar.FlatAppearance.MouseDownBackColor = $T.SelBg
+    $sideDivider.BackColor = $T.Border
+    $skillBar.BackColor = $T.Surface
+
     # 树节点的 ForeColor（风险配色/已安装文字色）同样按映射刷新
     function Remap-NodeColors([System.Windows.Forms.TreeNodeCollection]$nodes) {
         foreach ($n in $nodes) {
@@ -3794,6 +4561,7 @@ function Apply-Theme([string]$ThemeId) {
     $lstTools.Invalidate()
     $treeItems.Invalidate()
     $form.Invalidate($true)
+    Set-MenuTheme   # 菜单渲染器跟随主题换色
     return $true
 }
 
@@ -4994,6 +5762,100 @@ public class GuiCap {
                 # ⑦ 自测：渲染「磁盘」对话框（内部等数据就绪后截图并关闭）
                 if ($env:AI_CLEANER_TEST_DISK -eq '1') {
                     try { Show-DiskDialog } catch { Log "DISK DIALOG ERROR: $($_.Exception.Message)" }
+                }
+                # ⑧ 自测：渲染规则/技能/文档体检弹窗（AI_CLEANER_TEST_COMPANION=rules|skills|docs）
+                if ($env:AI_CLEANER_TEST_COMPANION) {
+                    try {
+                        $toolNode = $null
+                        foreach ($ctn in $lstTools.Nodes) {
+                            foreach ($tn in $ctn.Nodes) {
+                                if ($tn.Tag -is [hashtable] -and $tn.Tag.toolId) { $toolNode = $tn; break }
+                            }
+                            if ($toolNode) { break }
+                        }
+                        if ($toolNode) {
+                            $lstTools.SelectedNode = $toolNode
+                            $script:capCompanion = Show-CompanionDialog -Tab $env:AI_CLEANER_TEST_COMPANION -Modeless
+                            [System.Windows.Forms.Application]::DoEvents()
+                            Start-Sleep -Milliseconds 400
+                            $ch2 = $script:capCompanion.Handle
+                            $cr2 = New-Object GuiCap+RECT
+                            [void][GuiCap]::GetWindowRect($ch2, [ref]$cr2)
+                            $cw2 = $cr2.Right - $cr2.Left; $chh2 = $cr2.Bottom - $cr2.Top
+                            $cbmp = New-Object System.Drawing.Bitmap($cw2, $chh2)
+                            $cg = [System.Drawing.Graphics]::FromImage($cbmp)
+                            $chdc2 = $cg.GetHdc()
+                            [void][GuiCap]::PrintWindow($ch2, $chdc2, 2)
+                            $cg.ReleaseHdc($chdc2)
+                            $cbmp.Save(($capPath -replace '\.png$', '.companion.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                            $cg.Dispose(); $cbmp.Dispose()
+                            Log "CAPTURED companion ${cw2}x${chh2}"
+                            $script:capCompanion.Close()
+                        } else { Log "COMPANION SKIP: no tool node" }
+                    } catch {
+                        Log "COMPANION CAPTURE ERROR: $($_.Exception.Message)"
+                        Log "COMPANION AT: $($_.InvocationInfo.PositionMessage)"
+                        Log "COMPANION STACK: $($_.Exception.ToString())"
+                        $ie = $_.Exception.InnerException
+                        while ($ie) { Log "COMPANION INNER: $($ie.ToString())"; $ie = $ie.InnerException }
+                    }
+                }
+                # ⑨ 自测：渲染常用 Skill 推荐弹窗
+                if ($env:AI_CLEANER_TEST_SKILLS -eq '1') {
+                    try {
+                        $script:capSkills = Show-SkillsDialog -Modeless
+                        [System.Windows.Forms.Application]::DoEvents()
+                        Start-Sleep -Milliseconds 400
+                        $sh = $script:capSkills.Handle
+                        $sr = New-Object GuiCap+RECT
+                        [void][GuiCap]::GetWindowRect($sh, [ref]$sr)
+                        $sw = $sr.Right - $sr.Left; $shh = $sr.Bottom - $sr.Top
+                        $sbmp = New-Object System.Drawing.Bitmap($sw, $shh)
+                        $sg = [System.Drawing.Graphics]::FromImage($sbmp)
+                        $shdc = $sg.GetHdc()
+                        [void][GuiCap]::PrintWindow($sh, $shdc, 2)
+                        $sg.ReleaseHdc($shdc)
+                        $sbmp.Save(($capPath -replace '\.png$', '.skills.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        $sg.Dispose(); $sbmp.Dispose()
+                        Log "CAPTURED skills ${sw}x${shh}"
+                        $script:capSkills.Close()
+                    } catch {
+                        Log "SKILLS CAPTURE ERROR: $($_.Exception.Message)"
+                    }
+                }
+                # ⑩ 自测：弹出工具行操作菜单并截图（验证深色菜单渲染与项状态）
+                if ($env:AI_CLEANER_TEST_TOOLMENU -eq '1') {
+                    try {
+                        $menuNode = $null
+                        foreach ($ctn in $lstTools.Nodes) {
+                            foreach ($tn in $ctn.Nodes) {
+                                if ($tn.Tag -is [hashtable] -and $tn.Tag.installed) { $menuNode = $tn; break }
+                            }
+                            if ($menuNode) { break }
+                        }
+                        if ($menuNode) {
+                            $lstTools.SelectedNode = $menuNode
+                            $script:suppressSelectUntil = [DateTime]::MinValue
+                            $menuTools.Show($lstTools, (New-Object System.Drawing.Point(200, 240)))
+                            [System.Windows.Forms.Application]::DoEvents()
+                            Start-Sleep -Milliseconds 400
+                            $mh = $menuTools.Handle
+                            $mr2 = New-Object GuiCap+RECT
+                            [void][GuiCap]::GetWindowRect($mh, [ref]$mr2)
+                            $mw2 = $mr2.Right - $mr2.Left; $mh2 = $mr2.Bottom - $mr2.Top
+                            $mbmp = New-Object System.Drawing.Bitmap($mw2, $mh2)
+                            $mg = [System.Drawing.Graphics]::FromImage($mbmp)
+                            $mhdc = $mg.GetHdc()
+                            [void][GuiCap]::PrintWindow($mh, $mhdc, 2)
+                            $mg.ReleaseHdc($mhdc)
+                            $mbmp.Save(($capPath -replace '\.png$', '.toolmenu.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                            $mg.Dispose(); $mbmp.Dispose()
+                            Log "CAPTURED toolmenu ${mw2}x${mh2}"
+                            $menuTools.Close()
+                        } else { Log "TOOLMENU SKIP: no installed tool node" }
+                    } catch {
+                        Log "TOOLMENU CAPTURE ERROR: $($_.Exception.Message)"
+                    }
                 }
             }
             if (($script:capDone1 -and $script:capDone2 -and $script:capDone3) -or $elapsed -gt 150000) {
