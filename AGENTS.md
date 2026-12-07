@@ -115,9 +115,9 @@ npx tauri build      # 生成安装包/可执行文件
 ```
 
 ```powershell
-# Rust 单元测试
-cd desktop\core;        cargo test    # 8 个测试（扫描核心）
-cd desktop\app\src-tauri; cargo test  # 6 个测试（空间搬家，真实调用 robocopy/mklink）
+# Rust 单元测试（core 25 个扫描核心测试 / src-tauri 41 个空间搬家测试，Windows 实测 2026-12）
+cd desktop\core;        cargo test
+cd desktop\app\src-tauri; cargo test
 cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 ```
 
@@ -200,10 +200,11 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 ## 7. 当前状态与已知问题
 
 **轻量版 v2.2.0**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
-转移功能端到端回归、停止清理时的结果汇总、打包版本号一致性（详见
+转移功能端到端回归、停止清理时的结果汇总（打包一致性已由
+`tools/verify-release.ps1` 解决，详见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
 
-**桌面版 2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新/规则与技能可用；`cargo test` Windows 6/6、Linux 3/3、`npm run build` 通过；
+**桌面版 2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新/规则与技能可用；`cargo test` Windows 实测 core 25/25 + src-tauri 41/41（1 ignored，2026-12-07）、`npm run build` 通过；
 已有真实 GUI 搬家与还原实测记录。尚未完成：托盘/定时、部分轻量版功能对齐
 （占用检测、深度分析详情、转移方案预判等，具体以实际代码为准）。
 
