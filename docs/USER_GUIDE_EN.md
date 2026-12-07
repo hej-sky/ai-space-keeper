@@ -1,6 +1,6 @@
 # AI SpaceKeeper · User Guide (English)
 
-> Applies to both editions: **Lightweight (PowerShell) 2.1.0** and **Desktop (Tauri 2) 2.1.0**.
+> Applies to both editions: **Lightweight (PowerShell) 2.2.0** and **Desktop (Tauri 2) 2.2.0**.
 > Chapters 4 and 5 ("Space Migration") apply to both editions.
 >
 > The **Chinese version ([使用指南](使用指南.md)) is the authoritative document**; this
@@ -13,10 +13,10 @@
 
 | Item | Lightweight | Desktop |
 |---|---|---|
-| Status | Released, v2.1.0 | Released, 2.1.0 (installers on the Releases page) |
+| Status | Released, v2.2.0 | Released, 2.2.0 (installers on the Releases page) |
 | Launch | Double-click `AI-SpaceKeeper.exe` (or `启动AI空间管家.bat`) | Run after installing; `npx tauri dev` for development |
 | Dependencies | Windows built-in PowerShell 5.1 / .NET Framework 4.x | Windows: WebView2; Linux (Ubuntu 24.04+ / Debian 12+): WebKitGTK 4.1 |
-| Traits | Portable, most complete features (file-in-use detection, update check) | Modern UI; scan / clean / space migration available |
+| Traits | Portable, most complete features (file-in-use detection, update check, Rules & Skills) | Modern UI; scan / clean / space migration / Rules & Skills available |
 
 Just want cleaning and migration: pick the Lightweight edition. Want the modern UI:
 use the Desktop edition. Both editions share the same tool database and risk rules —
@@ -119,10 +119,10 @@ Three ways, pick by need:
 
 **Way 1: run the release page installers (recommended)**
 
-The latest installers (2.1.0, Windows setup/MSI and Linux packages) are on the
+The latest installers (2.2.0, Windows setup/MSI) are on the
 Releases page:
 
-https://github.com/hej-sky/ai-space-keeper/releases/tag/desktop-v2.1.0
+https://github.com/hej-sky/ai-space-keeper/releases/tag/desktop-v2.2.0
 
 **Way 2: run the built exe directly (fastest local preview)**
 
@@ -438,5 +438,5 @@ inside the app-data directory.
 - Association recognition depends on each tool's metadata format and may break after
   tool updates;
 - The Lightweight edition is unsigned — Windows may show SmartScreen on first run;
-- Desktop installers are published with 2.1.0 (see Releases); a few Lightweight
+- Desktop installers are published with 2.2.0 (see Releases); Linux packages remain at 2.1.0, and a few Lightweight
   capabilities are still being aligned (see the table in Chapter 3).

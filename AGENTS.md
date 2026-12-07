@@ -17,15 +17,15 @@
 
 > **术语**：本文档（及全仓库文档）统一称 PowerShell 5.1 + WinForms 实现为「轻量版」（绿色免安装，仅 Windows），Tauri 2 + Rust 跨平台实现为「桌面版」。早期文档里出现的「绿色版 / 绿色包」「旧版 / 新版」即分别对应这两者。
 
-| 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2，开发中） |
+| 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2，已发布） |
 |---|---|---|
 | 目录 | `app/` | `desktop/` |
-| 版本 | `2.1.0`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.1.0`（`desktop/app/package.json`、`tauri.conf.json`、`Cargo.toml`） |
+| 版本 | `2.2.0`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.2.0`（`desktop/app/package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`） |
 | 技术栈 | PowerShell 5.1 + WinForms + C# 启动器 | Tauri 2 + Rust（`spacekeeper-core`）+ 原生 TS/Vite |
 | 入口 | `app/AI-SpaceKeeper.exe`（由 `app/build-exe.ps1` 生成）或 `app/启动AI空间管家.bat` | `desktop/app`（`npx tauri dev` / `npx tauri build`） |
-| 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，约 3200 行） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
-| 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版 `desktop-v2.1.0`（不入库，重打流程见 docs/跨平台构建.md） |
-| 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家/磁盘盘点/检测更新可用；安装包已随 2.1.0 发布 |
+| 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，单文件） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
+| 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版 `desktop-v2.2.0`（不入库，重打流程见 docs/跨平台构建.md） |
+| 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家/磁盘盘点/检测更新/规则与技能可用；安装包已随 2.2.0 发布 |
 
 **两套实现共享同一份工具库**：`app/Data/tools.json`。桌面版的 Rust 后端在编译期用
 `include_str!("../../../../app/Data/tools.json")` 把它嵌进二进制（见
@@ -43,7 +43,7 @@ ai-spaceKeeper/
 │  ├─ SpaceKeeper.psd1 / .psm1       # 模块清单与入口（FunctionsToExport 需同步新增命令）
 │  ├─ Private/
 │  │  └─ Helpers.ps1                 # 工具库加载与合并、路径语义、关联识别、风险评估、回收站、目录联接
-│  ├─ Public/Commands.ps1            # 对外命令：扫描/清理/深度分析/转移方案/工具库更新
+│  ├─ Public/Commands.ps1            # 对外命令：扫描/清理/深度分析/转移方案/工具库更新/常用 Skill 推荐
 │  ├─ GUI/
 │  │  ├─ AI-SpaceKeeper-GUI.ps1      # 主界面（WinForms，单文件）
 │  │  └─ launcher/Launcher.cs        # C# 启动器（单实例 + Job Object + 启动动画）
@@ -177,6 +177,9 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
   **加载顺序（两版一致）：内置 → 远端覆盖层（`remote-tools.json`，按 id 替换，由
   「检查工具库更新」从 Gitee master 拉取写入）→ 用户自定义（`custom-tools.json`，
   优先级最高）**；工具数量随时可增长，文档一律写「持续收录」不写死数字。
+- **规则与技能数据**：`tools.json` 可选字段 `rulesFiles` / `skillTips` / `relatedLinks` 与顶层
+  `commonSkills`，两版共用，随远端覆盖层下发；轻量版对外命令为 `Get-AICommonSkills`。
+- **更新源主备**：工具库与版本清单优先走 `https://update.spacekeeper.cn`，失败后回退 Gitee raw。
 - **四级风险**：`safe`（可安全清理）/ `safe-but-check`（建议确认）/ `warning`（需要留意）/
   `danger`（请勿删除，复选框禁用）。另有 `unknown`（待确认，仅用于容器类）。
 - **路径语义 + 关联反显**：33 条目录语义规则（另含文件类型识别与哈希目录推导）解释目录名；从 `workspace.json`、`entries.json`、
@@ -196,13 +199,13 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 
 ## 7. 当前状态与已知问题
 
-**轻量版 v2.1.0**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
+**轻量版 v2.2.0**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
 转移功能端到端回归、停止清理时的结果汇总、打包版本号一致性（详见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
 
-**桌面版 2.1.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新可用；`cargo test` Windows 6/6、Linux 3/3、`npm run build` 通过；
-已有真实 GUI 搬家与还原实测记录。尚未完成：安装包发布、托盘/定时、部分轻量版功能对齐
-（占用检测、检测更新 UI、深度分析详情等，具体以实际代码为准）。
+**桌面版 2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新/规则与技能可用；`cargo test` Windows 6/6、Linux 3/3、`npm run build` 通过；
+已有真实 GUI 搬家与还原实测记录。尚未完成：托盘/定时、部分轻量版功能对齐
+（占用检测、深度分析详情、转移方案预判等，具体以实际代码为准）。
 
 **平台限制**：轻量版仅 Windows；桌面版支持 Windows / Linux / macOS，后两者使用 POSIX 符号链接，
 无 NTFS 限制，构建方式见 [docs/跨平台构建.md](docs/跨平台构建.md)。Windows 版无代码签名，
@@ -247,6 +250,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 |---|---|
 | 新增/修正某款 AI 工具的路径 | `app/Data/tools.json`（必要时同步 `app/Private/ToolDatabase.ps1`），然后重编桌面版 |
 | 定期核对工具库数据是否过时 | 按 `docs/项目说明.md` 8.4「工具库巡检流程」执行（信源在 relatedLinks 字段里） |
+| 调整规则文件 / 技能推荐 / 常用 Skill 数据 | `app/Data/tools.json` 的 `rulesFiles` / `skillTips` / `relatedLinks` / `commonSkills`；轻量版读取见 `Helpers.ps1` 的 `Get-CommonSkills` |
 | 调整风险判断规则 | 轻量版 `app/Private/Helpers.ps1`；桌面版 `desktop/core/src/lib.rs` 的 `rules()` / `assess()` |
 | 调整路径中文解释 | 轻量版 `Get-PathDescription`；桌面版 `path_description()` |
 | 调整关联反显 | 轻量版 `Get-PathAssociation`；桌面版 `path_association()` |

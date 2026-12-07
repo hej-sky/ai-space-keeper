@@ -32,6 +32,8 @@ AI SpaceKeeper does three things:
 - **Descriptions & associations**: recognizes caches/sessions/workspaces/history and resolves the Associated Project, original file and session title
 - **Safe cleaning**: moves items to the Recycle Bin by default; second confirmation before cleaning; migrated Directory Junctions are skipped automatically
 - **Space Migration**: `robocopy` moves folders to another drive + a Directory Junction is left at the original location; link-only mode, restore, and automatic rollback on failure are supported
+- **Rules & Skills** (both editions): read-only inspection of common rule files (CLAUDE.md, `.cursor/rules`, `user_rules`, etc.) for installed tools, with skill recommendations and official documentation links
+- **AI Suggestions** (both editions): 3 to 5 local, rule-based suggestions after each scan, covering cleanable items, migration candidates and cautions
 - **In-use detection** (Lightweight edition): Restart Manager pinpoints locking processes; close them with one click and retry
 - **Operation log**: scan/clean/migration actions are written to `operations.jsonl`, viewable in the app
 - **8 Themes**: Standard mode (Xinghai / Hupo / Jiguang / Qingkong) + Eye-care Mode (MoYe / TanTan / TaiQing / SuBai), defaulting to Xinghai
@@ -49,7 +51,7 @@ AI SpaceKeeper does three things:
 | Dependencies | Windows built-in PowerShell 5.1 / .NET Framework 4.x | WebView2 (bundled with Win10/11); Rust + MSVC for development |
 | UI | WinForms custom dark interface | HTML/CSS/TS + Tauri |
 | Distribution | [dist/AI-SpaceKeeper-Green.zip](dist/AI-SpaceKeeper-Green.zip) | GitHub / Gitee Release `desktop-v2.2.0` (installers not committed to the repo) |
-| Features | Full (incl. in-use detection, Update Check, transfer & restore) | Full (Scan / Clean / Settings / Space Migration / Disk Inventory / registry residue) |
+| Features | Full (incl. in-use detection, Update Check, transfer & restore, Rules & Skills, AI suggestions) | Full (Scan / Clean / Settings / Space Migration / Disk Inventory / registry residue / Rules & Skills / AI suggestions) |
 
 Both editions share the same Tool Database: [`app/Data/tools.json`](app/Data/tools.json).
 
