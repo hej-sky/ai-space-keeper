@@ -112,7 +112,7 @@ cargo run -- --tool workbuddy --pretty --out D:\tmp\probe-workbuddy.json
 
 > 注意：probe 与轻量版扫描都只读，不得在比对脚本里做删除/移动。
 
-### AI-02 发布检查清单脚本化
+### AI-02 发布检查清单脚本化 [x]
 
 **问题**：轻量版绿色包曾出现「包里是旧 exe / 版本号不一致」。
 
@@ -126,6 +126,20 @@ cargo run -- --tool workbuddy --pretty --out D:\tmp\probe-workbuddy.json
 **验收**：故意改一处版本号，脚本能报错；恢复后通过。
 
 **文档回填**：[项目说明](项目说明.md) 第 8 节发布清单、AGENTS 第 8 节。
+
+**状态（2026-12-07 完成）**：超出原卡范围做了加强——版本一致性扩展到 8 处
+（含桌面版 package.json / tauri.conf.json / 两个 Cargo.toml / 两个 Cargo.lock 中的
+spacekeeper-core、README 状态表）；包完整性升级为**包内文件与源码 SHA256 逐文件比对**
+（不再只是「存在性」检查），并新增打包时效检查、version.json 下载链接→本地 dist 映射、
+`dist/server-release` 分发清单提醒；支持 `-Json` 供自动化读取。
+验收证据：语法 0 错误、UTF-8 BOM；正向运行 13 通过 / 2 失败 / 2 警告；
+负面测试（version.json 版本改 2.2.9）FAIL 2→5 且全部指向被改项，恢复后回到原状态。
+**当前状态（2026-12-07 更新）**：绿色包已完成重编 exe + 重打包，
+校验 **15 通过 / 0 失败**；「解压空目录启动」实测通过（启动器 1 进程 + GUI 1 进程，
+窗口标题正确，杀启动器后 Job Object 连带清理无残留）。
+剩余 2 个 [警告] 为已知状态：linux 包仍为 2.1.0（链接有效）、
+`dist/server-release` 分发清单为 2.1.1，均待下次 linux/服务器发布时同步。
+另发现 PS 5.1 的 `Where-Object` 单命中返回标量时 `.Count` 为 null，统计需 `@()` 包裹。
 
 ### AI-03 桌面版烟雾测试脚本
 

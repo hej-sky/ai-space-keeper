@@ -222,7 +222,11 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 2. 改前端：`npm run build`（含 `tsc --noEmit`）必须通过。
 3. 改 Rust：`cargo test` 必须通过；涉及界面时再跑 `npx tauri dev` 实测。
 4. 改空间搬家：至少验证「搬家 → 原路径可读 → 检测为联接 → 还原 → 数据完整」。
-5. 提交信息用 `fix: / feat: / docs: / chore:` + 中文摘要，写清「现象 → 根因 → 方案」。
+5. 涉及版本号、打包或发布产物：发布前跑
+   `powershell -ExecutionPolicy Bypass -File .\tools\verify-release.ps1`（AI-02，
+   只读校验版本一致性 / exe 与绿色包时效 / 包内文件哈希 / 下载链接映射），
+   `[失败]` 项清零（或均有明确结论）后才发布。
+6. 提交信息用 `fix: / feat: / docs: / chore:` + 中文摘要，写清「现象 → 根因 → 方案」。
    未经用户明确要求，不要 `git push`。
 
 ---
