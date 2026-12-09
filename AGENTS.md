@@ -1,4 +1,4 @@
-# AGENTS.md · 给接手这个仓库的 AI / 开发者的说明书
+﻿# AGENTS.md · 给接手这个仓库的 AI / 开发者的说明书
 
 > 这份文件是**给 AI 编码助手看的入口文档**，目标：只读这一个文件，就能知道项目是什么、东西在哪、怎么跑、怎么改、怎么验证、哪些坑不能踩。
 > 人类用户请看 [README.md](README.md)；完整产品与机制说明见 [docs/项目说明.md](docs/项目说明.md)。
@@ -17,6 +17,7 @@
 
 > **术语**：本文档（及全仓库文档）统一称 PowerShell 5.1 + WinForms 实现为「轻量版」（绿色免安装，仅 Windows），Tauri 2 + Rust 跨平台实现为「桌面版」。早期文档里出现的「绿色版 / 绿色包」「旧版 / 新版」即分别对应这两者。
 
+<<<<<<< Updated upstream
 | 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2，已发布） |
 |---|---|---|
 | 目录 | `app/` | `desktop/` |
@@ -26,6 +27,17 @@
 | 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，单文件） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
 | 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版 `desktop-v2.2.0`（不入库，重打流程见 docs/跨平台构建.md） |
 | 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家/磁盘盘点/检测更新/规则与技能可用；安装包已随 2.2.0 发布 |
+=======
+| 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2） |
+|---|---|---|
+| 目录 | `app/` | `desktop/` |
+| 版本 | `2.2.0`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.2.0`（`desktop/app/package.json`、`tauri.conf.json`、`Cargo.toml`） |
+| 技术栈 | PowerShell 5.1 + WinForms + C# 启动器 | Tauri 2 + Rust（`spacekeeper-core`）+ 原生 TS/Vite |
+| 入口 | `app/AI-SpaceKeeper.exe`（由 `app/build-exe.ps1` 生成）或 `app/启动AI空间管家.bat` | `desktop/app`（`npx tauri dev` / `npx tauri build`） |
+| 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，约 3200 行） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
+| 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版（不入库，重打流程见 docs/跨平台构建.md） |
+| 状态 | 功能完整，可用 | 扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/注册表受限清理/检测更新可用；NSIS + MSI 双安装包随 2.2.0 发布（MSVC / GNU 双构建路线） |
+>>>>>>> Stashed changes
 
 **两套实现共享同一份工具库**：`app/Data/tools.json`。桌面版的 Rust 后端在编译期用
 `include_str!("../../../../app/Data/tools.json")` 把它嵌进二进制（见
@@ -57,10 +69,13 @@ ai-spaceKeeper/
 │  │  └─ src/lib.rs                  # 数据模型、路径解析、体积统计、风险评估、关联识别、扫描主流程
 │  ├─ app/                           # Tauri 应用
 │  │  ├─ src-tauri/src/single_instance.rs  # 全局单实例（Win: CreateMutexW / Unix: sem_open）
-│  │  ├─ src-tauri/src/lib.rs        # 命令层：工具库/扫描/清理/日志/设置/自定义目录
+│  │  ├─ src-tauri/src/lib.rs        # 命令层：工具库/扫描/清理/日志/设置/自定义目录/注册表
 │  │  ├─ src-tauri/src/transfer.rs   # 空间搬家：预检、robocopy、目录联接、还原、单测
 │  │  ├─ src-tauri/src/disk.rs       # 只读磁盘盘点（Windows PowerShell / Linux lsblk），单测
 │  │  ├─ src-tauri/src/links.rs      # 空间搬家联接体检：从操作日志还原联接并判定状态，单测
+│  │  ├─ src-tauri/src/registry.rs   # 注册表受限清理（仅 Uninstall 三根键，备份整键删除），单测
+│  │  ├─ src-tauri/src/rules.rs      # 规则层：风险评估、路径语义、关联识别
+│  │  ├─ src-tauri/src/tool_db.rs    # 工具库加载与远端更新（两版通用逻辑的 Rust 实现）
 │  │  ├─ src-tauri/src/update.rs     # 检测更新：拉取 app/version.json 并比对版本，单测
 │  │  ├─ src-tauri/src/main.rs       # 调用 ai_spacekeeper_lib::run()
 │  │  ├─ index.html                  # 界面骨架（标题栏/侧栏/表格/详情/各对话框）
@@ -110,14 +125,24 @@ cd desktop\app
 npm install
 npm run build        # tsc --noEmit && vite build（前端类型检查 + 打包）
 npm run dev          # 纯浏览器预览，走 mock 数据，不需要 Rust
-npx tauri dev        # 真正的桌面应用（需要 Rust + MSVC）
-npx tauri build      # 生成安装包/可执行文件
+# MSVC 路线（官方推荐，需 VS BuildTools）
+npx tauri dev        # 真正的桌面应用
+npx tauri build      # 生成 exe / NSIS / MSI
+
+# GNU 路线（无 VS 也能构建，已验证通过）
+# 见 docs/跨平台构建.md 第 4.2 节完整脚本
 ```
 
 ```powershell
+<<<<<<< Updated upstream
 # Rust 单元测试（core 25 个扫描核心测试 / src-tauri 41 个空间搬家测试，Windows 实测 2026-12）
 cd desktop\core;        cargo test
 cd desktop\app\src-tauri; cargo test
+=======
+# Rust 单元测试
+cd desktop\core;        cargo test    # 25 个测试（扫描核心 + 规则层）
+cd desktop\app\src-tauri; cargo test  # 41 个测试（transfer / registry / links / disk / update 等）
+>>>>>>> Stashed changes
 cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 ```
 
@@ -125,16 +150,18 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 
 1. **`cargo` 可能不在 PATH**：直接用 `%USERPROFILE%\.cargo\bin\cargo.exe`，或先把
    `%USERPROFILE%\.cargo\bin` 加进 PATH。
-2. **MSVC 链接器需要环境变量**：只装了 VS2022 BuildTools 时，`cargo` 找不到 `link.exe`。
+2. **MSVC 链接器需要环境变量**（路线 A）：只装了 VS2022 BuildTools 时，`cargo` 找不到 `link.exe`。
    先在当前 shell 执行 `vcvars64.bat`（VS 安装目录下 `VC\Auxiliary\Build\vcvars64.bat`），
    或手动设置 `PATH` / `INCLUDE` / `LIB`。已验证组合：VS2022 BuildTools 14.44.35207 +
    Windows SDK 10.0.26100.0。
-3. **`npx tauri dev` 需要 cargo 在 PATH 里**，否则报“cargo not found”。
-4. Vite 固定端口 `5183`（见 `tauri.conf.json` 的 `devUrl`）；端口被占用时先结束旧进程。
-5. 本仓库的自动化 Shell 环境不支持 `cmd /c`；需要命令行时用 PowerShell 语法。
-6. **不要修改** `dist/AI-SpaceKeeper-Green.zip` 之外的发布产物；轻量版绿色包更新流程见
+3. **GNU / MinGW 路线**（路线 B，无 VS 也能构建）：只需要把 `D:\tools\w64devkit\bin` 加进 PATH（**不要**加 Rust toolchain 自带的 self-contained 目录，dlltool.exe 缺 MSYS 运行时单独用会失败），并设 `RUSTFLAGS="-C link-self-contained=yes -C link-arg=-static-libgcc"`。**打包和测试前必须临时把 Cargo.toml 的 crate-type 从 `["staticlib", "cdylib", "rlib"]` 改成 `["rlib"]`**（GNU ld 65535 符号上限，cdylib 下 10 万+ 符号超限），完成后还原。完整脚本和 4 个坑见 [docs/跨平台构建.md](docs/跨平台构建.md) 第 4.2 节。
+4. **WiX / NSIS 下载超时**：bundler 拉 GitHub 网络抖动时，手动下载 zip 解压到 bundler 缓存目录：NSIS 放 `%LOCALAPPDATA%\tauri\NSIS\`（`makensis.exe` 在根）；WiX 放 `%LOCALAPPDATA%\tauri\WixTools314\`（bundler 用带版本号的目录名，不是 `WiX`）。再重跑 `npx tauri build` 会跳过下载。
+5. **`npx tauri dev` 需要 cargo 在 PATH 里**，否则报 cargo not found。
+6. Vite 固定端口 `5183`（见 `tauri.conf.json` 的 `devUrl`）；端口被占用时先结束旧进程。
+7. 本仓库的自动化 Shell 环境不支持 `cmd /c`；需要命令行时用 PowerShell 语法。
+8. **不要修改** `dist/AI-SpaceKeeper-Green.zip` 之外的发布产物；轻量版绿色包更新流程见
    [docs/项目说明.md](docs/项目说明.md) 第 8 节。
-7. 本地日志/设置/编译产物已被 `.gitignore` 排除：`app/logs/`、`app/GUI/*.log`、
+9. 本地日志/设置/编译产物已被 `.gitignore` 排除：`app/logs/`、`app/GUI/*.log`、
    `desktop/**/target/`、`desktop/app/node_modules/`、`desktop/app/dist/`、`app/Data/settings.json`。
 
 ---
@@ -200,6 +227,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 ## 7. 当前状态与已知问题
 
 **轻量版 v2.2.0**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
+<<<<<<< Updated upstream
 转移功能端到端回归、停止清理时的结果汇总（打包一致性已由
 `tools/verify-release.ps1` 解决，详见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
@@ -207,17 +235,27 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 **桌面版 2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新/规则与技能可用；`cargo test` Windows 实测 core 25/25 + src-tauri 41/41（1 ignored，2026-12-07）、`npm run build` 通过；
 已有真实 GUI 搬家与还原实测记录。尚未完成：托盘/定时、部分轻量版功能对齐
 （占用检测、深度分析详情、转移方案预判等，具体以实际代码为准）。
+=======
+转移功能端到端回归、停止清理时的结果汇总、打包版本号一致性（详见
+[docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
+
+**桌面版 v2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/注册表受限清理/检测更新全部可用；
+`cargo test` Windows GNU 41/41、core 25/25、Linux 通过；`npm run build` 通过；
+已有真实 GUI 搬家与还原实测记录；NSIS + MSI 双安装包随 v2.2.0 发布。
+尚未完成：托盘/定时、Linux 真实图形启动验证、部分轻量版功能对齐（占用检测、检测更新 UI、深度分析详情等）。
+>>>>>>> Stashed changes
 
 **平台限制**：轻量版仅 Windows；桌面版支持 Windows / Linux / macOS，后两者使用 POSIX 符号链接，
 无 NTFS 限制，构建方式见 [docs/跨平台构建.md](docs/跨平台构建.md)。Windows 版无代码签名，
-首次运行可能触发 SmartScreen。
+首次运行可能触发 SmartScreen。Windows 构建两条路线：MSVC（官方推荐）和 GNU / MinGW（无 VS 也能构建），
+功能等价但 GNU 路线非官方支持，遇到 bundling 异常优先回 MSVC。
 
 **接下来做什么**：按 [docs/AI接手后的开发路线图.md](docs/AI接手后的开发路线图.md) 执行——
 先做 AI-00 建立基线，再从当前阶段的第一张未完成任务卡开始；不要跳过接手校准。
 
 ---
 
-## 8. 验证要求（不要只说“应该好了”）
+## 8. 验证要求（不要只说"应该好了"）
 
 1. 改 PowerShell：语法解析 0 错误 → 构建 → 启动 → 看日志/截图。
 2. 改前端：`npm run build`（含 `tsc --noEmit`）必须通过。
@@ -241,7 +279,7 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 | [docs/项目说明.md](docs/项目说明.md) | 产品白皮书：意图、全景、架构、机制、主题、安全、发布、演进、术语 | 所有人 |
 | [docs/AI接手后的开发路线图.md](docs/AI接手后的开发路线图.md) | 接手校准、分阶段任务卡、验收标准、执行模板、红线 | AI / 开发者 |
 | [docs/桌面版开发指南.md](docs/桌面版开发指南.md) | Tauri 版代码地图、命令/事件、构建调试、扩展方式、坑 | 开发者 |
-| [docs/跨平台构建.md](docs/跨平台构建.md) | Linux `.deb` / macOS `.dmg` 构建、依赖、平台差异与限制 | 开发者 |
+| [docs/跨平台构建.md](docs/跨平台构建.md) | Windows MSVC/GNU 双路线、Linux `.deb`、macOS `.dmg` 构建、依赖、平台差异 | 开发者 |
 | [docs/项目现状与待办.md](docs/项目现状与待办.md) | 维护档案：状态、问题档案、工程规范、验证、历史教训 | 开发者 / 维护者 |
 | [docs/使用指南.md](docs/使用指南.md) | 两版使用说明、空间搬家、清理 FAQ | 用户 / 支持 |
 | [docs/调研报告.md](docs/调研报告.md) | AI 工具的数据目录调研原始数据 | 数据源 |
