@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="deep-blue-black">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>迁移中心 · 高保真预览 | AI SpaceKeeper</title>
+<style>
+/* ==========================================================
+   设计令牌（与 desktop/app/src/styles/tokens.css 同源，8 套主题）
+   ========================================================== */
+:root{
+  --font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Code","Consolas",monospace;
+  --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
+}
+[data-theme="deep-blue-black"]{--bg-primary:#0a0e1a;--bg-secondary:#0f1420;--bg-tertiary:#161c2c;--bg-elevated:#1b2236;--border-subtle:#1e2638;--border-strong:#2a3550;--text-primary:#e8edf5;--text-secondary:#94a3b8;--text-muted:#64748b;--accent-primary:#3b82f6;--accent-secondary:#00d4ff;--accent-soft:rgba(59,130,246,.15);--accent-glow:rgba(59,130,246,.45);--success:#10b981;--warning:#f59e0b;--danger:#ef4444;--risk-safe:#10b981;--risk-confirm:#f59e0b;--risk-notice:#f97316;--risk-danger:#ef4444;--shadow:0 8px 24px rgba(0,0,0,.5);--overlay:rgba(4,7,14,.66);--scheme:dark}
+[data-theme="obsidian-amber"]{--bg-primary:#14100a;--bg-secondary:#1a1408;--bg-tertiary:#221a0e;--bg-elevated:#2b2214;--border-subtle:#2a2014;--border-strong:#3d2e1a;--text-primary:#f5e6d3;--text-secondary:#b8a888;--text-muted:#7a6e58;--accent-primary:#f59e0b;--accent-secondary:#ff8c42;--accent-soft:rgba(245,158,11,.15);--accent-glow:rgba(245,158,11,.45);--success:#84cc16;--warning:#f59e0b;--danger:#dc2626;--risk-safe:#84cc16;--risk-confirm:#f59e0b;--risk-notice:#ff8c42;--risk-danger:#dc2626;--shadow:0 8px 24px rgba(0,0,0,.6);--overlay:rgba(12,9,5,.7);--scheme:dark}
+[data-theme="aurora-cyan"]{--bg-primary:#050f0d;--bg-secondary:#0a1a16;--bg-tertiary:#0e221c;--bg-elevated:#122a22;--border-subtle:#132a22;--border-strong:#1e4035;--text-primary:#d4f5e8;--text-secondary:#7fbfa8;--text-muted:#4a7a68;--accent-primary:#10b981;--accent-secondary:#14e8a0;--accent-soft:rgba(16,185,129,.15);--accent-glow:rgba(16,185,129,.45);--success:#10b981;--warning:#fbbf24;--danger:#f87171;--risk-safe:#10b981;--risk-confirm:#fbbf24;--risk-notice:#14e8a0;--risk-danger:#f87171;--shadow:0 8px 24px rgba(0,0,0,.55);--overlay:rgba(2,8,7,.68);--scheme:dark}
+[data-theme="daylight-white"]{--bg-primary:#f0f2f5;--bg-secondary:#ffffff;--bg-tertiary:#e8ebf0;--bg-elevated:#ffffff;--border-subtle:#d8dde6;--border-strong:#b8c0cc;--text-primary:#1a2332;--text-secondary:#475569;--text-muted:#94a3b8;--accent-primary:#2563eb;--accent-secondary:#06b6d4;--accent-soft:rgba(37,99,235,.12);--accent-glow:rgba(37,99,235,.25);--success:#059669;--warning:#d97706;--danger:#dc2626;--risk-safe:#059669;--risk-confirm:#d97706;--risk-notice:#0891b2;--risk-danger:#dc2626;--shadow:0 8px 24px rgba(15,23,42,.12);--overlay:rgba(15,23,42,.28);--scheme:light}
+[data-theme="deep-classic"]{--bg-primary:#18181e;--bg-secondary:#202027;--bg-tertiary:#2b2b34;--bg-elevated:#33333d;--border-subtle:#2a2a32;--border-strong:#363642;--text-primary:#e8e8ee;--text-secondary:#8a8a98;--text-muted:#666670;--accent-primary:#5ca6ff;--accent-secondary:#8ac0ff;--accent-soft:rgba(92,166,255,.15);--accent-glow:rgba(92,166,255,.4);--success:#54c87c;--warning:#ea8e5c;--danger:#ec5858;--risk-safe:#54c87c;--risk-confirm:#e2c05c;--risk-notice:#ea8e5c;--risk-danger:#ec5858;--shadow:0 8px 24px rgba(0,0,0,.5);--overlay:rgba(10,10,14,.66);--scheme:dark}
+[data-theme="obsidian-classic"]{--bg-primary:#121213;--bg-secondary:#1a1a1b;--bg-tertiary:#252527;--bg-elevated:#2e2e30;--border-subtle:#242426;--border-strong:#333336;--text-primary:#ece9e2;--text-secondary:#88847c;--text-muted:#605c54;--accent-primary:#eca858;--accent-secondary:#f5c77e;--accent-soft:rgba(236,168,88,.15);--accent-glow:rgba(236,168,88,.4);--success:#76ca8c;--warning:#ea8e5c;--danger:#f05e5e;--risk-safe:#76ca8c;--risk-confirm:#e2c05c;--risk-notice:#ea8e5c;--risk-danger:#f05e5e;--shadow:0 8px 24px rgba(0,0,0,.55);--overlay:rgba(8,8,8,.68);--scheme:dark}
+[data-theme="aurora-classic"]{--bg-primary:#0f181b;--bg-secondary:#172326;--bg-tertiary:#213034;--bg-elevated:#28393d;--border-subtle:#1f2c2f;--border-strong:#2e4044;--text-primary:#e0f0f0;--text-secondary:#7c989a;--text-muted:#526e70;--accent-primary:#52d2c4;--accent-secondary:#7fe8dc;--accent-soft:rgba(82,210,196,.15);--accent-glow:rgba(82,210,196,.4);--success:#60ce96;--warning:#ec9660;--danger:#f06060;--risk-safe:#60ce96;--risk-confirm:#e2c460;--risk-notice:#ec9660;--risk-danger:#f06060;--shadow:0 8px 24px rgba(0,0,0,.5);--overlay:rgba(5,12,14,.68);--scheme:dark}
+[data-theme="daylight-classic"]{--bg-primary:#f5f6f8;--bg-secondary:#ffffff;--bg-tertiary:#f0f2f5;--bg-elevated:#ffffff;--border-subtle:#e2e5ea;--border-strong:#d6dae0;--text-primary:#20242a;--text-secondary:#7a808a;--text-muted:#a0a6b0;--accent-primary:#1c76da;--accent-secondary:#4c9be8;--accent-soft:rgba(28,118,218,.12);--accent-glow:rgba(28,118,218,.22);--success:#168656;--warning:#c2641e;--danger:#ce3232;--risk-safe:#168656;--risk-confirm:#ac7c10;--risk-notice:#c2641e;--risk-danger:#ce3232;--shadow:0 8px 24px rgba(15,23,42,.1);--overlay:rgba(15,23,42,.26);--scheme:light}
+
+/* ==========================================================
+   预览外壳
+   ========================================================== */
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:var(--font-family);font-size:14px;line-height:1.5;
+  color:var(--text-primary);
+  background:
+    radial-gradient(1100px 520px at 12% -8%, color-mix(in srgb,var(--accent-primary) 7%, transparent), transparent 62%),
+    radial-gradient(900px 460px at 88% 108%, color-mix(in srgb,var(--accent-secondary) 6%, transparent), transparent 60%),
+    var(--bg-primary);
+  min-height:100vh;padding:22px 22px 40px;
+  transition:background .3s ease,color .3s ease;
+}
+.mono{font-family:var(--font-mono)}
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.topbar h1{font-size:17px;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+.topbar h1 .brand-line{width:4px;height:18px;border-radius:2px;
+  background:linear-gradient(180deg,var(--accent-primary),var(--accent-secondary));
+  box-shadow:0 0 10px var(--accent-glow)}
+.topbar .sub{font-size:12px;color:var(--text-muted)}
+.topbar .sp{flex:1}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;
+  padding:5px 11px;border-radius:999px;border:1px solid var(--border-subtle);
+  background:var(--bg-secondary);color:var(--text-secondary);cursor:pointer;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.pill:hover{background:var(--bg-tertiary);border-color:var(--border-strong);color:var(--text-primary)}
+.pill.on{background:var(--accent-soft);border-color:var(--accent-primary);color:var(--text-primary)}
+.switchers{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.switchers .lbl{font-size:12px;color:var(--text-muted);margin-right:2px}
+select.theme{
+  font-family:inherit;font-size:12px;padding:5px 9px;border-radius:var(--radius-sm);
+  background:var(--bg-secondary);color:var(--text-primary);
+  border:1px solid var(--border-subtle);cursor:pointer;
+}
+
+/* 应用窗体 */
+.win{
+  max-width:1180px;border:1px solid var(--border-subtle);border-radius:var(--radius-lg);
+  background:var(--bg-secondary);box-shadow:var(--shadow);overflow:hidden;
+  position:relative;
+}
+.win::before{content:"";position:absolute;inset:0 0 auto 0;height:1px;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent-primary) 42%,transparent),transparent)}
+.tb{display:flex;align-items:center;gap:10px;padding:11px 15px;border-bottom:1px solid var(--border-subtle);
+  background:linear-gradient(180deg,var(--bg-elevated),var(--bg-secondary))}
+.tb .bar{width:4px;height:17px;border-radius:2px;background:linear-gradient(180deg,var(--accent-primary),var(--accent-secondary));box-shadow:0 0 10px var(--accent-glow)}
+.tb .tt{font-size:14px;font-weight:700;letter-spacing:.2px}
+.tb .st{font-size:12px;color:var(--text-muted)}
+.tb .sp{flex:1}
+
+/* 统计条 */
+.statbar{display:flex;gap:9px;padding:11px 15px;border-bottom:1px solid var(--border-subtle);flex-wrap:wrap}
+.stat{display:inline-flex;align-items:baseline;gap:8px;padding:6px 13px;border-radius:var(--radius-md);
+  background:var(--bg-tertiary);border:1px solid var(--border-subtle)}
+.stat span{font-size:12px;color:var(--text-secondary)}
+.stat b{font-family:var(--font-mono);font-size:15px;color:var(--text-primary)}
+.stat.hl b{color:var(--accent-secondary);text-shadow:0 0 12px var(--accent-glow)}
+
+/* 树/表 */
+.grid{width:100%;border-collapse:collapse;font-size:13px}
+.grid thead th{
+  text-align:left;font-weight:600;font-size:12px;color:var(--text-secondary);
+  padding:8px 10px;border-bottom:1px solid var(--border-strong);background:var(--bg-tertiary)}
+.grid tbody td{padding:7px 10px;border-bottom:1px solid var(--border-subtle);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid tbody tr:nth-child(even){background:color-mix(in srgb,var(--bg-tertiary) 45%,transparent)}
+.grid tbody tr:hover{background:var(--bg-tertiary)}
+.grid tbody tr.checked{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent-primary)}
+.grid td.num{text-align:right;font-family:var(--font-mono);font-size:12.5px}
+.grid .nm{display:flex;align-items:center;gap:8px;min-width:0}
+.grid .nm .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid .p{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis}
+.ck{width:15px;height:15px;border-radius:3px;border:1.5px solid var(--border-strong);
+  background:var(--bg-tertiary);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ck.on{background:var(--accent-primary);border-color:var(--accent-primary)}
+.ck.on::after{content:"";width:7px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(.5px,-1px)}
+
+/* 工具色点 */
+.dot-tool{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+.c1{background:#3b82f6;color:#3b82f6}.c2{background:#a855f7;color:#a855f7}
+.c3{background:#14b8a6;color:#14b8a6}.c4{background:#f59e0b;color:#f59e0b}
+
+/* 风险标签 */
+.risk{font-size:11.5px;padding:2px 8px;border-radius:999px;font-weight:600;display:inline-block;
+  border:1px solid transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 26%,transparent)}
+.risk.safe{color:var(--risk-safe);background:color-mix(in srgb,var(--risk-safe) 13%,transparent)}
+.risk.confirm{color:var(--risk-confirm);background:color-mix(in srgb,var(--risk-confirm) 13%,transparent)}
+.risk.notice{color:var(--risk-notice);background:color-mix(in srgb,var(--risk-notice) 13%,transparent)}
+
+/* 底部选择条 */
+.selbar{display:flex;align-items:center;gap:12px;padding:11px 15px;border-top:1px solid var(--border-subtle);
+  background:linear-gradient(180deg,var(--bg-secondary),var(--bg-tertiary))}
+.selbar .sum{font-size:13px;color:var(--text-secondary)}
+.selbar .sum b{font-family:var(--font-mono);color:var(--text-primary);font-size:14px}
+.selbar .sp{flex:1}
+
+/* 按钮 */
+.btn{
+  font-family:inherit;font-size:13px;padding:7px 16px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--border-subtle);background:var(--bg-tertiary);color:var(--text-primary);
+  transition:transform .12s,background .15s,border-color .15s,box-shadow .15s;
+}
+.btn:hover{background:var(--bg-elevated);border-color:var(--border-strong);transform:translateY(-1px)}
+.btn.primary{
+  border-color:transparent;color:#fff;font-weight:600;
+  background:linear-gradient(135deg,var(--accent-primary),color-mix(in srgb,var(--accent-secondary) 78%,var(--accent-primary)));
+  box-shadow:0 3px 14px color-mix(in srgb,var(--accent-primary) 34%,transparent);
+}
+.btn.primary:hover{box-shadow:0 5px 20px color-mix(in srgb,var(--accent-primary) 46%,transparent)}
+.btn.ghost{background:transparent}
+.btn.danger{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--danger),color-mix(in srgb,var(--danger) 74%,#000));box-shadow:0 3px 14px color-mix(in srgb,var(--danger) 30%,transparent)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* ==========================================================
+   迁移中心面板
+   ========================================================== */
+.tc{max-width:900px;margin:0 auto}
+.tc-head{padding:20px 22px 14px}
+.tc-head h2{font-size:20px;font-weight:800;letter-spacing:.3px;display:flex;align-items:center;gap:10px}
+.tc-head .hint{margin-top:6px;font-size:12.5px;color:var(--text-secondary)}
+.tc-head .hint .warnline{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--warning) 14%,transparent);color:var(--warning);
+  border:1px solid color-mix(in srgb,var(--warning) 30%,transparent);font-size:12px;font-weight:600}
+
+/* 方向区 */
+.dir{display:grid;grid-template-columns:1fr 132px 1fr;gap:12px;align-items:center;padding:6px 22px 16px}
+.disk{position:relative;padding:12px 14px;border-radius:var(--radius-md);
+  background:var(--bg-tertiary);border:1px solid var(--border-subtle);overflow:hidden}
+.disk::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 7%,transparent)}
+.disk.target{border-color:color-mix(in srgb,var(--accent-primary) 38%,var(--border-subtle));
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent-primary) 9%,var(--bg-tertiary)),var(--bg-tertiary))}
+.disk-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.disk-ico{font-family:var(--font-mono);font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:var(--radius-sm);
+  background:var(--bg-elevated);border:1px solid var(--border-strong);color:var(--text-secondary)}
+.disk.target .disk-ico{color:var(--accent-secondary);border-color:color-mix(in srgb,var(--accent-secondary) 40%,transparent)}
+.disk-head b{font-size:13px}
+.disk-path{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.disk-meta{font-size:11.5px;color:var(--text-secondary);margin-top:5px}
+.disk-meta b{font-family:var(--font-mono);color:var(--text-primary)}
+.disk .mini{height:4px;border-radius:999px;background:color-mix(in srgb,var(--text-muted) 25%,transparent);margin-top:8px;overflow:hidden}
+.disk .mini i{display:block;height:100%;border-radius:999px;background:var(--text-muted)}
+.disk.target .mini i{background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));box-shadow:0 0 8px var(--accent-glow)}
+
+/* 箭头 */
+.arrow{display:flex;flex-direction:column;align-items:center;gap:7px}
+.arrow .cap{font-family:var(--font-mono);font-size:11.5px;color:var(--accent-secondary);font-weight:700;letter-spacing:.4px}
+.arrow .line{position:relative;width:100%;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--accent-primary) 30%,transparent),var(--accent-primary),var(--accent-secondary))}
+.arrow .line::after{content:"";position:absolute;right:-1px;top:-4px;
+  border-left:9px solid var(--accent-secondary);border-top:5px solid transparent;border-bottom:5px solid transparent;
+  filter:drop-shadow(0 0 6px var(--accent-glow))}
+.arrow.run .line::before{content:"";position:absolute;inset:0;border-radius:2px;
+  background:linear-gradient(90deg,transparent,#fff,transparent);opacity:.75;
+  animation:flow 1.1s linear infinite}
+@keyframes flow{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+/* 状态行 */
+.statusline{display:flex;align-items:center;gap:9px;padding:12px 22px 8px;font-size:14px;font-weight:600}
+.statusline .pd{width:9px;height:9px;border-radius:50%;background:var(--accent-secondary);
+  box-shadow:0 0 0 0 var(--accent-glow);animation:pulse 1.8s ease-out infinite;flex:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--accent-glow)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.statusline .cnt{font-family:var(--font-mono);font-size:12.5px;color:var(--text-muted);font-weight:400}
+.statusline.done .pd{background:var(--success);animation:none;box-shadow:0 0 8px color-mix(in srgb,var(--success) 60%,transparent)}
+.statusline.err .pd{background:var(--danger);animation:none;box-shadow:0 0 8px color-mix(in srgb,var(--danger) 60%,transparent)}
+
+/* 总进度 */
+.pbar{padding:0 22px 14px}
+.pbar .row{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.pbar .row .l{font-size:12px;color:var(--text-secondary)}
+.pbar .row .sp{flex:1}
+.pbar .row .pct{font-family:var(--font-mono);font-size:15px;font-weight:700;color:var(--accent-secondary)}
+.pbar .track{height:7px;border-radius:999px;background:color-mix(in srgb,var(--text-muted) 22%,transparent);overflow:hidden;position:relative}
+.pbar .track i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));
+  box-shadow:0 0 12px var(--accent-glow);transition:width .4s ease}
+.pbar .track.slim{height:3px;opacity:.75}
+
+/* 清单 */
+.items{padding:0 22px 6px}
+.items .hd{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);
+  padding:0 2px 7px;border-bottom:1px solid var(--border-subtle);margin-bottom:2px}
+.items .hd .sp{flex:1}
+.it{display:grid;grid-template-columns:24px 1fr 84px 204px;gap:10px;align-items:center;
+  padding:11px 8px;border-radius:var(--radius-md);border:1px solid transparent;
+  border-bottom:1px solid var(--border-subtle);transition:background .15s,border-color .15s}
+.it .ico{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;flex:none;border:1.5px solid var(--border-strong);color:var(--text-muted)}
+.it .ico.ok{color:#fff;background:var(--success);border-color:transparent;box-shadow:0 0 10px color-mix(in srgb,var(--success) 45%,transparent)}
+.it .ico.run{color:var(--accent-secondary);border-color:var(--accent-secondary);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-secondary) 16%,transparent);animation:pulse 1.8s ease-out infinite}
+.it .ico.err{color:#fff;background:var(--danger);border-color:transparent;box-shadow:0 0 10px color-mix(in srgb,var(--danger) 45%,transparent)}
+.it .main{min-width:0}
+.it .main .t{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600}
+.it .main .t .tool{font-size:12px;font-weight:400;color:var(--text-secondary)}
+.it .main .p{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.it .sz{text-align:right;font-family:var(--font-mono);font-size:12.5px;color:var(--text-primary)}
+.it .tz{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.it.active{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent-primary) 34%,transparent)}
+.it.active .tz{color:var(--accent-secondary);font-weight:600}
+.it.failed{background:color-mix(in srgb,var(--danger) 8%,transparent);border-color:color-mix(in srgb,var(--danger) 26%,transparent)}
+.it .sub{grid-column:2 / -1}
+.it .mini-track{height:3px;border-radius:999px;background:color-mix(in srgb,var(--text-muted) 20%,transparent);margin-top:7px;overflow:hidden}
+.it .mini-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary))}
+.it .failmsg{font-size:12px;color:var(--text-secondary);margin-top:5px;display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap}
+.it .failmsg .tag{font-size:11.5px;font-weight:600;color:var(--danger);
+  background:color-mix(in srgb,var(--danger) 14%,transparent);padding:1px 7px;border-radius:999px}
+.it .failmsg .ok-tag{font-size:11.5px;font-weight:600;color:var(--success);
+  background:color-mix(in srgb,var(--success) 14%,transparent);padding:1px 7px;border-radius:999px}
+
+/* 提示条 */
+.alert{display:flex;align-items:flex-start;gap:9px;margin:0 22px 12px;padding:9px 12px;
+  border-radius:var(--radius-md);font-size:12.5px;line-height:1.6;
+  border:1px solid color-mix(in srgb,var(--warning) 30%,transparent);
+  background:color-mix(in srgb,var(--warning) 10%,transparent);color:var(--text-primary)}
+.alert .ai{flex:none;font-size:13px;color:var(--warning)}
+.alert .acts{margin-left:auto;display:flex;gap:7px;flex:none}
+.alert .acts button{font-family:inherit;font-size:11.5px;padding:3px 10px;border-radius:999px;cursor:pointer;
+  background:transparent;border:1px solid color-mix(in srgb,var(--warning) 40%,transparent);color:var(--warning)}
+.alert.info{border-color:color-mix(in srgb,var(--accent-primary) 30%,transparent);
+  background:color-mix(in srgb,var(--accent-primary) 9%,transparent)}
+.alert.info .ai{color:var(--accent-secondary)}
+
+/* 体检卡 */
+.checks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 22px 14px}
+.chk{padding:11px 13px;border-radius:var(--radius-md);background:var(--bg-tertiary);
+  border:1px solid var(--border-subtle)}
+.chk .k{font-size:11.5px;color:var(--text-muted);display:flex;align-items:center;gap:6px}
+.chk .v{font-size:13px;font-weight:700;margin-top:4px;display:flex;align-items:center;gap:6px}
+.chk .v.ok{color:var(--success)}
+.chk .v.warn{color:var(--warning)}
+.chk .v .mono{font-family:var(--font-mono);font-weight:700}
+
+/* 底部 */
+.tc-foot{display:flex;align-items:center;gap:10px;padding:14px 22px 18px;border-top:1px solid var(--border-subtle);
+  margin-top:8px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--bg-tertiary) 55%,transparent))}
+.tc-foot .note{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:7px}
+.tc-foot .note .lock{font-size:12px;color:var(--warning)}
+.tc-foot .sp{flex:1}
+
+/* 屏幕切换 */
+.screen{display:none}
+.screen.on{display:block}
+
+.legend{margin:22px auto 0;max-width:900px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.legend .lg{padding:10px 13px;border-radius:var(--radius-md);border:1px dashed var(--border-strong);background:color-mix(in srgb,var(--bg-secondary) 70%,transparent)}
+.legend .lg b{font-size:12.5px;display:block;margin-bottom:3px}
+.legend .lg span{font-size:11.5px;color:var(--text-muted);line-height:1.5}
+@media (max-width:820px){
+  .dir{grid-template-columns:1fr}
+  .arrow{flex-direction:row;justify-content:center}
+  .items .it{grid-template-columns:24px 1fr 76px}
+  .it .tz{display:none}
+  .checks,.legend{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1><span class="brand-line"></span>迁移中心 · 高保真预览</h1>
+    <span class="sub">AI SpaceKeeper 桌面版 · 交互方案 v1</span>
+    <span class="sp"></span>
+  </div>
+
+  <div class="switchers">
+    <span class="lbl">流程</span>
+    <button class="pill on" data-screen="pick" type="button">① 扫描结果勾选</button>
+    <button class="pill" data-screen="plan" type="button">② 计划确认</button>
+    <button class="pill" data-screen="run" type="button">③ 进行中</button>
+    <button class="pill" data-screen="done" type="button">④ 完成</button>
+    <button class="pill" data-screen="fail" type="button">⑤ 中断</button>
+    <span class="sp"></span>
+    <span class="lbl">主题</span>
+    <select class="theme" id="themeSel">
+      <option value="deep-blue-black">星海</option>
+      <option value="obsidian-amber">琥珀</option>
+      <option value="aurora-cyan">极光</option>
+      <option value="daylight-white">晴空</option>
+      <option value="deep-classic">墨夜</option>
+      <option value="obsidian-classic">暖檀</option>
+      <option value="aurora-classic">苔青</option>
+      <option value="daylight-classic">素白</option>
+    </select>
+  </div>
+
+  <!-- ========== ① 扫描结果勾选 ========== -->
+  <div class="screen on" id="s-pick">
+    <div class="win">
+      <div class="tb">
+        <span class="bar"></span>
+        <span class="tt">AI 空间管家</span>
+        <span class="st">AI SpaceKeeper · 智能安全分级</span>
+        <span class="sp"></span>
+        <button class="btn ghost" type="button">⇄ 迁移中心</button>
+        <button class="btn ghost" type="button">🩺 系统体检</button>
+        <button class="btn ghost" type="button">⚙ 设置</button>
+      </div>
+      <div class="statbar">
+        <div class="stat"><span>已扫描</span><b>8</b><span>个工具</span></div>
+        <div class="stat"><span>数据目录</span><b>126</b><span>项</span></div>
+        <div class="stat hl"><span>可释放</span><b>1.68 GB</b></div>
+        <div class="stat"><span>可迁移</span><b>8.4 GB</b></div>
+      </div>
+      <table class="grid">
+        <thead>
+          <tr>
+            <th style="width:34px"></th>
+            <th>名称 / 路径</th>
+            <th style="width:96px;text-align:right">体积</th>
+            <th style="width:104px">风险</th>
+            <th style="width:120px">最近修改</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="checked">
+            <td><span class="ck on"></span></td>
+            <td><div class="nm"><span class="dot-tool c1"></span><div style="min-width:0"><div class="t">工作区缓存 <span style="font-weight:400;color:var(--text-secondary);font-size:12px">Cursor</span></div><div class="p">AppData\Roaming\Cursor\Workspace Storage</div></div></div></td>
+            <td class="num">3.9 GB</td>
+            <td><span class="risk confirm">建议确认</span></td>
+            <td style="color:var(--text-muted);font-size:12px">3 天前</td>
+          </tr>
+          <tr class="checked">
+            <td><span class="ck on"></span></td>
+            <td><div class="nm"><span class="dot-tool c1"></span><div style="min-width:0"><div class="t">会话历史 <span style="font-weight:400;color:var(--text-secondary);font-size:12px">Cursor</span></div><div class="p">AppData\Roaming\Cursor\User\History</div></div></div></td>
+            <td class="num">2.1 GB</td>
+            <td><span class="risk safe">可安全清理</span></td>
+            <td style="color:var(--text-muted);font-size:12px">今天</td>
+          </tr>
+          <tr class="checked">
+            <td><span class="ck on"></span></td>
+            <td><div class="nm"><span class="dot-tool c3"></span><div style="min-width:0"><div class="t">索引缓存 <span style="font-weight:400;color:var(--text-secondary);font-size:12px">Trae CN</span></div><div class="p">AppData\Roaming\Trae CN\CachedData</div></div></div></td>
+            <td class="num">2.4 GB</td>
+            <td><span class="risk safe">可安全清理</span></td>
+            <td style="color:var(--text-muted);font-size:12px">5 天前</td>
+          </tr>
+          <tr>
+            <td><span class="ck"></span></td>
+            <td><div class="nm"><span class="dot-tool c2"></span><div style="min-width:0"><div class="t">模型缓存 <span style="font-weight:400;color:var(--text-secondary);font-size:12px">Ollama</span></div><div class="p">.ollama\models\blobs</div></div></div></td>
+            <td class="num">21.4 GB</td>
+            <td><span class="risk notice">需要留意</span></td>
+            <td style="color:var(--text-muted);font-size:12px">1 个月前</td>
+          </tr>
+          <tr>
+            <td><span class="ck"></span></td>
+            <td><div class="nm"><span class="dot-tool c4"></span><div style="min-width:0"><div class="t">程序本体 <span style="font-weight:400;color:var(--text-secondary);font-size:12px">Claude Code</span></div><div class="p">.claude\local\node_modules</div></div></div></td>
+            <td class="num">412 MB</td>
+            <td><span class="risk notice">请勿删除</span></td>
+            <td style="color:var(--text-muted);font-size:12px">2 周前</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="selbar">
+        <span class="sum">已选 <b>3</b> 项 · 合计 <b>8.4 GB</b></span>
+        <span style="font-size:12px;color:var(--text-muted)">勾选后可「迁移」到其他盘（原位置保留目录联接），或「清理」释放空间</span>
+        <span class="sp"></span>
+        <button class="btn" type="button">清理选中</button>
+        <button class="btn primary" type="button">⇄ 迁移选中</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ② 计划确认 ========== -->
+  <div class="screen" id="s-plan">
+    <div class="win">
+      <div class="tb">
+        <span class="bar"></span>
+        <span class="tt">迁移中心</span>
+        <span class="st">准备迁移 3 个项目</span>
+        <span class="sp"></span>
+        <button class="btn ghost" type="button">✕</button>
+      </div>
+      <div class="tc">
+        <div class="tc-head">
+          <h2>准备迁移 3 个项目</h2>
+          <div class="hint">共 <b class="mono">8.4 GB</b> · 预计 <b class="mono">2 分 30 秒</b> · 迁移后原位置保留目录联接，软件无需改配置</div>
+        </div>
+
+        <div class="dir">
+          <div class="disk">
+            <div class="disk-head"><span class="disk-ico mono">C:</span><b>系统盘</b></div>
+            <div class="disk-path">C:\Users\Administrator\AppData\Roaming</div>
+            <div class="disk-meta">剩余 <b>12.4 GB</b> / 共 237 GB</div>
+            <div class="mini"><i style="width:94%"></i></div>
+          </div>
+          <div class="arrow">
+            <span class="cap mono">8.4 GB</span>
+            <span class="line"></span>
+            <span style="font-size:11px;color:var(--text-muted)">无损迁移</span>
+          </div>
+          <div class="disk target">
+            <div class="disk-head"><span class="disk-ico mono">D:</span><b>数据盘</b></div>
+            <div class="disk-path">D:\AIData</div>
+            <div class="disk-meta">剩余 <b>480 GB</b> / 共 931 GB</div>
+            <div class="mini"><i style="width:48%"></i></div>
+          </div>
+        </div>
+
+        <div class="alert">
+          <span class="ai">⚠</span>
+          <div>
+            <b>Cursor 正在运行</b>（3 个进程）。迁移前请完整退出该软件，否则文件被占用会导致该项失败。
+            <div style="color:var(--text-muted);margin-top:3px;font-size:12px">其他 2 项当前无占用，可正常迁移。</div>
+          </div>
+          <div class="acts"><button type="button">重新检测</button><button type="button">帮我关闭</button></div>
+        </div>
+
+        <div class="items">
+          <div class="hd">
+            <span>将要迁移</span><span class="sp"></span>
+            <span>体积</span><span style="width:204px;text-align:right">目标位置</span>
+          </div>
+          <div class="it">
+            <span class="ico">○</span>
+            <div class="main">
+              <div class="t">工作区缓存 <span class="tool">Cursor</span> <span class="risk confirm">建议确认</span></div>
+              <div class="p">AppData\Roaming\Cursor\Workspace Storage</div>
+            </div>
+            <div class="sz">3.9 GB</div>
+            <div class="tz">D:\AIData\Cursor\…</div>
+          </div>
+          <div class="it">
+            <span class="ico">○</span>
+            <div class="main">
+              <div class="t">会话历史 <span class="tool">Cursor</span> <span class="risk safe">可安全清理</span></div>
+              <div class="p">AppData\Roaming\Cursor\User\History</div>
+            </div>
+            <div class="sz">2.1 GB</div>
+            <div class="tz">D:\AIData\Cursor\…</div>
+          </div>
+          <div class="it">
+            <span class="ico">○</span>
+            <div class="main">
+              <div class="t">索引缓存 <span class="tool">Trae CN</span> <span class="risk safe">可安全清理</span></div>
+              <div class="p">AppData\Roaming\Trae CN\CachedData</div>
+            </div>
+            <div class="sz">2.4 GB</div>
+            <div class="tz">D:\AIData\Trae CN\…</div>
+          </div>
+        </div>
+
+        <div class="tc-foot">
+          <div class="note"><span class="lock">🔒</span>耗时期间请勿关闭本软件</div>
+          <span class="sp"></span>
+          <button class="btn ghost" type="button">取消</button>
+          <button class="btn primary" type="button">开始迁移</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ③ 进行中 ========== -->
+  <div class="screen" id="s-run">
+    <div class="win">
+      <div class="tb">
+        <span class="bar"></span>
+        <span class="tt">迁移中心</span>
+        <span class="st">正在迁移数据</span>
+        <span class="sp"></span>
+      </div>
+      <div class="tc">
+        <div class="tc-head">
+          <h2>正在迁移数据</h2>
+          <div class="hint">迁移期间请保持本软件开启，并先完全退出被迁移的软件 <span class="warnline">⚠ Cursor 仍在运行</span></div>
+        </div>
+
+        <div class="dir">
+          <div class="disk">
+            <div class="disk-head"><span class="disk-ico mono">C:</span><b>系统盘</b></div>
+            <div class="disk-path">C:\Users\Administrator\AppData\Roaming</div>
+            <div class="disk-meta">剩余 <b>12.4 GB</b></div>
+            <div class="mini"><i style="width:88%"></i></div>
+          </div>
+          <div class="arrow run">
+            <span class="cap mono">5.3 / 8.4 GB</span>
+            <span class="line"></span>
+            <span style="font-size:11px;color:var(--text-muted)">42.1 MB/s</span>
+          </div>
+          <div class="disk target">
+            <div class="disk-head"><span class="disk-ico mono">D:</span><b>数据盘</b></div>
+            <div class="disk-path">D:\AIData</div>
+            <div class="disk-meta">剩余 <b>474.7 GB</b></div>
+            <div class="mini"><i style="width:49%"></i></div>
+          </div>
+        </div>
+
+        <div class="statusline">
+          <span class="pd"></span>
+          <span>正在搬移「工作区缓存」…</span>
+          <span class="cnt">2 / 3</span>
+        </div>
+
+        <div class="pbar">
+          <div class="row">
+            <span class="l">总进度 · 已搬 5.3 GB / 8.4 GB · 约剩 1 分 10 秒</span>
+            <span class="sp"></span>
+            <span class="pct">63%</span>
+          </div>
+          <div class="track"><i style="width:63%"></i></div>
+        </div>
+
+        <div class="items">
+          <div class="hd"><span>迁移清单</span><span class="sp"></span><span>体积</span><span style="width:204px;text-align:right">状态</span></div>
+          <div class="it">
+            <span class="ico ok">✓</span>
+            <div class="main">
+              <div class="t">会话历史 <span class="tool">Cursor</span></div>
+              <div class="p">Cursor\User\History → D:\AIData\Cursor\User\History</div>
+            </div>
+            <div class="sz">2.1 GB</div>
+            <div class="tz" style="color:var(--success)">已迁移</div>
+          </div>
+          <div class="it active">
+            <span class="ico run">●</span>
+            <div class="main">
+              <div class="t">工作区缓存 <span class="tool">Cursor</span></div>
+              <div class="p">Cursor\Workspace Storage → D:\AIData\Cursor\Workspace Storage</div>
+              <div class="mini-track"><i style="width:82%"></i></div>
+            </div>
+            <div class="sz">3.9 GB</div>
+            <div class="tz">搬移中 82%</div>
+          </div>
+          <div class="it">
+            <span class="ico">○</span>
+            <div class="main">
+              <div class="t">索引缓存 <span class="tool">Trae CN</span></div>
+              <div class="p">Trae CN\CachedData → D:\AIData\Trae CN\CachedData</div>
+            </div>
+            <div class="sz">2.4 GB</div>
+            <div class="tz">待迁移</div>
+          </div>
+        </div>
+
+        <div class="tc-foot">
+          <div class="note"><span class="lock">🔒</span>可安全暂停，已搬完的部分不会重来</div>
+          <span class="sp"></span>
+          <button class="btn" type="button">暂停</button>
+          <button class="btn ghost" type="button" disabled title="迁移中不可取消，可先暂停">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ④ 完成 ========== -->
+  <div class="screen" id="s-done">
+    <div class="win">
+      <div class="tb">
+        <span class="bar"></span>
+        <span class="tt">迁移中心</span>
+        <span class="st">迁移完成</span>
+        <span class="sp"></span>
+        <button class="btn ghost" type="button">✕</button>
+      </div>
+      <div class="tc">
+        <div class="tc-head">
+          <h2>迁移完成 <span class="risk safe" style="font-size:12px;vertical-align:middle">3 / 3 成功</span></h2>
+          <div class="hint">已为 C 盘释放 <b class="mono" style="color:var(--accent-secondary)">8.4 GB</b> · 原位置已建立目录联接，软件照常运行</div>
+        </div>
+
+        <div class="dir">
+          <div class="disk">
+            <div class="disk-head"><span class="disk-ico mono">C:</span><b>系统盘</b></div>
+            <div class="disk-path">C:\Users\Administrator\AppData\Roaming</div>
+            <div class="disk-meta">剩余 <b>20.8 GB</b> <span style="color:var(--success)">↑ 8.4 GB</span></div>
+            <div class="mini"><i style="width:78%;background:var(--success)"></i></div>
+          </div>
+          <div class="arrow">
+            <span class="cap mono" style="color:var(--success)">已完成</span>
+            <span class="line" style="background:linear-gradient(90deg,color-mix(in srgb,var(--success) 40%,transparent),var(--success))"></span>
+            <span style="font-size:11px;color:var(--text-muted)">联接已建立</span>
+          </div>
+          <div class="disk target">
+            <div class="disk-head"><span class="disk-ico mono">D:</span><b>数据盘</b></div>
+            <div class="disk-path">D:\AIData</div>
+            <div class="disk-meta">剩余 <b>471.6 GB</b></div>
+            <div class="mini"><i style="width:51%"></i></div>
+          </div>
+        </div>
+
+        <div class="checks">
+          <div class="chk"><div class="k">联接状态</div><div class="v ok">✓ 3 项全部正常</div></div>
+          <div class="chk"><div class="k">数据校验</div><div class="v ok">✓ 体积一致，无丢失</div></div>
+          <div class="chk"><div class="k">目标盘余量</div><div class="v ok"><span class="mono">471.6 GB</span> 充足</div></div>
+        </div>
+
+        <div class="items">
+          <div class="hd"><span>迁移结果</span><span class="sp"></span><span>体积</span><span style="width:204px;text-align:right">目标位置</span></div>
+          <div class="it">
+            <span class="ico ok">✓</span>
+            <div class="main">
+              <div class="t">会话历史 <span class="tool">Cursor</span></div>
+              <div class="p">原位置已保留目录联接</div>
+            </div>
+            <div class="sz">2.1 GB</div>
+            <div class="tz">D:\AIData\Cursor\User\History</div>
+          </div>
+          <div class="it">
+            <span class="ico ok">✓</span>
+            <div class="main">
+              <div class="t">工作区缓存 <span class="tool">Cursor</span></div>
+              <div class="p">原位置已保留目录联接</div>
+            </div>
+            <div class="sz">3.9 GB</div>
+            <div class="tz">D:\AIData\Cursor\Workspace Storage</div>
+          </div>
+          <div class="it">
+            <span class="ico ok">✓</span>
+            <div class="main">
+              <div class="t">索引缓存 <span class="tool">Trae CN</span></div>
+              <div class="p">原位置已保留目录联接</div>
+            </div>
+            <div class="sz">2.4 GB</div>
+            <div class="tz">D:\AIData\Trae CN\CachedData</div>
+          </div>
+        </div>
+
+        <div class="alert info">
+          <span class="ai">ℹ</span>
+          <div>建议重启一次 Cursor，让它重新读取缓存目录。若日后想把数据搬回 C 盘，可在「操作记录」中对任意一项执行「还原」。</div>
+        </div>
+
+        <div class="tc-foot">
+          <div class="note">本次迁移已记入操作记录</div>
+          <span class="sp"></span>
+          <button class="btn ghost" type="button">查看操作记录</button>
+          <button class="btn primary" type="button">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ⑤ 中断（部分失败） ========== -->
+  <div class="screen" id="s-fail">
+    <div class="win">
+      <div class="tb">
+        <span class="bar"></span>
+        <span class="tt">迁移中心</span>
+        <span class="st">迁移中断</span>
+        <span class="sp"></span>
+        <button class="btn ghost" type="button">✕</button>
+      </div>
+      <div class="tc">
+        <div class="tc-head">
+          <h2>迁移中断 <span class="risk confirm" style="font-size:12px;vertical-align:middle">2 项成功 · 1 项失败</span></h2>
+          <div class="hint">失败项已自动回滚到原位置，<b style="color:var(--success)">数据完好无丢失</b>；成功项的联接已建立并生效</div>
+        </div>
+
+        <div class="statusline err">
+          <span class="pd"></span>
+          <span>「索引缓存」迁移失败</span>
+          <span class="cnt">已停在第 3 项</span>
+        </div>
+
+        <div class="items" style="margin-top:6px">
+          <div class="hd"><span>迁移结果</span><span class="sp"></span><span>体积</span><span style="width:204px;text-align:right">状态</span></div>
+          <div class="it">
+            <span class="ico ok">✓</span>
+            <div class="main">
+              <div class="t">会话历史 <span class="tool">Cursor</span></div>
+              <div class="p">Cursor\User\History → D:\AIData\Cursor\User\History</div>
+            </div>
+            <div class="sz">2.1 GB</div>
+            <div class="tz" style="color:var(--success)">已迁移</div>
+          </div>
+          <div class="it">
+            <span class="ico ok">✓</span>
+            <div class="main">
+              <div class="t">工作区缓存 <span class="tool">Cursor</span></div>
+              <div class="p">Cursor\Workspace Storage → D:\AIData\Cursor\Workspace Storage</div>
+            </div>
+            <div class="sz">3.9 GB</div>
+            <div class="tz" style="color:var(--success)">已迁移</div>
+          </div>
+          <div class="it failed">
+            <span class="ico err">✗</span>
+            <div class="main">
+              <div class="t">索引缓存 <span class="tool">Trae CN</span></div>
+              <div class="p">Trae CN\CachedData → D:\AIData\Trae CN\CachedData</div>
+              <div class="failmsg">
+                <span class="tag">失败</span>
+                <span>文件被占用：<b class="mono">Trae.exe</b> (PID 1234) 正在读写 <b class="mono">CachedData\index\…</b>，搬移到 92% 时中断</span>
+                <span class="ok-tag">已自动回滚</span>
+              </div>
+            </div>
+            <div class="sz">2.4 GB</div>
+            <div class="tz" style="color:var(--danger)">未迁移</div>
+          </div>
+        </div>
+
+        <div class="alert">
+          <span class="ai">⚠</span>
+          <div>建议先关闭 <b>Trae CN</b>，再点「重试失败项」。已迁移成功的 2 项不受影响，不会重复搬运。</div>
+          <div class="acts"><button type="button">帮我关闭 Trae CN</button></div>
+        </div>
+
+        <div class="tc-foot">
+          <div class="note">已成功 2 项 · 释放 C 盘 <b class="mono">6.0 GB</b></div>
+          <span class="sp"></span>
+          <button class="btn ghost" type="button">还原已迁移项</button>
+          <button class="btn" type="button">查看日志</button>
+          <button class="btn primary" type="button">重试失败项</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 说明区 -->
+  <div class="legend">
+    <div class="lg"><b>① 统一入口</b><span>顶部「⇄ 迁移中心」常驻；扫描结果里勾选目录后，底部直接出现「迁移选中」，两条路径都通。</span></div>
+    <div class="lg"><b>② 先看计划再动手</b><span>方向区（C: → D:）+ 总量 + 耗时 + 占用预检，用户在动手前就知道会发生什么。</span></div>
+    <div class="lg"><b>③ 过程可见</b><span>一句话状态行（正在搬移「x」… 2/3）+ 总进度 + 逐项状态，随时知道卡在哪一项。</span></div>
+    <div class="lg"><b>④ 结果可审计</b><span>完成态给「联接/校验/余量」三张体检卡；失败项说明原因、自动回滚、一键重试。</span></div>
+    <div class="lg"><b>⑤ 随时可退</b><span>任一成功项都能在操作记录里「还原」，搬家不是单向操作。</span></div>
+    <div class="lg"><b>⑥ 与现有能力对齐</b><span>复用 inspect_path / move_with_link / links 体检 / operations 日志，只新增批量编排层。</span></div>
+  </div>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  // 流程切换
+  var pills=document.querySelectorAll('.pill[data-screen]');
+  var screens={'pick':'s-pick','plan':'s-plan','run':'s-run','done':'s-done','fail':'s-fail'};
+  pills.forEach(function(p){
+    p.addEventListener('click',function(){
+      pills.forEach(function(x){x.classList.remove('on')});
+      p.classList.add('on');
+      Object.keys(screens).forEach(function(k){
+        var el=document.getElementById(screens[k]);
+        if(el) el.classList.toggle('on',k===p.dataset.screen);
+      });
+      window.scrollTo({top:0,behavior:'smooth'});
+    });
+  });
+  // 主题切换
+  var sel=document.getElementById('themeSel');
+  sel.addEventListener('change',function(){ root.setAttribute('data-theme',sel.value); });
+
+  // 支持 ?s=run&t=daylight-white 直接定位状态与主题（便于截图/分享）
+  var q=new URLSearchParams(location.search);
+  var st=q.get('s');
+  if(st){
+    var target=document.querySelector('.pill[data-screen="'+st+'"]');
+    if(target) target.click();
+  }
+  var th=q.get('t');
+  if(th){ root.setAttribute('data-theme',th); sel.value=th; }
+})();
+</script>
+</body>
+</html>
