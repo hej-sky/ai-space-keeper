@@ -7,6 +7,6 @@
   "desktopNotes": "桌面版 2.2.0：新增规则与技能体检（按工具一对一页签）、工具行「☰ 操作」菜单（扫描/转移/规则/技能/文档）、常用 Skill 推荐面板、扫描建议条、自建服务器主备更新源；生产模式禁用右键菜单",
   "downloads": {
     "windows": "https://gitee.com/hejsky/ai-space-keeper/releases/tag/desktop-v2.2.0",
-    "linux": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI-SpaceKeeper-2.1.0-linux-amd64.deb"
+    "linux": "https://gitee.com/hejsky/ai-space-keeper/raw/master/dist/linux/AI SpaceKeeper_2.2.0_amd64.deb"
   }
 }
