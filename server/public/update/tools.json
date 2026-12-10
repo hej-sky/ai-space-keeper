@@ -1,0 +1,1208 @@
+{
+  "$schema": "https://github.com/ai-memory-cleaner/schema/tools.json",
+  "version": "1.0.0",
+  "description": "AI Tool cleanup database for Windows. Each tool defines: paths to scan, safe/warning/danger items.",
+  "commonSkills": [
+    {
+      "name": "示例技能（本地包占位）",
+      "intro": "把 skill 文件夹放入应用数据目录的 skills 文件夹下（与 settings.json 同级），这里会显示「已就位」并可一键打开；本条为占位示例，可在 tools.json 中替换成你的内容",
+      "kind": "builtin",
+      "target": "demo-skill"
+    },
+    {
+      "name": "Anthropic 官方技能示例库",
+      "intro": "官方维护的 Claude Code 技能合集（文档、前端、测试等方向），下载需要的 skill 文件夹放入本地 skills 目录即可",
+      "kind": "link",
+      "target": "https://github.com/anthropics/skills"
+    },
+    {
+      "name": "技能（Skills）编写指南",
+      "intro": "官方文档：SKILL.md 的写法、目录结构与最佳实践",
+      "kind": "link",
+      "target": "https://code.claude.com/docs/en/skills"
+    }
+  ],
+  "tools": [
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.workbuddy" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy",
+          "risk": "danger",
+          "note": "完整工作区 - 不建议整体清理"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\logs",
+          "risk": "safe",
+          "note": "可安全删除，自动重建"
+        },
+        {
+          "name": "Traces (AI Execution Logs)",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\traces",
+          "risk": "safe",
+          "note": "AI 执行追踪日志，可安全删除"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\cache",
+          "risk": "safe",
+          "note": "通用缓存"
+        },
+        {
+          "name": "Connectors Marketplace Sources",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\connectors-marketplace-sources",
+          "risk": "warning",
+          "note": "连接器市场源码，会自动重新下载"
+        },
+        {
+          "name": "File Tree Manifests",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\file-tree-manifests",
+          "risk": "safe",
+          "note": "文件树缓存"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\knowledge-upload-tmp",
+          "risk": "safe-but-check",
+          "note": "知识库上传临时文件，上传结束后可清理；正在上传时请勿清理"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.workbuddy\\editor-sdk-static-cache",
+          "risk": "safe-but-check",
+          "note": "编辑器 SDK 静态资源缓存，可自动重建"
+        }
+      ]
+    },
+    {
+      "id": "trae-cn",
+      "name": "Trae CN (国内版)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "sharedWith": ["trae"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.trae-cn" },
+        { "type": "directory", "path": "%APPDATA%\\Trae CN" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae-cn",
+          "risk": "danger",
+          "note": "扩展、插件、技能 - 不建议整体删除"
+        },
+        {
+          "name": "AppData Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "DawnWebGPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\DawnWebGPUCache",
+          "risk": "safe",
+          "note": "WebGPU 缓存"
+        },
+        {
+          "name": "DawnGraphiteCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\DawnGraphiteCache",
+          "risk": "safe",
+          "note": "WebGPU Graphite 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "LocalAppData Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae CN\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "LocalAppData CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae CN\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        },
+        {
+          "name": "Browser Screenshots",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae-cn\\trae-browser-screenshots",
+          "risk": "safe",
+          "note": "AI 浏览器截图缓存"
+        },
+        {
+          "name": "ModularData (AI Sessions)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\ModularData",
+          "risk": "warning",
+          "note": "AI 会话历史 - 删除后对话记录丢失"
+        },
+        {
+          "name": "ModularData AI Agent Snapshots",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\ModularData\\ai-agent\\snapshot",
+          "risk": "warning",
+          "note": "AI 问答快照 - 可能非常大，删除后丢失快照"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae-cn\\hub_event_cache",
+          "risk": "safe-but-check",
+          "note": "事件缓存，可自动重建"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae CN\\Code Cache",
+          "risk": "safe-but-check",
+          "note": "渲染进程代码缓存，可自动重建；清理前请关闭 Trae"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "用户规则（全局）",
+          "path": "%USERPROFILE%\\.trae-cn\\user_rules",
+          "purpose": "跨项目生效的用户规则目录，所有项目共享",
+          "guide": "在 Trae 的 设置 > 规则 中配置用户规则后生成；项目规则请放在项目根目录 .trae/rules/*.md"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "项目规则（.trae/rules）",
+          "purpose": "把项目规范写进 .trae/rules/*.md，仅对当前项目生效",
+          "howTo": "在项目根目录创建 .trae/rules/project_rules.md（支持子目录嵌套分类，最多 3 层）",
+          "link": "https://docs.trae.ai/ide/rules"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Rules 规则说明", "url": "https://docs.trae.cn/ide/rules" }
+      ]
+    },
+    {
+      "id": "trae",
+      "name": "Trae (国际版)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "sharedWith": ["trae-cn"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.trae" },
+        { "type": "directory", "path": "%APPDATA%\\Trae" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.trae",
+          "risk": "danger",
+          "note": "配置目录"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Trae\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "LocalAppData Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "LocalAppData CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Trae\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "用户规则（全局）",
+          "path": "%USERPROFILE%\\.trae\\user_rules",
+          "purpose": "跨项目生效的用户规则目录，所有项目共享",
+          "guide": "在 Trae 的 设置 > 规则 中配置用户规则后生成；项目规则请放在项目根目录 .trae/rules/*.md"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "项目规则（.trae/rules）",
+          "purpose": "把项目规范写进 .trae/rules/*.md，仅对当前项目生效",
+          "howTo": "在项目根目录创建 .trae/rules/project_rules.md（支持子目录嵌套分类，最多 3 层）",
+          "link": "https://docs.trae.ai/ide/rules"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Rules 规则说明", "url": "https://docs.trae.ai/ide/rules" }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Cursor" },
+        { "type": "directory", "path": "%LOCALAPPDATA%\\Programs\\Cursor" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "CachedExtensionVSIXs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\CachedExtensionVSIXs",
+          "risk": "safe",
+          "note": "已下载的扩展安装包"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Cursor\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Cursor\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        },
+        {
+          "name": "workspaceStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\User\\workspaceStorage",
+          "risk": "warning",
+          "note": "项目状态缓存 - 删除后重置项目 UI 状态"
+        },
+        {
+          "name": "globalStorage (AI Sessions DB)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\User\\globalStorage",
+          "risk": "warning",
+          "note": "AI 会话数据库 state.vscdb - 可能膨胀到几十 GB"
+        },
+        {
+          "name": "History",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Cursor\\User\\History",
+          "risk": "warning",
+          "note": "本地文件历史"
+        },
+        {
+          "name": "Updater Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\cursor-updater",
+          "risk": "safe",
+          "note": "更新器缓存"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "用户规则目录（全局）",
+          "path": "%USERPROFILE%\\.cursor\\rules",
+          "purpose": "跨项目生效的用户规则文件目录，Agent / Chat 自动遵循",
+          "guide": "创建 %USERPROFILE%\\.cursor\\rules\\<名称>.mdc；也可在 Cursor 设置中配置 User Rules（随账号同步）"
+        },
+        {
+          "name": "全局 MCP 配置",
+          "path": "%USERPROFILE%\\.cursor\\mcp.json",
+          "purpose": "全局 MCP 服务器配置，所有项目共享",
+          "guide": "在 %USERPROFILE%\\.cursor\\mcp.json 中添加 mcpServers 配置"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "项目规则（Project Rules）",
+          "purpose": "把团队规范写进 .cursor/rules/*.mdc，仅对当前项目生效并随 git 版本化",
+          "howTo": "在项目根目录创建 .cursor/rules/<名称>.mdc，frontmatter 用 description / alwaysApply 控制生效方式",
+          "link": "https://cursor.com/docs/rules"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Rules 规则说明", "url": "https://cursor.com/docs/rules" }
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Windsurf" },
+        { "type": "directory", "path": "%LOCALAPPDATA%\\Programs\\Windsurf" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "CachedExtensionVSIXs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\CachedExtensionVSIXs",
+          "risk": "safe",
+          "note": "已下载的扩展安装包"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Windsurf\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Windsurf\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        },
+        {
+          "name": "workspaceStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\User\\workspaceStorage",
+          "risk": "warning",
+          "note": "项目状态缓存"
+        },
+        {
+          "name": "globalStorage (Cascade History)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Windsurf\\User\\globalStorage",
+          "risk": "warning",
+          "note": "Cascade AI 会话历史"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "全局规则 global_rules.md",
+          "path": "%USERPROFILE%\\.codeium\\windsurf\\memories\\global_rules.md",
+          "purpose": "跨工作区生效的全局规则（上限 6000 字符）",
+          "guide": "创建 %USERPROFILE%\\.codeium\\windsurf\\memories\\global_rules.md，写入个人偏好与默认约定"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "工作区规则（Workspace Rules）",
+          "purpose": "把团队规范写进 .windsurf/rules/*.md，每个文件一条规则并支持独立激活模式",
+          "howTo": "在项目根目录创建 .windsurf/rules/<名称>.md，单个文件上限 12000 字符",
+          "link": "https://docs.windsurf.com/windsurf/cascade/memories"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Cascade Memories 说明", "url": "https://docs.windsurf.com/windsurf/cascade/memories" }
+      ]
+    },
+    {
+      "id": "lingma",
+      "name": "通义灵码 Lingma",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.lingma" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder Root",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma",
+          "risk": "danger",
+          "note": "通义灵码完整安装目录（内嵌 VS Code 运行时）— 没有安全的子目录可清"
+        },
+        {
+          "name": "VS Code Runtime",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma\\vscode",
+          "risk": "danger",
+          "note": "内嵌 VS Code 运行时（~660MB）"
+        },
+        {
+          "name": "Extensions",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma\\extensions",
+          "risk": "danger",
+          "note": "插件本体"
+        },
+        {
+          "name": "Skills",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lingma\\skills",
+          "risk": "warning",
+          "note": "技能文件 - 小体积，清理意义不大"
+        }
+      ]
+    },
+    {
+      "id": "codebuddy",
+      "name": "CodeBuddy (腾讯云代码助手)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.codebuddy" }
+      ],
+      "paths": [
+        {
+          "name": "Dotfolder",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codebuddy",
+          "risk": "danger",
+          "note": "主目录"
+        }
+      ],
+      "officialCleanup": "codebuddy cleanup"
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code (CLI)",
+      "category": "ai-cli",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.claude" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.claude",
+          "risk": "danger",
+          "note": "包含会话 transcript、shell snapshots、配置"
+        },
+        {
+          "name": "Shell Snapshots",
+          "type": "glob",
+          "resolve": "%USERPROFILE%\\.claude\\sessions\\**\\shell-snapshots",
+          "risk": "safe",
+          "note": "Shell 快照缓存"
+        },
+        {
+          "name": "Session Transcripts",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.claude\\projects",
+          "risk": "warning",
+          "note": "按项目组织的会话历史"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.claude\\cache",
+          "risk": "safe-but-check",
+          "note": "CLI 运行时缓存，可自动重建"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "CLAUDE.md（全局记忆）",
+          "path": "%USERPROFILE%\\.claude\\CLAUDE.md",
+          "purpose": "跨项目生效的全局规则与偏好，会话开始时自动加载",
+          "guide": "在 %USERPROFILE%\\.claude\\ 下创建 CLAUDE.md；也可在 Claude Code 会话里运行 /memory 编辑"
+        },
+        {
+          "name": "Skills 技能目录",
+          "path": "%USERPROFILE%\\.claude\\skills",
+          "purpose": "个人技能目录（每个子文件夹一个 SKILL.md），按需自动加载或以 /技能名 调用",
+          "guide": "创建 %USERPROFILE%\\.claude\\skills\\<技能名>\\SKILL.md，正文直接写使用说明即可"
+        },
+        {
+          "name": "Commands 自定义命令目录",
+          "path": "%USERPROFILE%\\.claude\\commands",
+          "purpose": "自定义斜杠命令目录（每个 .md 文件对应一条 /命令）",
+          "guide": "创建 %USERPROFILE%\\.claude\\commands\\<命令名>.md，文件名即命令名"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "项目级记忆 CLAUDE.md",
+          "purpose": "把团队规范写进项目根目录的 CLAUDE.md，只对当前项目生效",
+          "howTo": "在项目根目录创建 CLAUDE.md（或 .claude/CLAUDE.md），写清构建、测试、代码风格约定",
+          "link": "https://code.claude.com/docs/en/claude-directory"
+        },
+        {
+          "name": "技能（Skills）",
+          "purpose": "把可复用的工作流固化成 SKILL.md，Claude 在相关场景自动调用",
+          "howTo": "在 .claude/skills/<名称>/SKILL.md 写使用说明，或直接让 Claude 帮你生成",
+          "link": "https://code.claude.com/docs/en/skills"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "记忆与目录结构说明", "url": "https://code.claude.com/docs/en/claude-directory" },
+        { "name": "技能（Skills）官方文档", "url": "https://code.claude.com/docs/en/skills" }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "category": "ai-cli",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.codex" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codex",
+          "risk": "danger",
+          "note": "会话、配置、worktrees"
+        },
+        {
+          "name": "Crash Reports",
+          "type": "glob",
+          "resolve": "%APPDATA%\\Codex\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        }
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode / opencode",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.local\\share\\opencode" }
+      ],
+      "paths": [
+        {
+          "name": "Data Root",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.local\\share\\opencode",
+          "risk": "danger",
+          "note": "主数据目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\opencode",
+          "risk": "safe",
+          "note": "缓存目录"
+        },
+        {
+          "name": "opencode.db (SQLite)",
+          "type": "file",
+          "resolve": "%USERPROFILE%\\.local\\share\\opencode\\opencode.db",
+          "risk": "warning",
+          "note": "会话数据库 - 可能膨胀到 60GB+！建议用 SQLite VACUUM 压缩"
+        }
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro (AWS)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.kiro" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.kiro",
+          "risk": "danger",
+          "note": "会话和配置"
+        }
+      ]
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder / QoderWork",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "sharedWith": ["qoderwork"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.qoder" }
+      ],
+      "paths": [
+        {
+          "name": "Home Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qoder",
+          "risk": "danger",
+          "note": "Qoder 和 QoderWork 共享此目录"
+        },
+        {
+          "name": "Secure Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qodersec",
+          "risk": "danger",
+          "note": "安全相关数据"
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek 桌面客户端",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\DeepSeek" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache (app-specific)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\cache",
+          "risk": "safe",
+          "note": "官方推荐清理的缓存 (.bin, .index 文件)"
+        },
+        {
+          "name": "Cache (Electron)",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\Cache",
+          "risk": "safe",
+          "note": "Electron 渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\DeepSeek\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\DeepSeek\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\DeepSeek\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        }
+      ]
+    },
+    {
+      "id": "claude-desktop",
+      "name": "Claude Desktop",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Claude" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\Code Cache",
+          "risk": "safe",
+          "note": "JS 代码缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Claude\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Claude\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        },
+        {
+          "name": "Local CachedData",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Claude\\CachedData",
+          "risk": "safe",
+          "note": "本地扩展缓存"
+        }
+      ]
+    },
+    {
+      "id": "chatgpt-desktop",
+      "name": "ChatGPT Desktop",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\ChatGPT" }
+      ],
+      "paths": [
+        {
+          "name": "Roaming Root",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT",
+          "risk": "danger",
+          "note": "主配置目录"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ChatGPT\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Local Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ChatGPT\\Cache",
+          "risk": "safe",
+          "note": "本地缓存"
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "command", "path": "ollama" }
+      ],
+      "paths": [
+        {
+          "name": "Models Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.ollama\\models",
+          "risk": "warning",
+          "note": "本地模型权重 - 使用 ollama rm 删除，不要手动删文件！"
+        },
+        {
+          "name": "Blob Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.ollama\\blobs",
+          "risk": "danger",
+          "note": "模型 blob 文件 - 删除会破坏所有依赖它的模型"
+        }
+      ],
+      "officialCleanup": "ollama list; ollama rm <model-name>",
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.ollama\\cache",
+          "risk": "safe-but-check",
+          "note": "模型下载/校验缓存，可自动重建（不影响已安装模型）"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "Modelfile 自定义模型",
+          "purpose": "用 Modelfile 定制系统提示词与参数，把常用规则固化进模型",
+          "howTo": "创建无扩展名文本文件：FROM <基础模型>、SYSTEM \"<规则>\"，然后运行 ollama create <名称> -f Modelfile",
+          "link": "https://github.com/ollama/ollama/blob/main/docs/modelfile.md"
+        },
+        {
+          "name": "模型管理（list / rm）",
+          "purpose": "安全查看与删除本地模型，释放磁盘空间",
+          "howTo": "ollama list 查看模型，ollama rm <模型名> 删除；不要手动删 models / blobs 目录"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Modelfile 定制说明", "url": "https://github.com/ollama/ollama/blob/main/docs/modelfile.md" }
+      ]
+    },
+    {
+      "id": "lmstudio",
+      "name": "LM Studio",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.lmstudio" }
+      ],
+      "paths": [
+        {
+          "name": "Models",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.lmstudio\\models",
+          "risk": "warning",
+          "note": "下载的模型权重 - 在 LM Studio UI 中删除更安全"
+        },
+        {
+          "name": "Old Cache Location",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\lm-studio\\models",
+          "risk": "warning",
+          "note": "旧版本模型位置"
+        }
+      ]
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face Cache",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.cache\\huggingface" }
+      ],
+      "paths": [
+        {
+          "name": "Hub Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\huggingface\\hub",
+          "risk": "warning",
+          "note": "下载的模型和数据集 - 用 huggingface-cli delete-cache 清理"
+        },
+        {
+          "name": "Default Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.cache\\huggingface\\default",
+          "risk": "warning",
+          "note": "HF 通用缓存"
+        }
+      ]
+    },
+    {
+      "id": "openchamber",
+      "name": "OpenChamber",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\OpenChamber" }
+      ],
+      "paths": [
+        {
+          "name": "Config Directory",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.config\\openchamber",
+          "risk": "danger",
+          "note": "配置、会话与项目数据（chats/projects/settings）- 请勿清理"
+        },
+        {
+          "name": "Updater Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\@openchamberelectron-updater",
+          "risk": "safe",
+          "note": "自动更新安装包缓存，体积大，可安全删除"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Cache",
+          "risk": "safe",
+          "note": "Electron 渲染缓存，自动重建"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存，自动重建"
+        },
+        {
+          "name": "GPU Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 着色缓存，自动重建"
+        },
+        {
+          "name": "GPU Persistent Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\GPUPersistentCache",
+          "risk": "safe",
+          "note": "GPU 持久缓存，自动重建"
+        },
+        {
+          "name": "Dawn Graphite Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\DawnGraphiteCache",
+          "risk": "safe",
+          "note": "WebGPU 着色缓存，自动重建"
+        },
+        {
+          "name": "Dawn WebGPU Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\DawnWebGPUCache",
+          "risk": "safe",
+          "note": "WebGPU 着色缓存，自动重建"
+        },
+        {
+          "name": "Gr Shader Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\GrShaderCache",
+          "risk": "safe",
+          "note": "Skia 着色缓存，自动重建"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\logs",
+          "risk": "safe",
+          "note": "运行日志，可安全删除"
+        },
+        {
+          "name": "Blob Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\blob_storage",
+          "risk": "safe",
+          "note": "Blob 临时存储，自动重建"
+        },
+        {
+          "name": "Dictionaries",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Dictionaries",
+          "risk": "safe",
+          "note": "拼写检查字典缓存"
+        },
+        {
+          "name": "Session Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        },
+        {
+          "name": "Local Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Local Storage",
+          "risk": "safe-but-check",
+          "note": "页面本地存储，可能含界面配置"
+        },
+        {
+          "name": "IndexedDB",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\IndexedDB",
+          "risk": "safe-but-check",
+          "note": "页面数据库，可能含业务数据"
+        },
+        {
+          "name": "Partitions",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Partitions",
+          "risk": "safe-but-check",
+          "note": "分区数据，可能含登录态"
+        },
+        {
+          "name": "Network",
+          "type": "directory",
+          "resolve": "%APPDATA%\\OpenChamber\\Network",
+          "risk": "safe",
+          "note": "网络状态缓存，自动重建"
+        }
+      ]
+    }
+  ]
+}
