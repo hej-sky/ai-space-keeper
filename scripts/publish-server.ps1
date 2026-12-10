@@ -1,95 +1,57 @@
-﻿# AI SpaceKeeper 自有服务器发布同步脚本（主备双源方案）
+﻿# AI SpaceKeeper 自有服务器发布同步脚本（更新接口模式）
 #
-# 用途：把构建产物与两个清单整理成 dist/server-release/ 目录，
-#       version.json 的下载地址重写为自有域名，之后用你习惯的方式
-#       （scp / rsync / FTP / 宝塔面板等）把该目录内容上传到服务器站点根。
-#       仓库内的 app/version.json 正本保持 Gitee 地址不变，本脚本只在服务器副本里重写。
+# 架构约定：自有服务器（update.spacekeeper.cn）只承担「更新接口」——
+#           update/version.json（检测更新清单）+ update/tools.json（工具库覆盖层）。
+#           安装包与绿色包本体不上服务器：Windows 安装包挂 Gitee/GitHub 发行版，
+#           绿色包与 Linux 包走仓库 raw 直链（dist/ 已入库）。
+#           因此服务器 version.json 与仓库正本 app/version.json 内容一致（不重写地址）。
 #
 # 服务器目录约定（update.spacekeeper.cn 站点根）：
-#   update/version.json      检测更新清单（本脚本生成，下载地址已重写为本域名）
+#   update/version.json      检测更新清单（app/version.json 正本原样）
 #   update/tools.json        工具库覆盖层（仓库正本原样拷贝）
-#   dl/<桌面版版本>/          桌面版安装包（nsis / msi / deb）
-#   dl/<轻量版版本>/          绿色包 AI-SpaceKeeper-Green.zip
-#   website/                 官网静态站（website/ 构建产物，另行部署）
+#   （安装包不在服务器上：Windows 走 Gitee/GitHub 发行版，绿色包/Linux 包走 raw 直链）
 #
-# 用法示例：
+# 用法：
 #   powershell -ExecutionPolicy Bypass -File scripts\publish-server.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts\publish-server.ps1 -Domain https://update.example.com -SkipGreen
 #
 # 上传完成后客户端行为：主源 https://update.spacekeeper.cn/update/... 优先，
 # 失败自动回退 Gitee raw master；备案/部署未就绪期间回退保证功能不受影响。
-param(
-    [string]$Domain = "https://update.spacekeeper.cn",
-    [switch]$SkipGreen,
-    [string]$BundleDir = "desktop/app/src-tauri/target/release/bundle"
-)
-
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
-$Domain = $Domain.TrimEnd('/')
-
-# 1. 读取版本清单
+# 1. 读取版本清单正本（原样即服务器内容，不重写地址）
 $manifestPath = Join-Path $repoRoot "app/version.json"
 $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $ver = $manifest.version
 $desktopVer = if ($manifest.desktopVersion) { $manifest.desktopVersion } else { $ver }
-Write-Host "版本：轻量版 $ver / 桌面版 $desktopVer / 域名 $Domain"
+Write-Host "版本：轻量版 $ver / 桌面版 $desktopVer（更新接口模式：服务器只放 update/ 配置文件）"
 
-# 2. 准备输出目录 dist/server-release
+# 2. 准备输出目录 dist/server-release（只含 update/ 接口文件）
 $out = Join-Path $repoRoot "dist/server-release"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $out "update") -Force | Out-Null
 
-# 3. 拷贝产物到 dl/<版本>/（文件名中的空格替换为连字符，保证 URL 合法）
-$dl = Join-Path $out "dl/$desktopVer"
-New-Item -ItemType Directory -Path $dl -Force | Out-Null
-$bundle = Join-Path $repoRoot $BundleDir
-$copied = @()
-
-function Copy-Artifact($src, $destDir) {
-    $name = $src.Name -replace ' ', '-'
-    Copy-Item -LiteralPath $src.FullName (Join-Path $destDir $name)
-    return $name
-}
-
-$nsis = Get-ChildItem (Join-Path $bundle "nsis") -Filter "*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$nsisName = $null
-if ($nsis) { $nsisName = Copy-Artifact $nsis $dl }
-$msi = Get-ChildItem (Join-Path $bundle "msi") -Filter "*.msi" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($msi) { $copied += Copy-Artifact $msi $dl }
-$deb = Get-ChildItem (Join-Path $bundle "deb") -Filter "*.deb" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$debName = $null
-if ($deb) { $debName = Copy-Artifact $deb $dl; $copied += $debName }
-if (-not ($nsis -or $msi -or $deb)) { Write-Warning "未在 $BundleDir 下找到安装包，请先执行 npx tauri build" }
-
-if (-not $SkipGreen) {
-    $green = Join-Path $repoRoot "dist/AI-SpaceKeeper-Green.zip"
-    if (Test-Path $green) {
-        $greenDir = Join-Path $out "dl/$ver"
-        New-Item -ItemType Directory -Path $greenDir -Force | Out-Null
-        Copy-Item -LiteralPath $green (Join-Path $greenDir "AI-SpaceKeeper-Green.zip")
-        $copied += "AI-SpaceKeeper-Green.zip"
-    } else {
-        Write-Warning "未找到 dist/AI-SpaceKeeper-Green.zip，跳过绿色包"
-    }
-}
-
-# 4. 生成服务器版 version.json：下载地址重写为本域名，其余字段原样保留
-$serverManifestUrl = "$Domain/dl/$desktopVer"
-$manifest.url = "https://gitee.com/hejsky/ai-space-keeper"
-if ($nsisName) { $manifest.downloads.windows = "$serverManifestUrl/$nsisName" }
-if ($debName) { $manifest.downloads.linux = "$serverManifestUrl/$debName" }
-if (-not $SkipGreen) {
-    $manifest.zip = "$Domain/dl/$ver/AI-SpaceKeeper-Green.zip"
-}
+# 3. 生成服务器版 version.json：正本原样（下载地址本就指向 Gitee/GitHub，无需重写）
 $updateJson = Join-Path $out "update/version.json"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($updateJson, ($manifest | ConvertTo-Json -Depth 10), $utf8)
 
-# 5. 工具库正本原样拷贝（客户端三层加载的远端覆盖层）
+# 4. 工具库正本原样拷贝（客户端三层加载的远端覆盖层）
 Copy-Item (Join-Path $repoRoot "app/Data/tools.json") (Join-Path $out "update/tools.json")
+
+# 5. 安装包检查（不进服务器，仅提醒挂发行版）
+$bundle = Join-Path $repoRoot "desktop/app/src-tauri/target/release/bundle"
+$pkg = @()
+$pkg += Get-ChildItem (Join-Path $bundle "nsis") -Filter "*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$pkg += Get-ChildItem (Join-Path $bundle "msi") -Filter "*.msi" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($pkg.Count -gt 0) {
+    Write-Host ""
+    Write-Host "安装包请上传到 Gitee/GitHub 发行版（不上自有服务器），最新产物："
+    foreach ($p in ($pkg | Where-Object { $_ })) {
+        Write-Host ("  {0}  {1} KB  → 挂到 Gitee 发行版 desktop-v{2} / GitHub Releases" -f $p.Name, [math]::Round($p.Length/1KB), $desktopVer)
+    }
+}
 
 # 6. 生成 SHA256 清单，便于上传后校验完整性
 $sumFile = Join-Path $out "SHA256SUMS.txt"
@@ -99,14 +61,15 @@ $lines = $allFiles | ForEach-Object {
     $rel = $_.FullName.Substring($out.Length + 1).Replace('\', '/')
     "$hash  $rel"
 }
-[System.IO.File]::WriteAllLines($sumFile, $lines, $utf8)
+[System.IO.File]::WriteAllLines((Join-Path $out "SHA256SUMS.txt"), $lines, $utf8)
 
 Write-Host ""
 Write-Host "已生成 $out ："
 Get-ChildItem $out -Recurse -File | ForEach-Object { "  " + $_.FullName.Substring($out.Length + 1) } | Write-Host
 Write-Host ""
-Write-Host "上传提示（任选其一）："
-Write-Host "  scp -r $out/* user@your-server:/path/to/site/"
-Write-Host "  rsync -avz $out/ user@your-server:/path/to/site/"
+Write-Host "上传提示（服务器只需 update/ 两个配置文件）："
+Write-Host "  scp -r $out/update user@your-server:/path/to/site/update"
+Write-Host "  rsync -avz $out/update/ user@your-server:/path/to/site/update/"
 Write-Host "上传后校验："
-Write-Host "  Get-FileHash 逐文件比对 SHA256SUMS.txt；curl $Domain/update/version.json 应返回上面的清单"
+Write-Host "  curl https://update.spacekeeper.cn/update/version.json 应返回上面的清单；curl https://update.spacekeeper.cn/update/tools.json 应返回工具库 JSON"
+Write-Host "  客户端下载文件本体走 Gitee/GitHub，无需在服务器上放安装包。"
