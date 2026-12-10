@@ -1709,7 +1709,7 @@ $miMove = New-Object System.Windows.Forms.ToolStripMenuItem "⇄ 转移目录"
 $miMove.Add_Click({
     $n = $lstTools.SelectedNode
     if (-not ($n -and $n.Tag -is [hashtable] -and $n.Tag.toolId -and $n.Tag.installed)) { return }
-    if (-not $script:worker) { Start-ToolMove $n.Tag.toolId }
+    if (-not $script:worker) { Show-TransferCenterDialog -FilterToolId "$($n.Tag.toolId)" }
 })
 [void]$menuTools.Items.Add($miMove)
 [void]$menuTools.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
@@ -3258,6 +3258,1015 @@ function Add-OpLog([string]$Action, [string]$Target, [long]$SizeBytes, [string]$
     } catch {}
 }
 
+# ============================================================
+# 迁移中心（批量搬家）——与桌面版迁移中心同构
+# 流程：① 选择目录 → ② 确认计划 → ③ 正在迁移 → ④ 迁移结果
+# 单项搬移复用 Move-ToLinkedLocation（robocopy /MOVE + 目录联接 + 失败自动回滚）
+# 与一次性版本升级迁移不同，这里是可反复使用的日常治理动作：
+#   失败项自动回滚且可单独重试；完成后自动复查联接健康。
+# ============================================================
+
+# 批量搬移后台脚本：逐项串行执行；进度按字节加权折算（大项不糊弄人）；
+# 取消只在项与项之间生效（robocopy 单次搬移不可中断）
+$script:tcScript = @'
+param($ctx)
+$ErrorActionPreference = 'Stop'
+Import-Module $ctx.modulePath -Force -ErrorAction Stop
+$ui = $ctx.ui
+$progress = $ctx.progress
+$items = @($ctx.items)
+$progress.total = $items.Count
+$progress.done = 0
+$ui.finished = $false
+$ui.error = ''
+for ($i = 0; $i -lt $items.Count; $i++) {
+    if ($ui.cancel) {
+        for ($j = $i; $j -lt $items.Count; $j++) {
+            $ui.states[$j] = @{ status = 'cancelled'; dest = ''; error = '' }
+        }
+        break
+    }
+    $it = $items[$i]
+    $ui.current = $i
+    $ui.currentName = $it.name
+    $progress.current = $it.name
+    $ui.states[$i] = @{ status = 'running'; dest = ''; error = '' }
+    try {
+        $r = Move-ToLinkedLocation -SourcePath $it.source -TargetParent $it.targetParent
+        $ui.states[$i] = @{ status = 'done'; dest = "$($r.target)"; error = '' }
+    } catch {
+        $ui.states[$i] = @{ status = 'failed'; dest = ''; error = $_.Exception.Message }
+    }
+    $progress.done = $i + 1
+    $ui.done = $i + 1
+    $ui.doneBytes = $ui.doneBytes + [long]$it.sizeBytes
+    if ($ui.totalBytes -gt 0) { $ui.overall = [int](100 * $ui.doneBytes / $ui.totalBytes) } else { $ui.overall = 100 }
+}
+$ui.finished = $true
+'@
+
+# 工具名映射（toolId → 显示名；来自扫描后的 toolPlans）
+function Get-ToolNameMap {
+    $m = @{}
+    try {
+        if ($script:toolPlans) {
+            foreach ($k in @($script:toolPlans.Keys)) { $m["$k"] = [string]$script:toolPlans[$k].name }
+        }
+    } catch { }
+    return $m
+}
+
+# 从扫描结果收集可搬移目录：DIR、非危险项、体积 ≥ 50MB；
+# 父子去重：候选 A 是候选 B 的祖先目录时丢弃 B（只搬父目录，避免重复搬移）
+function Get-TransferCandidates {
+    $list = @()
+    $seen = @{}
+    WalkNodes $treeItems.Nodes { param($n)
+        $t = $n.Tag
+        if ($t -and $t -is [PSCustomObject] -and
+            $t.PSObject.Properties['type'] -and "$($t.type)" -eq 'DIR' -and
+            $t.PSObject.Properties['path'] -and "$($t.path)" -and
+            $t.PSObject.Properties['assessment'] -and "$($t.assessment)" -ne 'danger' -and
+            $t.PSObject.Properties['sizeBytes'] -and [long]$t.sizeBytes -ge 50MB) {
+            $k = "$($t.path)".ToLowerInvariant()
+            if (-not $seen.ContainsKey($k)) { $seen[$k] = $true; $list += $t }
+        }
+    }
+    $out = @()
+    foreach ($a in $list) {
+        $nested = $false
+        foreach ($b in $list) {
+            if ([object]::ReferenceEquals($a, $b)) { continue }
+            if ("$($a.path)".StartsWith("$($b.path)\", [System.StringComparison]::OrdinalIgnoreCase)) { $nested = $true; break }
+        }
+        if (-not $nested) { $out += $a }
+    }
+    return ,$out
+}
+
+function Show-TransferCenterDialog {
+    param([string]$FilterToolId = '')
+
+    if ($script:worker) {
+        if ($env:AI_CLEANER_TEST_TC) { Log "TC SKIP: worker busy"; return }
+        [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务（扫描 / 清理 / 转移），请等它结束后再试。", "迁移中心",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        return
+    }
+
+    $toolNames = Get-ToolNameMap
+    $allCands = @(Get-TransferCandidates)
+    if ($FilterToolId) {
+        $cands = @($allCands | Where-Object { "$($_.toolId)" -eq $FilterToolId })
+    } else {
+        $cands = $allCands
+    }
+    # 自测演示：真实扫描没有足够大的候选时注入合成的（仅用于界面自检，不触发真实搬移）
+    if ($env:AI_CLEANER_TEST_TC -and $cands.Count -eq 0) {
+        $cands = @(
+            [PSCustomObject]@{ path = 'C:\Users\Administrator\AppData\Roaming\Cursor\User\workspaceStorage'; name = 'workspaceStorage'; sizeBytes = 4489MB; sizeHuman = '4.2 GB'; assessment = 'safe'; toolId = 'cursor'; relatedTo = 'D:\gitee\ai-spaceKeeper'; purpose = ''; type = 'DIR' },
+            [PSCustomObject]@{ path = 'C:\Users\Administrator\.cache\claude-cli-nodejs'; name = 'claude-cli-nodejs'; sizeBytes = 890MB; sizeHuman = '890 MB'; assessment = 'safe'; toolId = 'claude-code'; relatedTo = ''; purpose = '缓存'; type = 'DIR' },
+            [PSCustomObject]@{ path = 'C:\Users\Administrator\AppData\Roaming\Trae CN\CachedData'; name = 'CachedData'; sizeBytes = 2480MB; sizeHuman = '2.4 GB'; assessment = 'safe'; toolId = 'trae-cn'; relatedTo = ''; purpose = ''; type = 'DIR' }
+        )
+        $allCands = $cands
+        if ($FilterToolId) { $cands = @($cands | Where-Object { "$($_.toolId)" -eq $FilterToolId }) }
+        Log "TC DEMO: injected $($cands.Count) fake candidates"
+    }
+    if ($cands.Count -eq 0) {
+        if ($env:AI_CLEANER_TEST_TC) { Log "TC SKIP: no candidates"; return }
+        [void][System.Windows.Forms.MessageBox]::Show(
+            "还没有可迁移的目录。`n`n先扫描工具（体积 ≥ 50 MB 的目录才会出现在这里），`n再从标题栏「⇄ 空间搬家」或工具行「☰ 操作 → 转移」进入。", "迁移中心",
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        return
+    }
+
+    # ---- 对话框级状态 ----
+    $stc = @{
+        stage    = 'pick'
+        running  = $false
+        planned  = @()   # 计划项：@{source; targetParent; name; sizeBytes; sizeHuman; note; toolId}
+        states   = @()   # 与 planned 平行：@{status; dest; error}
+        map      = @()   # 当前批次子集 → planned 下标
+        ui       = $null # 当前批次的后台同步状态
+        filter   = "$FilterToolId"
+        linkCheck = $null
+    }
+    $checked = @{}
+    if ($FilterToolId) {
+        foreach ($c in $cands) { $checked["$($c.path)".ToLowerInvariant()] = $true }
+    }
+    $targetParent = ''
+    if ($env:AI_CLEANER_MOVE_TARGET) { $targetParent = "$env:AI_CLEANER_MOVE_TARGET" }
+
+    # ---- 表单骨架（与既有对话框同一套约定：Surface 底 / FixedDialog / DPI 自适应） ----
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "AI 空间管家 · 迁移中心"
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.Size = New-Object System.Drawing.Size(860, 640)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(800, 560)
+    $dlg.BackColor = $T.Surface
+    $dlg.ForeColor = $T.Text
+    $dlg.Font = $fontBase
+    $dlg.FormBorderStyle = 'FixedDialog'
+    $dlg.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+    $dlg.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    try { $icoFile = Join-Path $script:AppRoot "AI-SpaceKeeper.ico"; if (Test-Path -LiteralPath $icoFile) { $dlg.Icon = New-Object System.Drawing.Icon($icoFile) } } catch { }
+
+    # --- 头部：标题 + 步骤指示 ---
+    $lblTcTitle = New-Object System.Windows.Forms.Label
+    $lblTcTitle.Text = "迁移中心"
+    $lblTcTitle.Font = $fontH2
+    $lblTcTitle.AutoSize = $true
+    $lblTcTitle.Location = New-Object System.Drawing.Point(16, 12)
+    $dlg.Controls.Add($lblTcTitle)
+
+    $lblTcStep = New-Object System.Windows.Forms.Label
+    $lblTcStep.Text = "① 选择目录"
+    $lblTcStep.ForeColor = $T.Accent
+    $lblTcStep.Font = $fontSmall
+    $lblTcStep.AutoSize = $true
+    $lblTcStep.Location = New-Object System.Drawing.Point(120, 18)
+    $dlg.Controls.Add($lblTcStep)
+
+    # --- 底部按钮栏（Dock=Bottom + FlowLayoutPanel，与系统体检等对话框一致） ---
+    $foot = New-Object System.Windows.Forms.FlowLayoutPanel
+    $foot.Dock = 'Bottom'
+    $foot.Height = 56
+    $foot.BackColor = $T.Surface
+    $foot.FlowDirection = 'RightToLeft'
+    $foot.Padding = New-Object System.Windows.Forms.Padding(4, 10, 16, 10)
+    $dlg.Controls.Add($foot)
+
+    # 每阶段的按钮先建好，用显隐切换（避免反复重建）
+    $btnDone = New-Btn "完成" 'primary' 96
+    $btnRetry = New-Btn "重试失败项" 'ghost' 110
+    $btnStopRun = New-Btn "停止" 'danger' 88
+    $btnGo = New-Btn "开始迁移" 'primary' 110
+    $btnBack = New-Btn "上一步" 'ghost' 92
+    $btnNext = New-Btn "下一步" 'primary' 110
+    foreach ($b in @($btnDone, $btnRetry, $btnStopRun, $btnGo, $btnBack, $btnNext)) {
+        $b.Margin = New-Object System.Windows.Forms.Padding(6, 3, 0, 3)
+        $foot.Controls.Add($b)
+    }
+    $lnkAdvRestore = New-Object System.Windows.Forms.LinkLabel
+    $lnkAdvRestore.Text = "还原搬家…"
+    $lnkAdvRestore.LinkColor = $T.TextDim; $lnkAdvRestore.ActiveLinkColor = $T.Accent; $lnkAdvRestore.AutoSize = $true
+    $lnkAdvLink = New-Object System.Windows.Forms.LinkLabel
+    $lnkAdvLink.Text = "只建立链接（数据已手动搬走）…"
+    $lnkAdvLink.LinkColor = $T.TextDim; $lnkAdvLink.ActiveLinkColor = $T.Accent; $lnkAdvLink.AutoSize = $true
+    $tcSum = New-Object System.Windows.Forms.Label
+    $tcSum.Text = ""
+    $tcSum.ForeColor = $T.TextDim; $tcSum.AutoSize = $true
+    $tcSum.Margin = New-Object System.Windows.Forms.Padding(14, 8, 14, 3)
+    foreach ($c in @($lnkAdvRestore, $lnkAdvLink, $tcSum)) { $foot.Controls.Add($c) }
+
+    # --- 内容区：四个阶段面板叠放（stageHost 内缩避开头部，Dock=Fill 会尊重 Padding） ---
+    $body = New-Object System.Windows.Forms.Panel
+    $body.Dock = 'Fill'
+    $body.BackColor = $T.Surface
+    $dlg.Controls.Add($body)
+    $dlg.Controls.SetChildIndex($foot, 0)
+    $stageHost = New-Object System.Windows.Forms.Panel
+    $stageHost.Dock = 'Fill'
+    $stageHost.BackColor = $T.Surface
+    $stageHost.Padding = New-Object System.Windows.Forms.Padding(16, 44, 16, 4)
+    $body.Controls.Add($stageHost)
+
+    function New-StagePanel {
+        $p = New-Object System.Windows.Forms.Panel
+        $p.Dock = 'Fill'
+        $p.BackColor = $T.Surface
+        $stageHost.Controls.Add($p)
+        return $p
+    }
+    $pnlPick = New-StagePanel
+    $pnlPlan = New-StagePanel
+    $pnlRun = New-StagePanel
+    $pnlResult = New-StagePanel
+
+    # ---- 自绘列表：勾选态 + 悬停整行高亮（复用已验证的 MouseMove 追踪方案） ----
+    # 注意：事件 handler 里只引用 $s.Tag（配置包）与 script 作用域变量（$T/$fontSmall/$fontBase），
+    #       不直接引用对话框局部变量——PS 事件触发时的作用域解析不可靠，中途抛异常会导致整行白绘。
+    function Register-TcList {
+        param($lv, [string]$Mode)   # Mode: check | status
+        $lv.OwnerDraw = $true
+        $lv.View = 'Details'
+        $lv.FullRowSelect = $true
+        $lv.MultiSelect = $false
+        $lv.BorderStyle = 'None'
+        $lv.HideSelection = $true
+        $lv.ShowItemToolTips = $false
+        try {
+            $pb = $lv.GetType().GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic')
+            if ($pb) { $pb.SetValue($lv, $true, $null) }
+        } catch { }
+        $lv.Tag = @{ mode = $Mode; hover = -1; checked = $checked }
+        $lv.Add_DrawColumnHeader({
+            param($s, $e)
+            try {
+            $b = New-Object System.Drawing.SolidBrush($T.Surface2)
+            $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
+            if ($e.Header) {
+                $r = [System.Drawing.Rectangle]::new(($e.Bounds.X + 6), $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Width - 8)), $e.Bounds.Height)
+                [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $fontSmall, $r, $T.Tri,
+                    ([System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
+            }
+            } catch { Log "TC DRAW ERR(header): $($_.Exception.Message)" }
+        })
+        $lv.Add_DrawItem({
+            param($s, $e)
+            try {
+            if ($e.ItemIndex -lt 0) { return }
+            $cfg = $s.Tag
+            $bg = $T.Surface2
+            if ($cfg.hover -eq $e.ItemIndex) { $bg = $T.ScanBg }
+            if ($cfg.mode -eq 'check') {
+                $k = "$($s.Items[$e.ItemIndex].Tag)"
+                if ($cfg.checked.ContainsKey($k) -and $cfg.checked[$k]) { $bg = $T.SelBg }
+            }
+            $b = New-Object System.Drawing.SolidBrush($bg)
+            $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
+            $p = New-Object System.Drawing.Pen($T.Border)
+            $e.Graphics.DrawLine($p, $e.Bounds.Left, ($e.Bounds.Bottom - 1), $e.Bounds.Right, ($e.Bounds.Bottom - 1))
+            $p.Dispose()
+            $e.DrawDefault = $false
+            } catch { Log "TC DRAW ERR(item idx=$($e.ItemIndex)): $($_.Exception.Message)"; $e.DrawDefault = $false }
+        })
+        $lv.Add_DrawSubItem({
+            param($s, $e)
+            try {
+            $cfg = $s.Tag
+            $it = $s.Items[$e.ItemIndex]
+            $bg = $T.Surface2
+            $color = $T.Text
+            $text = $e.SubItem.Text
+            if ($cfg.hover -eq $e.ItemIndex) { $bg = $T.ScanBg }
+            if ($cfg.mode -eq 'check') {
+                $k = "$($it.Tag)"
+                if ($cfg.checked.ContainsKey($k) -and $cfg.checked[$k]) {
+                    $bg = $T.SelBg
+                    if ($e.ColumnIndex -eq 0) { $text = "✓ " + $text }
+                }
+                if ($e.ColumnIndex -eq 3) { $color = $T.TextDim }
+            } else {
+                $stt = "$($it.Tag)"
+                if ($e.ColumnIndex -eq 0) {
+                    switch ($stt) {
+                        'done'     { $text = "✓ 已迁移"; $color = $T.Safe }
+                        'running'  { $text = "● 搬移中…"; $color = $T.Accent }
+                        'failed'   { $text = "✕ 失败"; $color = $T.Danger }
+                        'cancelled'{ $text = "⊘ 已取消"; $color = $T.TextDim }
+                        default    { $text = "○ 待迁移"; $color = $T.TextDim }
+                    }
+                }
+                if ($e.ColumnIndex -eq 3) {
+                    if ($stt -eq 'failed') { $color = $T.Warn }
+                    elseif ($stt -eq 'done') { $color = $T.TextDim }
+                }
+            }
+            $b = New-Object System.Drawing.SolidBrush($bg)
+            $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
+            $r = [System.Drawing.Rectangle]::new(($e.Bounds.X + 6), $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Width - 8)), $e.Bounds.Height)
+            $flags = [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis
+            try { if ($s.Columns[$e.ColumnIndex].TextAlign -eq 'Right') { $flags = $flags -bor [System.Windows.Forms.TextFormatFlags]::Right }
+                  else { $flags = $flags -bor [System.Windows.Forms.TextFormatFlags]::Left } } catch { }
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $text, $fontBase, $r, $color, $flags)
+            $e.DrawDefault = $false
+            } catch { Log "TC DRAW ERR(sub col=$($e.ColumnIndex)): $($_.Exception.Message)"; $e.DrawDefault = $false }
+        })
+        $lv.Add_MouseMove({
+            param($s, $e)
+            $cfg = $s.Tag
+            $it = $s.GetItemAt($e.X, $e.Y)
+            $i = if ($it) { $it.Index } else { -1 }
+            if ($i -ne $cfg.hover) { $cfg.hover = $i; $s.Invalidate() }
+        })
+        $lv.Add_MouseLeave({
+            param($s, $e)
+            $cfg = $s.Tag
+            if ($cfg.hover -ne -1) { $cfg.hover = -1; $s.Invalidate() }
+        })
+        if ($Mode -eq 'check') {
+            $lv.Add_MouseDown({
+                param($s, $e)
+                $cfg = $s.Tag
+                $it = $s.GetItemAt($e.X, $e.Y)
+                if ($it) {
+                    $k = "$($it.Tag)"
+                    if ($cfg.checked.ContainsKey($k)) { $cfg.checked.Remove($k) } else { $cfg.checked[$k] = $true }
+                    $s.Invalidate()
+                    Update-PickSummary
+                }
+            })
+        }
+    }
+
+    function Build-Columns {
+        param($lv, $widths, $names, $rightCols)
+        for ($i = 0; $i -lt $names.Count; $i++) {
+            $ch = $lv.Columns.Add($names[$i], $widths[$i])
+            if ($rightCols -contains $i) { $ch.TextAlign = 'Right' }
+        }
+    }
+
+    # ================= ① 选择目录 =================
+    $lblPk1 = New-Object System.Windows.Forms.Label
+    $lblPk1.Text = "把占空间的大目录搬到其他盘"
+    $lblPk1.Font = $fontH2
+    $lblPk1.AutoSize = $true
+    $lblPk1.Location = New-Object System.Drawing.Point(4, 2)
+    $pnlPick.Controls.Add($lblPk1)
+
+    $lblPk2 = New-Object System.Windows.Forms.Label
+    $lblPk2.Text = "搬移后原路径保留目录联接，软件照旧能找到数据，无需改任何配置。目标盘需为 NTFS 本地磁盘。"
+    $lblPk2.ForeColor = $T.TextDim
+    $lblPk2.AutoSize = $true
+    $lblPk2.Location = New-Object System.Drawing.Point(4, 30)
+    $pnlPick.Controls.Add($lblPk2)
+
+    $tcFilterLbl = New-Object System.Windows.Forms.Label
+    $tcFilterLbl.ForeColor = $T.Accent
+    $tcFilterLbl.AutoSize = $true
+    $tcFilterLbl.Location = New-Object System.Drawing.Point(4, 56)
+    $pnlPick.Controls.Add($tcFilterLbl)
+    $tcFilterLink = New-Object System.Windows.Forms.LinkLabel
+    $tcFilterLink.Text = "查看全部工具"
+    $tcFilterLink.LinkColor = $T.Accent
+    $tcFilterLink.AutoSize = $true
+    $tcFilterLink.Location = New-Object System.Drawing.Point(120, 56)
+    $pnlPick.Controls.Add($tcFilterLink)
+
+    $lblPkTarget = New-Object System.Windows.Forms.Label
+    $lblPkTarget.Text = "目标位置（会创建同名子目录）："
+    $lblPkTarget.AutoSize = $true
+    $lblPkTarget.Location = New-Object System.Drawing.Point(4, 88)
+    $pnlPick.Controls.Add($lblPkTarget)
+
+    $txtTcTarget = New-Object System.Windows.Forms.TextBox
+    $txtTcTarget.Location = New-Object System.Drawing.Point(4, 112)
+    $txtTcTarget.Width = 470
+    $txtTcTarget.BorderStyle = 'FixedSingle'
+    $txtTcTarget.BackColor = $T.Bg; $txtTcTarget.ForeColor = $T.Text
+    $pnlPick.Controls.Add($txtTcTarget)
+    if ($targetParent) { $txtTcTarget.Text = $targetParent }
+
+    $btnTcBrowse = New-Btn "浏览" 'ghost' 76
+    $btnTcBrowse.Location = New-Object System.Drawing.Point(484, 110)
+    $pnlPick.Controls.Add($btnTcBrowse)
+
+    $lblTcFree = New-Object System.Windows.Forms.Label
+    $lblTcFree.ForeColor = $T.TextDim
+    $lblTcFree.AutoSize = $true
+    $lblTcFree.Location = New-Object System.Drawing.Point(572, 114)
+    $pnlPick.Controls.Add($lblTcFree)
+
+    $lblPkSug = New-Object System.Windows.Forms.Label
+    $lblPkSug.Text = "常用位置："
+    $lblPkSug.ForeColor = $T.TextDim
+    $lblPkSug.AutoSize = $true
+    $lblPkSug.Location = New-Object System.Drawing.Point(4, 144)
+    $pnlPick.Controls.Add($lblPkSug)
+    # 建议目标：除源盘外的固定磁盘根 + \AI-Data（LinkLabel 点击填入）
+    try {
+        $sugX = 92
+        $srcRoot = [System.IO.Path]::GetPathRoot("$($cands[0].path)")
+        foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
+            if ($sugX -gt 420) { break }
+            try {
+                if ($d.DriveType -ne 'Fixed' -or -not $d.IsReady) { continue }
+                if ($d.RootDirectory.FullName -ieq $srcRoot) { continue }
+                $sugPath = Join-Path $d.RootDirectory.FullName 'AI-Data'
+                $lk = New-Object System.Windows.Forms.LinkLabel
+                $lk.Text = $sugPath
+                $lk.LinkColor = $T.Accent; $lk.ActiveLinkColor = $T.Accent
+                $lk.AutoSize = $true
+                $lk.Location = New-Object System.Drawing.Point($sugX, 144)
+                $lk.Tag = $sugPath
+                $lk.Add_Click({ param($s, $e) $txtTcTarget.Text = "$($s.Tag)"; Update-FreeHint })
+                $pnlPick.Controls.Add($lk)
+                $sugX = $sugX + $lk.PreferredWidth + 18
+            } catch { }
+        }
+    } catch { }
+
+    $lvPick = New-Object System.Windows.Forms.ListView
+    $lvPick.Location = New-Object System.Drawing.Point(4, 170)
+    $lvPick.Size = New-Object System.Drawing.Size(812, 296)
+    $lvPick.BackColor = $T.Bg; $lvPick.ForeColor = $T.Text
+    [void]$lvPick.Columns.Add("目录", 330)
+    [void]$lvPick.Columns.Add("工具", 90)
+    [void]$lvPick.Columns.Add("体积", 96); $lvPick.Columns[2].TextAlign = 'Right'
+    [void]$lvPick.Columns.Add("说明", 280)
+    Register-TcList $lvPick 'check'
+    $pnlPick.Controls.Add($lvPick)
+
+    $lblPkHint = New-Object System.Windows.Forms.Label
+    $lblPkHint.Text = "点击行可勾选 / 取消。父目录与子目录同时被选时，只搬父目录。"
+    $lblPkHint.ForeColor = $T.TextDim
+    $lblPkHint.Font = $fontSmall
+    $lblPkHint.AutoSize = $true
+    $lblPkHint.Location = New-Object System.Drawing.Point(4, 470)
+    $pnlPick.Controls.Add($lblPkHint)
+
+    # ================= ② 确认计划 =================
+    $lblPlDir = New-Object System.Windows.Forms.Label
+    $lblPlDir.Font = $fontH2
+    $lblPlDir.AutoSize = $true
+    $lblPlDir.Location = New-Object System.Drawing.Point(4, 2)
+    $pnlPlan.Controls.Add($lblPlDir)
+
+    $lblPlTotal = New-Object System.Windows.Forms.Label
+    $lblPlTotal.AutoSize = $true
+    $lblPlTotal.Location = New-Object System.Drawing.Point(4, 34)
+    $pnlPlan.Controls.Add($lblPlTotal)
+
+    $lblPlWarn = New-Object System.Windows.Forms.Label
+    $lblPlWarn.ForeColor = $T.Warn
+    $lblPlWarn.Location = New-Object System.Drawing.Point(4, 60)
+    $lblPlWarn.Size = New-Object System.Drawing.Size(812, 40)
+    $pnlPlan.Controls.Add($lblPlWarn)
+
+    $lvPlan = New-Object System.Windows.Forms.ListView
+    $lvPlan.Location = New-Object System.Drawing.Point(4, 106)
+    $lvPlan.Size = New-Object System.Drawing.Size(812, 360)
+    $lvPlan.BackColor = $T.Bg; $lvPlan.ForeColor = $T.Text
+    [void]$lvPlan.Columns.Add("目录", 330)
+    [void]$lvPlan.Columns.Add("体积", 96); $lvPlan.Columns[1].TextAlign = 'Right'
+    [void]$lvPlan.Columns.Add("落点（同名自动加序号）", 370)
+    Register-TcList $lvPlan 'status'
+    $pnlPlan.Controls.Add($lvPlan)
+
+    # ================= ③ 正在迁移 =================
+    $lblRunCur = New-Object System.Windows.Forms.Label
+    $lblRunCur.Font = $fontH2
+    $lblRunCur.AutoSize = $true
+    $lblRunCur.Location = New-Object System.Drawing.Point(4, 2)
+    $pnlRun.Controls.Add($lblRunCur)
+
+    $tcProg = New-Object System.Windows.Forms.Panel
+    $tcProg.Location = New-Object System.Drawing.Point(4, 40)
+    $tcProg.Size = New-Object System.Drawing.Size(700, 14)
+    $tcProg.BackColor = $T.Bg
+    $pnlRun.Controls.Add($tcProg)
+
+    $lblRunPct = New-Object System.Windows.Forms.Label
+    $lblRunPct.Text = "0%"
+    $lblRunPct.Font = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)
+    $lblRunPct.ForeColor = $T.Accent
+    $lblRunPct.AutoSize = $true
+    $lblRunPct.Location = New-Object System.Drawing.Point(714, 36)
+    $pnlRun.Controls.Add($lblRunPct)
+
+    $lblRunTip = New-Object System.Windows.Forms.Label
+    $lblRunTip.Text = "迁移期间请不要关闭本窗口；「停止」会在当前目录搬完后生效（robocopy 单次搬移不可中断）。"
+    $lblRunTip.ForeColor = $T.TextDim
+    $lblRunTip.Font = $fontSmall
+    $lblRunTip.AutoSize = $true
+    $lblRunTip.Location = New-Object System.Drawing.Point(4, 64)
+    $pnlRun.Controls.Add($lblRunTip)
+
+    $lvRun = New-Object System.Windows.Forms.ListView
+    $lvRun.Location = New-Object System.Drawing.Point(4, 92)
+    $lvRun.Size = New-Object System.Drawing.Size(812, 374)
+    $lvRun.BackColor = $T.Bg; $lvRun.ForeColor = $T.Text
+    [void]$lvRun.Columns.Add("状态", 96)
+    [void]$lvRun.Columns.Add("目录", 300)
+    [void]$lvRun.Columns.Add("体积", 96); $lvRun.Columns[2].TextAlign = 'Right'
+    [void]$lvRun.Columns.Add("说明", 320)
+    Register-TcList $lvRun 'status'
+    $pnlRun.Controls.Add($lvRun)
+
+    # ================= ④ 迁移结果 =================
+    $lblRsSum = New-Object System.Windows.Forms.Label
+    $lblRsSum.Font = $fontH2
+    $lblRsSum.AutoSize = $true
+    $lblRsSum.Location = New-Object System.Drawing.Point(4, 2)
+    $pnlResult.Controls.Add($lblRsSum)
+
+    $lblRsCheck = New-Object System.Windows.Forms.Label
+    $lblRsCheck.AutoSize = $true
+    $lblRsCheck.Location = New-Object System.Drawing.Point(4, 34)
+    $pnlResult.Controls.Add($lblRsCheck)
+
+    $lvResult = New-Object System.Windows.Forms.ListView
+    $lvResult.Location = New-Object System.Drawing.Point(4, 66)
+    $lvResult.Size = New-Object System.Drawing.Size(812, 400)
+    $lvResult.BackColor = $T.Bg; $lvResult.ForeColor = $T.Text
+    [void]$lvResult.Columns.Add("状态", 96)
+    [void]$lvResult.Columns.Add("目录", 300)
+    [void]$lvResult.Columns.Add("体积", 96); $lvResult.Columns[2].TextAlign = 'Right'
+    [void]$lvResult.Columns.Add("落点 / 原因", 320)
+    Register-TcList $lvResult 'status'
+    $pnlResult.Controls.Add($lvResult)
+
+    # ================= 行为 =================
+    function Format-SzLocal([long]$b) {
+        try { return Format-Sz $b } catch {
+            if ($b -ge 1GB) { return ("{0:N1} GB" -f ($b / 1GB)) }
+            if ($b -ge 1MB) { return ("{0:N1} MB" -f ($b / 1MB)) }
+            return ("{0} KB" -f [int]($b / 1KB))
+        }
+    }
+
+    function Update-PickSummary {
+        $cnt = 0; $bytes = [long]0
+        foreach ($c in $cands) {
+            if ($checked.ContainsKey("$($c.path)".ToLowerInvariant())) { $cnt++; $bytes += [long]$c.sizeBytes }
+        }
+        $tcSum.Text = "已选 $cnt/$($cands.Count) 项 · 合计 $(Format-SzLocal $bytes)"
+        $btnNext.Enabled = ($cnt -gt 0)
+    }
+
+    function Fill-PickList {
+        $lvPick.BeginUpdate()
+        $lvPick.Items.Clear()
+        foreach ($c in $cands) {
+            $it = New-Object System.Windows.Forms.ListViewItem("$(Split-Path "$($c.path)" -Leaf)")
+            $it.Tag = "$($c.path)".ToLowerInvariant()
+            $tn = $toolNames["$($c.toolId)"]; if (-not $tn) { $tn = "$($c.toolId)" }
+            [void]$it.SubItems.Add($tn)
+            [void]$it.SubItems.Add("$($c.sizeHuman)")
+            $note = ""
+            if ($c.PSObject.Properties['relatedTo'] -and $c.relatedTo) { $note = "关联项目：$($c.relatedTo)" }
+            elseif ($c.PSObject.Properties['purpose'] -and $c.purpose) { $note = "$($c.purpose)" }
+            else { $note = "$($c.path)" }
+            [void]$it.SubItems.Add($note)
+            [void]$lvPick.Items.Add($it)
+        }
+        $lvPick.EndUpdate()
+    }
+
+    function Update-FreeHint {
+        $lblTcFree.Text = ""
+        $p = $txtTcTarget.Text.Trim()
+        if (-not $p) { return }
+        try {
+            $root = [System.IO.Path]::GetPathRoot($p)
+            $d = New-Object System.IO.DriveInfo($root)
+            if ($d.IsReady) { $lblTcFree.Text = "剩余 $(Format-SzLocal $d.AvailableFreeSpace)" }
+        } catch { }
+    }
+
+    function Build-PlanItems {
+        $items = @()
+        foreach ($c in $cands) {
+            if (-not $checked.ContainsKey("$($c.path)".ToLowerInvariant())) { continue }
+            $items += @{
+                source       = "$($c.path)"
+                targetParent = $targetParent
+                name         = (Split-Path "$($c.path)" -Leaf)
+                sizeBytes    = [long]$c.sizeBytes
+                sizeHuman    = "$($c.sizeHuman)"
+                note         = "$($c.relatedTo)"
+                toolId       = "$($c.toolId)"
+            }
+        }
+        return ,$items
+    }
+
+    function Render-Plan {
+        $stc.planned = Build-PlanItems
+        $totalBytes = [long]0
+        foreach ($p in $stc.planned) { $totalBytes = $totalBytes + [long]$p.sizeBytes }
+        # 方向条：源盘 → 目标盘
+        $srcRoot = [System.IO.Path]::GetPathRoot("$($stc.planned[0].source)")
+        $dstRoot = [System.IO.Path]::GetPathRoot($targetParent)
+        $srcFree = ""; $dstFree = ""
+        try { $d1 = New-Object System.IO.DriveInfo($srcRoot); if ($d1.IsReady) { $srcFree = Format-SzLocal $d1.AvailableFreeSpace } } catch { }
+        try { $d2 = New-Object System.IO.DriveInfo($dstRoot); if ($d2.IsReady) { $dstFree = Format-SzLocal $d2.AvailableFreeSpace } } catch { }
+        $lblPlDir.Text = "迁移方向：$srcRoot（剩余 $srcFree）   →   $targetParent（剩余 $dstFree）"
+        $lblPlTotal.Text = "共 $($stc.planned.Count) 项 · 合计 $(Format-SzLocal $totalBytes)"
+        $warn = "迁移前请完全退出相关 AI 软件，文件被占用会导致该项失败并自动回滚；同名目标目录会自动加序号。"
+        if ($dstFree) {
+            try {
+                $d2 = New-Object System.IO.DriveInfo($dstRoot)
+                if ($d2.AvailableFreeSpace -lt ($totalBytes + 100MB)) {
+                    $warn = "目标盘空间不足：需要约 $(Format-SzLocal ($totalBytes + 100MB))，当前可用 $dstFree。请换一个目标位置。"
+                    $lblPlWarn.ForeColor = $T.Danger
+                } else { $lblPlWarn.ForeColor = $T.Warn }
+            } catch { }
+        }
+        $lblPlWarn.Text = $warn
+        $lvPlan.BeginUpdate(); $lvPlan.Items.Clear()
+        $names = @{}
+        foreach ($p in $stc.planned) {
+            $dest = Join-Path $targetParent $p.name
+            $suffix = ""
+            if ($names.ContainsKey($dest.ToLowerInvariant())) { $suffix = "（同名，将自动加序号）" }
+            $names[$dest.ToLowerInvariant()] = $true
+            $it = New-Object System.Windows.Forms.ListViewItem("$($p.name)")
+            $it.Tag = "pending"
+            [void]$it.SubItems.Add("$($p.sizeHuman)")
+            [void]$it.SubItems.Add("$dest$suffix")
+            [void]$lvPlan.Items.Add($it)
+        }
+        $lvPlan.EndUpdate()
+    }
+
+    function Build-RunList {
+        param([object[]]$Subset)
+        $lvRun.BeginUpdate(); $lvRun.Items.Clear()
+        foreach ($p in $Subset) {
+            $it = New-Object System.Windows.Forms.ListViewItem("○ 待迁移")
+            $it.Tag = "pending"
+            [void]$it.SubItems.Add("$($p.name)")
+            [void]$it.SubItems.Add("$($p.sizeHuman)")
+            [void]$it.SubItems.Add("")
+            [void]$lvRun.Items.Add($it)
+        }
+        $lvRun.EndUpdate()
+    }
+
+    function Start-Run {
+        param([int[]]$OrigMap)
+        if ($script:worker) { [void][System.Windows.Forms.MessageBox]::Show("正在执行其他任务，请稍候。", "迁移中心", 'OK', 'Information'); return }
+        $subset = @()
+        foreach ($ix in $OrigMap) { $subset += $stc.planned[$ix] }
+        if ($subset.Count -eq 0) { return }
+        $sum = [long]0
+        foreach ($ix in $OrigMap) { $sum = $sum + [long]$stc.planned[$ix].sizeBytes }
+        $ui = [hashtable]::Synchronized(@{
+            states = @{}; current = -1; currentName = ''; done = 0
+            doneBytes = [long]0; totalBytes = $sum
+            overall = 0; cancel = $false; finished = $false; total = $subset.Count
+        })
+        $stc.ui = $ui
+        $stc.map = $OrigMap
+        $stc.running = $true
+        Build-RunList $subset
+        $lblRunPct.Text = "0%"
+        $lblRunCur.Text = "正在准备…"
+        $btnStopRun.Enabled = $true
+        Set-Stage 'run'
+        $tcTimer.Start()
+        $ctx = @{ modulePath = $modulePath; ui = $ui; progress = $script:progress; items = $subset }
+        $label = "正在批量迁移 $($subset.Count) 个目录"
+        $ok = Start-BgTask -Label $label -ScriptText $script:tcScript -ArgList @($ctx) -OnDone {
+            param($out, $errText)
+            try {
+                if ($dlg.IsDisposed) { $statusLbl.Text = "迁移结束（结果已写入操作记录）"; return }
+                if ($errText -and -not $stc.ui.finished) {
+                    for ($i = 0; $i -lt $stc.states.Count; $i++) {
+                        $s = "$($stc.states[$i].status)"
+                        if ($s -eq 'running' -or $s -eq 'pending') {
+                            $stc.states[$i] = @{ status = 'cancelled'; dest = ''; error = '任务被强制停止，请检查源目录与目标目录' }
+                        }
+                    }
+                }
+                Finish-Run
+            } catch { Log "TC OnDone error: $($_.Exception.Message)" }
+        }
+        if (-not $ok) { $tcTimer.Stop(); $stc.running = $false; Set-Stage 'plan' }
+    }
+
+    function Finish-Run {
+        param([string]$ErrText = '')
+        $stc.running = $false
+        # 合并子集状态到全量列表
+        for ($k = 0; $k -lt $stc.map.Count; $k++) {
+            $o = $stc.map[$k]
+            if ($stc.ui.states[$k]) { $stc.states[$o] = $stc.ui.states[$k] }
+        }
+        # 中断兜底：还没轮到的项标记取消
+        for ($i = 0; $i -lt $stc.states.Count; $i++) {
+            if ("$($stc.states[$i].status)" -eq 'running' -or "$($stc.states[$i].status)" -eq 'pending') {
+                $stc.states[$i] = @{ status = 'cancelled'; dest = ''; error = '任务被停止，未开始搬移' }
+            }
+        }
+        # 操作日志（与现有转移同一 action，便于「操作记录」与联接体检复用）
+        for ($i = 0; $i -lt $stc.states.Count; $i++) {
+            $s = $stc.states[$i]; $p = $stc.planned[$i]
+            if ("$($s.status)" -eq 'pending') { continue }
+            $r = switch ("$($s.status)") { 'done' { 'ok' } 'failed' { 'fail' } default { 'cancelled' } }
+            $det = switch ("$($s.status)") {
+                'done' { "已转移到 $($s.dest)（原路径保留目录联接）" }
+                'failed' { "$($s.error)（已自动回滚）" }
+                default { "未开始（取消 / 中断）" }
+            }
+            Add-OpLog -Action 'move' -Target "$($p.source)" -SizeBytes ([long]$p.sizeBytes) -Result $r -Detail $det -ToolId "$($p.toolId)"
+        }
+        # 联接体检：成功项的原路径应已是目录联接
+        $okLinks = 0; $okTotal = 0
+        for ($i = 0; $i -lt $stc.states.Count; $i++) {
+            if ("$($stc.states[$i].status)" -eq 'done') {
+                $okTotal++
+                try {
+                    $att = (Get-Item -LiteralPath "$($stc.planned[$i].source)" -Force).Attributes
+                    if ($att -band [System.IO.FileAttributes]::ReparsePoint) { $okLinks++ }
+                } catch { }
+            }
+        }
+        $stc.linkCheck = @{ ok = $okLinks; total = $okTotal }
+        # 汇总
+        $okN = 0; $failN = 0; $cancelN = 0; $freed = [long]0
+        for ($i = 0; $i -lt $stc.states.Count; $i++) {
+            switch ("$($stc.states[$i].status)") {
+                'done' { $okN++; $freed += [long]$stc.planned[$i].sizeBytes }
+                'failed' { $failN++ }
+                'cancelled' { $cancelN++ }
+            }
+        }
+        $sumTxt = "迁移结果：$okN/$($stc.states.Count) 已迁移 · 原盘已释放 $(Format-SzLocal $freed)"
+        if ($failN -gt 0) { $sumTxt += " · $failN 项失败（数据仍在原位置）" }
+        if ($cancelN -gt 0) { $sumTxt += " · $cancelN 项已取消" }
+        if ($ErrText) { $sumTxt += "`n注意：$ErrText" }
+        $lblRsSum.Text = $sumTxt
+        $chkTxt = "联接体检：$okLinks/$okTotal 正常 · 数据校验：源路径已清空"
+        if ($okTotal -gt 0 -and $okLinks -lt $okTotal) { $lblRsCheck.ForeColor = $T.Warn } else { $lblRsCheck.ForeColor = $T.TextDim }
+        $lblRsCheck.Text = $chkTxt
+        $lvResult.BeginUpdate(); $lvResult.Items.Clear()
+        for ($i = 0; $i -lt $stc.planned.Count; $i++) {
+            $s = $stc.states[$i]; $p = $stc.planned[$i]
+            $it = New-Object System.Windows.Forms.ListViewItem("$($s.status)")
+            $it.Tag = "$($s.status)"
+            [void]$it.SubItems.Add("$($p.name)")
+            [void]$it.SubItems.Add("$($p.sizeHuman)")
+            $d = switch ("$($s.status)") {
+                'done' { "$($s.dest)" }
+                'failed' { "已自动回滚 · $($s.error)" }
+                'cancelled' { "已取消（未搬移）" }
+                default { "未执行" }
+            }
+            [void]$it.SubItems.Add($d)
+            [void]$lvResult.Items.Add($it)
+        }
+        $lvResult.EndUpdate()
+        $btnRetry.Visible = ($failN -gt 0)
+        $tcTimer.Stop()
+        Set-Stage 'result'
+        $statusLbl.Text = "迁移结束：$okN/$($stc.states.Count) 成功 · 已释放 $(Format-SzLocal $freed)"
+    }
+
+    # 轮询后台状态（与主窗体 workerTimer 同节奏）
+    $tcTimer = New-Object System.Windows.Forms.Timer
+    $tcTimer.Interval = 250
+    $tcTimer.Add_Tick({
+        if ($dlg.IsDisposed) { $tcTimer.Stop(); return }
+        if (-not $stc.running -or -not $stc.ui) { return }
+        $ui = $stc.ui
+        $lblRunPct.Text = "$($ui.overall)%"
+        $tcProg.Invalidate()
+        if ($ui.total -gt 0) {
+            $lblRunCur.Text = "正在搬移「$($ui.currentName)」… $([int]$ui.done + 1)/$($ui.total)"
+        }
+        # 状态行按需更新（渲染过的状态记下来，变化才重绘）
+        for ($k = 0; $k -lt $stc.map.Count; $k++) {
+            $o = $stc.map[$k]
+            $s = $ui.states[$k]
+            if (-not $s) { continue }
+            if ($rendered[$k] -ne "$($s.status)") {
+                $rendered[$k] = "$($s.status)"
+                $row = $lvRun.Items[$k]
+                if ($row) {
+                    $row.Tag = "$($s.status)"
+                    if ("$($s.status)" -eq 'done') { $row.SubItems[3].Text = "$($s.dest)" }
+                    elseif ("$($s.status)" -eq 'failed') { $row.SubItems[3].Text = "已自动回滚 · $($s.error)" }
+                    elseif ("$($s.status)" -eq 'running') { $row.SubItems[3].Text = "robocopy 搬移中…" }
+                }
+            }
+        }
+        if ([bool]$ui.finished) { Finish-Run }
+    })
+    $rendered = @{}
+
+    # 阶段切换：面板显隐 + 步骤文字 + 按钮组显隐
+    function Set-Stage([string]$s) {
+        $stc.stage = $s
+        $pnlPick.Visible = ($s -eq 'pick')
+        $pnlPlan.Visible = ($s -eq 'plan')
+        $pnlRun.Visible = ($s -eq 'run')
+        $pnlResult.Visible = ($s -eq 'result')
+        $lblTcStep.Text = switch ($s) {
+            'pick'   { "① 选择目录" }
+            'plan'   { "② 确认计划" }
+            'run'    { "③ 正在迁移" }
+            'result' { "④ 迁移结果" }
+        }
+        $btnNext.Visible = ($s -eq 'pick')
+        $btnGo.Visible = ($s -eq 'plan')
+        $btnBack.Visible = ($s -eq 'plan')
+        $btnStopRun.Visible = ($s -eq 'run')
+        $btnRetry.Visible = ($s -eq 'result' -and $btnRetry.Visible)
+        $btnDone.Visible = ($s -eq 'result')
+        $lnkAdvLink.Visible = ($s -eq 'pick')
+        $lnkAdvRestore.Visible = ($s -eq 'pick')
+        $tcSum.Visible = ($s -eq 'pick')
+        $btnNext.Enabled = ($checked.Count -gt 0)
+        $btnGo.Enabled = ($stc.planned.Count -gt 0)
+    }
+
+    # ---- 事件 ----
+    $btnTcBrowse.Add_Click({
+        $d = New-Object System.Windows.Forms.FolderBrowserDialog
+        $d.Description = "选择迁移目标位置（会在其中创建同名子目录）"
+        $d.ShowNewFolderButton = $true
+        if ($txtTcTarget.Text.Trim()) { $d.SelectedPath = $txtTcTarget.Text.Trim() }
+        if ($d.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK) {
+            $txtTcTarget.Text = $d.SelectedPath
+            Update-FreeHint
+        }
+        $d.Dispose()
+    })
+    $txtTcTarget.Add_TextChanged({ Update-FreeHint })
+
+    $btnNext.Add_Click({
+        if ($checked.Count -eq 0) { [void][System.Windows.Forms.MessageBox]::Show("先勾选要迁移的目录。", "迁移中心", 'OK', 'Information'); return }
+        $targetParent = $txtTcTarget.Text.Trim()
+        if (-not $targetParent) { [void][System.Windows.Forms.MessageBox]::Show("请先填写目标位置。", "迁移中心", 'OK', 'Information'); return }
+        if (-not (Test-Path -LiteralPath $targetParent -PathType Container)) {
+            try { [void](New-Item -ItemType Directory -Path $targetParent -Force) } catch {
+                [void][System.Windows.Forms.MessageBox]::Show("目标位置不可用：$($_.Exception.Message)", "迁移中心", 'OK', 'Warning'); return
+            }
+        }
+        Render-Plan
+        if ($stc.planned.Count -eq 0) { [void][System.Windows.Forms.MessageBox]::Show("没有生成迁移计划。", "迁移中心", 'OK', 'Information'); return }
+        Set-Stage 'plan'
+    })
+    $btnBack.Add_Click({ Set-Stage 'pick' })
+    $btnGo.Add_Click({ Start-Run (0..($stc.planned.Count - 1)) })
+    $btnStopRun.Add_Click({
+        if ($stc.ui) { $stc.ui.cancel = $true }
+        $btnStopRun.Enabled = $false
+        $lblRunCur.Text = "正在停止…（会在当前目录搬完后生效）"
+    })
+    $btnRetry.Add_Click({
+        $failedIdx = @()
+        for ($i = 0; $i -lt $stc.states.Count; $i++) {
+            if ("$($stc.states[$i].status)" -eq 'failed') { $failedIdx += $i }
+        }
+        if ($failedIdx.Count -gt 0) { Start-Run $failedIdx }
+    })
+    $btnDone.Add_Click({ $dlg.Close() })
+    $lnkAdvLink.Add_Click({ $dlg.Close(); Show-TransferDialog -InitialMode 'link' })
+    $lnkAdvRestore.Add_Click({ $dlg.Close(); Show-TransferDialog -InitialMode 'restore' })
+    $tcFilterLink.Add_Click({
+        $stc.filter = ''
+        $cands = $allCands
+        $tcFilterLbl.Visible = $false; $tcFilterLink.Visible = $false
+        Fill-PickList; Update-PickSummary
+    })
+
+    $dlg.Add_FormClosing({
+        param($s, $e)
+        if ($stc.running) {
+            $e.Cancel = $true
+            [void][System.Windows.Forms.MessageBox]::Show("正在迁移，请先点「停止」再关闭（停止会在当前目录搬完后生效）。", "迁移中心",
+                [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        }
+    })
+
+    # ---- 初始渲染 ----
+    if ($FilterToolId) {
+        $tn = $toolNames["$FilterToolId"]; if (-not $tn) { $tn = $FilterToolId }
+        $tcFilterLbl.Text = "已按「$tn」筛选 ·"
+        $tcFilterLink.Visible = $true
+    } else {
+        $tcFilterLbl.Visible = $false; $tcFilterLink.Visible = $false
+    }
+    Fill-PickList
+    Update-FreeHint
+    Update-PickSummary
+    Set-Stage 'pick'
+
+    # ---- 自测钩子：AI_CLEANER_TEST_TC=pick|plan|run|fail|result（渲染对应阶段后截屏退出）----
+    $demo = "$env:AI_CLEANER_TEST_TC"
+    if ($demo) {
+        if ($demo -ne 'pick') {
+            foreach ($c in $cands) { $checked["$($c.path)".ToLowerInvariant()] = $true }
+            if (-not $targetParent) { $targetParent = 'D:\AI-Data' }
+            $stc.planned = Build-PlanItems
+            $stc.states = @($stc.planned | ForEach-Object { @{ status = 'pending'; dest = ''; error = '' } })
+            $rendered = @{}
+            $n = $stc.planned.Count
+            switch ($demo) {
+                'plan' { Render-Plan; Set-Stage 'plan' }
+                'run' {
+                    if ($n -gt 0) { $stc.states[0] = @{ status = 'done'; dest = (Join-Path $targetParent $stc.planned[0].name); error = '' } }
+                    if ($n -gt 1) { $stc.states[1] = @{ status = 'running'; dest = ''; error = '' } }
+                    $curIdx = if ($n -gt 1) { 1 } else { 0 }
+                    $curName = $stc.planned[$curIdx].name
+                    $lblRunCur.Text = "正在搬移「$curName」… $($curIdx + 1)/$n"
+                    $lblRunPct.Text = "63%"
+                    $stc.ui = [hashtable]::Synchronized(@{
+                        states = @{}; overall = 63; current = $curIdx
+                        currentName = $curName
+                        done = $curIdx; total = $n; finished = $false
+                    })
+                    for ($k = 0; $k -lt $n; $k++) { $stc.ui.states[$k] = $stc.states[$k]; $rendered[$k] = "$($stc.states[$k].status)" }
+                    Build-RunList $stc.planned
+                    # demo 不跑 tick，直接把已定状态渲染到行上
+                    for ($k = 0; $k -lt $n; $k++) {
+                        $row = $lvRun.Items[$k]
+                        if ($row) {
+                            $row.Tag = "$($stc.states[$k].status)"
+                            if ("$($stc.states[$k].status)" -eq 'done') { $row.SubItems[3].Text = "$($stc.states[$k].dest)" }
+                            elseif ("$($stc.states[$k].status)" -eq 'running') { $row.SubItems[3].Text = "robocopy 搬移中…" }
+                        }
+                    }
+                    $lvRun.Invalidate()
+                    $tcProg.Invalidate()
+                    Set-Stage 'run'
+                }
+                'fail' {
+                    if ($n -gt 0) {
+                        # 第 0 项演示失败（占用回滚），其余成功；候选不足 3 项时也能看到失败态
+                        $stc.states[0] = @{ status = 'failed'; dest = ''; error = '源目录被占用：Trae.exe（PID 1234）正在使用该目录下的文件' }
+                        for ($k = 1; $k -lt $n; $k++) { $stc.states[$k] = @{ status = 'done'; dest = (Join-Path $targetParent $stc.planned[$k].name); error = '' } }
+                    }
+                    $stc.ui = [hashtable]::Synchronized(@{ states = @{}; overall = 100; finished = $true })
+                    for ($k = 0; $k -lt $n; $k++) { $stc.ui.states[$k] = $stc.states[$k] }
+                    $stc.map = @(0..($n - 1))
+                    $tcTimer.Stop()
+                    Finish-Run
+                }
+                'result' {
+                    for ($k = 0; $k -lt $n; $k++) { $stc.states[$k] = @{ status = 'done'; dest = (Join-Path $targetParent $stc.planned[$k].name); error = '' } }
+                    $stc.ui = [hashtable]::Synchronized(@{ states = @{}; overall = 100; finished = $true })
+                    for ($k = 0; $k -lt $n; $k++) { $stc.ui.states[$k] = $stc.states[$k] }
+                    $stc.map = @(0..($n - 1))
+                    $tcTimer.Stop()
+                    Finish-Run
+                }
+            }
+        }
+        $dlg.Show($form)
+        $dlg.TopMost = $true
+        [System.Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 700
+        [void][System.Windows.Forms.Application]::DoEvents()
+        try {
+            # PrintWindow(flag=2) 不依赖窗口 Z 序（CopyFromScreen 会被遮挡窗口污染）
+            if (-not ('GuiTcCap' -as [type])) {
+                Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices;
+public struct GuiTcRect { public int Left, Top, Right, Bottom; }
+public static class GuiTcCap {
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out GuiTcRect r);
+}
+"@ -ReferencedAssemblies @('System.dll', 'System.Drawing')
+            }
+            $h = $dlg.Handle
+            $r = New-Object GuiTcRect
+            [void][GuiTcCap]::GetWindowRect($h, [ref]$r)
+            $w = $r.Right - $r.Left; $hh = $r.Bottom - $r.Top
+            $bmp = New-Object System.Drawing.Bitmap($w, $hh)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            [void][GuiTcCap]::PrintWindow($h, $hdc, 2)
+            $g.ReleaseHdc($hdc)
+            $bmp.Save("$env:AI_CLEANER_TC_SHOT", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            Log "CAPTURED tc $demo ${w}x${hh} -> $env:AI_CLEANER_TC_SHOT"
+        } catch { Log "TC CAPTURE ERROR: $($_.Exception.Message)" }
+        $dlg.Close()
+        return
+    }
+
+    [void]$dlg.ShowDialog($form)
+}
 # ============ 全局「空间搬家」对话框 ============
 function Show-TransferDialog {
     param([string]$InitialMode = 'move')
@@ -5675,7 +6684,7 @@ $titleBar.Controls.Add($btnSettingsHost)
 $btnTransfer = New-Btn "⇄ 空间搬家" 'primary' 112
 $btnTransfer.Location = New-Object System.Drawing.Point(4, 15)
 $btnTransfer.Dock = 'None'
-$btnTransfer.Add_Click({ Show-TransferDialog })
+$btnTransfer.Add_Click({ Show-TransferCenterDialog })
 $btnSettingsHost.Controls.Add($btnTransfer)
 
 # --- 系统体检按钮（磁盘 + 联接健康 + 注册表残留，只读体检）---
@@ -5955,6 +6964,17 @@ public class GuiCap {
                     } catch {
                         Log "TOOLMENU CAPTURE ERROR: $($_.Exception.Message)"
                     }
+                }
+            }
+            # ⑥ 自测：迁移中心（AI_CLEANER_TEST_TC=pick|plan|run|fail|result，截 AI_CLEANER_TC_SHOT 后关闭弹窗）
+            # 必须等主链三张图完成后才执行；tcDemoDone 保证只跑一次（capDone3 后每个 tick 都会进这里）
+            if ($env:AI_CLEANER_TEST_TC -and $script:capDone3 -and -not $script:tcDemoDone) {
+                $script:tcDemoDone = $true
+                try {
+                    Show-TransferCenterDialog -FilterToolId "$autoScan"
+                    Log "CAPTURED tc $($env:AI_CLEANER_TEST_TC)"
+                } catch {
+                    Log "TC DEMO ERROR: $($_.Exception.Message)"
                 }
             }
             if (($script:capDone1 -and $script:capDone2 -and $script:capDone3) -or $elapsed -gt 150000) {

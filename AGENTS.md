@@ -45,7 +45,7 @@ ai-spaceKeeper/
 │  │  └─ Helpers.ps1                 # 工具库加载与合并、路径语义、关联识别、风险评估、回收站、目录联接
 │  ├─ Public/Commands.ps1            # 对外命令：扫描/清理/深度分析/转移方案/工具库更新/常用 Skill 推荐
 │  ├─ GUI/
-│  │  ├─ AI-SpaceKeeper-GUI.ps1      # 主界面（WinForms，单文件）
+│  │  ├─ AI-SpaceKeeper-GUI.ps1      # 主界面（WinForms，单文件，含迁移中心四态对话框）
 │  │  └─ launcher/Launcher.cs        # C# 启动器（单实例 + Job Object + 启动动画）
 │  ├─ Data/tools.json                # 内置工具库（两版共用；remote-tools.json 为运行时覆盖层）
 │  ├─ version.json                   # 更新检查用的版本/下载地址
