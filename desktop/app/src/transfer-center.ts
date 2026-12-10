@@ -27,7 +27,12 @@ type Stage = "pick" | "plan" | "run" | "result";
 
 interface State {
   stage: Stage;
+  /** 当前展示的候选（可能被工具筛选过滤过） */
   candidates: TcCandidate[];
+  /** 全部候选（清除筛选时恢复） */
+  allCandidates: TcCandidate[];
+  /** 筛选标签：从工具菜单进入时为工具名，空表示未筛选 */
+  filterLabel: string;
   picked: Set<string>;
   targetParent: string;
   suggested: string[];
@@ -47,6 +52,8 @@ interface State {
 const st: State = {
   stage: "pick",
   candidates: [],
+  allCandidates: [],
+  filterLabel: "",
   picked: new Set(),
   targetParent: "",
   suggested: [],
@@ -153,6 +160,9 @@ function renderPick(): string {
       <h3>把占空间的大目录搬到其他盘</h3>
       <p>搬移后原路径会保留一个目录联接，软件照旧能找到数据，无需改任何配置。目标盘需为 NTFS。</p>
     </div>
+    ${st.filterLabel
+      ? `<div class="tc-filter">已按「${esc(st.filterLabel)}」筛选 · <button class="lk" type="button" data-act="clear-filter">查看全部工具</button></div>`
+      : ""}
     <div class="tc-target">
       <label for="tcTarget">搬到</label>
       <input id="tcTarget" class="tc-input" value="${esc(st.targetParent)}" placeholder="选择目标父目录，例如 D:\\AIData" />
@@ -467,6 +477,14 @@ function onClick(e: Event): void {
   const act = target.closest<HTMLElement>("[data-act]")?.dataset.act;
   if (!act) return;
 
+  if (act === "clear-filter") {
+    st.candidates = st.allCandidates;
+    st.filterLabel = "";
+    // 清除筛选后，仅保留仍存在于全集中的勾选
+    st.picked = new Set(Array.from(st.picked).filter((s) => st.candidates.some((c) => c.source === s)));
+    render();
+    return;
+  }
   if (act === "toggle") {
     const src = target.dataset.src || "";
     if (st.picked.has(src)) st.picked.delete(src);
@@ -610,7 +628,11 @@ export function initTransferCenter(h: { openLog?: () => void } = {}): void {
 }
 
 /** 打开迁移中心；preselected 为扫描结果里已勾选的路径（有则直接进计划页） */
-export function openTransferCenter(candidates: TcCandidate[], preselected: string[] = []): void {
+export function openTransferCenter(
+  candidates: TcCandidate[],
+  preselected: string[] = [],
+  opts: { filterLabel?: string; allCandidates?: TcCandidate[] } = {},
+): void {
   if (!root) return;
   // 迁移进行中不要再重置状态（否则会丢掉进度，并可能与正在跑的批量任务并发）
   if (st.running) {
@@ -619,6 +641,8 @@ export function openTransferCenter(candidates: TcCandidate[], preselected: strin
     return;
   }
   st.candidates = candidates;
+  st.allCandidates = opts.allCandidates ?? candidates;
+  st.filterLabel = opts.filterLabel ?? "";
   st.picked = new Set(preselected.filter((p) => candidates.some((c) => c.source === p)));
   st.items = [];
   st.report = null;

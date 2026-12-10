@@ -40,7 +40,7 @@ import {
   type TreeNode,
 } from "./tree";
 import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type CommonSkillEntry, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type RuleToolReport, type ScanItem, type Suggestion, type ToolDbDiff, type ToolInfo } from "./types";
-import { closeTransfer, initTransfer, openTransferWith } from "./transfer";
+import { closeTransfer, initTransfer } from "./transfer";
 import { initTransferCenter, openTransferCenter, type TcCandidate } from "./transfer-center";
 
 // ============================================================
@@ -528,11 +528,18 @@ async function handleMenuAction(toolId: string, action: string): Promise<void> {
     return;
   }
   if (action === "move") {
-    const tool = state.tools.find((t) => t.id === toolId);
-    const first = state.items.find((i) => i.toolId === toolId && i.path);
-    const target = tool?.rootPath || first?.path || "";
-    openTransferWith(target);
-    if (!target) toast("未找到该工具的目录，请在搬家面板里手动选择");
+    // 统一走迁移中心：候选限定为该工具，默认全选，用户可在选择页增减
+    const all = collectTransferCandidates();
+    const cands = all.filter((c) => c.toolId === toolId);
+    if (cands.length === 0) {
+      toast("先扫描该工具，再从这里发起迁移");
+      return;
+    }
+    const toolName = cands[0]?.toolName || toolId;
+    openTransferCenter(cands, cands.map((c) => c.source), {
+      filterLabel: toolName,
+      allCandidates: all,
+    });
     return;
   }
   void openRulesDialog(toolId, action as PanelKind);

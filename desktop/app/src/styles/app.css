@@ -3289,3 +3289,28 @@ body::after {
     display: none;
   }
 }
+
+/* 迁移中心：工具筛选提示行 */
+.tc-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 26%, transparent);
+}
+
+.tc-filter .lk {
+  background: none;
+  border: none;
+  color: var(--accent-primary);
+  font-size: 12px;
+  padding: 0;
+}
+
+.tc-filter .lk:hover {
+  text-decoration: underline;
+}
