@@ -2,7 +2,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_SETTINGS, type AppSettings, type CleanResult, type CommonSkillEntry, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type RuleToolReport, type ScanItem, type ScanProgress, type Suggestion, type ToolDbDiff, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
+import { DEFAULT_SETTINGS, type AppSettings, type BatchItemInput, type BatchProgress, type BatchReport, type CleanResult, type CommonSkillEntry, type DiskInventory, type LinkDiagnosis, type LogEntry, type PathInspect, type RegistryCleanReport, type RegistryResidue, type RuleToolReport, type ScanItem, type ScanProgress, type Suggestion, type ToolDbDiff, type ToolInfo, type TransferProgress, type TransferResult, type UpdateCheckResult } from "./types";
 import { MOCK_COMMON_SKILLS, MOCK_DISK_INVENTORY, MOCK_LINK_DIAGNOSES, MOCK_LOGS, MOCK_REGISTRY_RESIDUE, MOCK_RULE_REPORTS, MOCK_TOOLS, mockRegistryCleanReport, mockScanItems, mockSuggestions } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -248,4 +248,30 @@ export async function scanRegistryResidue(): Promise<RegistryResidue[]> {
 export async function cleanRegistryResidue(keys: string[]): Promise<RegistryCleanReport> {
   if (!isTauri) return mockRegistryCleanReport(keys);
   return invoke<RegistryCleanReport>("clean_registry_residue", { keys });
+}
+
+// ============================================================
+// 迁移中心：批量搬家（逐项串行 + 按字节加权进度）
+// ============================================================
+/** 批量迁移多个目录；进度通过 transfer-batch-progress 事件逐帧回传 */
+export async function transferBatch(
+  items: BatchItemInput[],
+  onProgress?: (p: BatchProgress) => void,
+): Promise<BatchReport> {
+  if (!isTauri) throw new Error(DESKTOP_ONLY);
+  let off: (() => void) | undefined;
+  if (onProgress) {
+    off = await listen<BatchProgress>("transfer-batch-progress", (e) => onProgress(e.payload));
+  }
+  try {
+    return await invoke<BatchReport>("transfer_batch", { items });
+  } finally {
+    off?.();
+  }
+}
+
+/** 请求停止批量迁移（当前正在搬的目录会搬完，剩余项标记为已取消） */
+export async function cancelTransferBatch(): Promise<void> {
+  if (!isTauri) return;
+  await invoke("cancel_transfer_batch");
 }

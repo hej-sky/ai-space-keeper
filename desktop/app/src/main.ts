@@ -41,6 +41,7 @@ import {
 } from "./tree";
 import { DEFAULT_SETTINGS, RISK_META, type AppSettings, type CommonSkillEntry, type DiskInventory, type LinkDiagnosis, type LinkStatus, type LogEntry, type RegistryCleanReport, type RegistryResidue, type RuleToolReport, type ScanItem, type Suggestion, type ToolDbDiff, type ToolInfo } from "./types";
 import { closeTransfer, initTransfer, openTransferWith } from "./transfer";
+import { initTransferCenter, openTransferCenter, type TcCandidate } from "./transfer-center";
 
 // ============================================================
 // 生产模式禁用右键菜单：WebView2 默认菜单含「重新加载 / 检查元素」等网页调试项，
@@ -169,6 +170,8 @@ const el = {
   btnOnlyRelated: $<HTMLButtonElement>("btnOnlyRelated"),
   btnLog: $<HTMLButtonElement>("btnLog"),
   btnClean: $<HTMLButtonElement>("btnClean"),
+  btnTransfer: $<HTMLButtonElement>("btnTransfer"),
+  btnTransferSelected: $<HTMLButtonElement>("btnTransferSelected"),
   treeBody: $<HTMLTableSectionElement>("treeBody"),
   tableWrap: $<HTMLDivElement>("tableWrap"),
   actionbar: $<HTMLDivElement>("actionbar"),
@@ -749,6 +752,43 @@ function syncCheckboxes(): void {
 }
 
 // ============================================================
+// 迁移中心：从扫描结果里挑出可搬家的目录
+// ============================================================
+/** 体积阈值（≥ 50 MB 的目录才值得搬到其他盘） */
+const TRANSFER_MIN_BYTES = 50 * 1024 * 1024;
+
+/** 收集可作为搬移目标的目录（目录节点、非危险项、体积达到阈值） */
+function collectTransferCandidates(): TcCandidate[] {
+  const out: TcCandidate[] = [];
+  const visit = (n: TreeNode, toolName: string): void => {
+    const it = n.item;
+    if (
+      it.type === "DIR" &&
+      it.path &&
+      it.assessment !== "danger" &&
+      it.sizeBytes >= TRANSFER_MIN_BYTES
+    ) {
+      // 副标题优先用关联项目/说明（哈希目录名本身看不出是什么项目）
+      const note = it.relatedTo || it.description || it.path;
+      out.push({
+        source: it.path,
+        name: `${it.name} · ${toolName}`,
+        note,
+        sizeBytes: it.sizeBytes,
+        sizeHuman: it.sizeHuman,
+        toolId: it.toolId,
+        toolName,
+      });
+    }
+    for (const c of n.children) visit(c, toolName);
+  };
+  for (const g of state.groups) {
+    for (const c of g.root.children) visit(c, g.toolName);
+  }
+  return out;
+}
+
+// ============================================================
 // 统计 / 状态栏
 // ============================================================
 function updateStats(): void {
@@ -763,6 +803,10 @@ function updateStats(): void {
     : "";
   el.btnClean.disabled = state.scanning || state.checked.size === 0;
   el.btnClean.textContent = stats.checkedCount > 0 ? `🗑 清理选中（${stats.checkedCount}）` : "🗑 清理选中";
+  const movable = collectTransferCandidates().filter((c) => state.checked.has(c.source));
+  el.btnTransferSelected.disabled = state.scanning || movable.length === 0;
+  el.btnTransferSelected.textContent =
+    movable.length > 0 ? `⇄ 迁移选中（${movable.length}）` : "⇄ 迁移选中";
 }
 
 function updateActionState(): void {
@@ -1945,6 +1989,13 @@ async function bootstrap(): Promise<void> {
   applyPlatform(); // 非 Windows 隐藏磁盘/注册表页签，并初始化总览条
   initSidebarResize();
   initTransfer(() => setStatus("搬家结果已写入操作记录 · 可重新扫描查看最新占用"));
+  initTransferCenter({ openLog: () => void showLog() });
+  el.btnTransfer.addEventListener("click", () => openTransferCenter(collectTransferCandidates()));
+  el.btnTransferSelected.addEventListener("click", () => {
+    const all = collectTransferCandidates();
+    const picked = all.filter((c) => state.checked.has(c.source)).map((c) => c.source);
+    openTransferCenter(all, picked);
+  });
 
   try {
     const [settings, tools] = await Promise.all([getSettings(), getTools()]);

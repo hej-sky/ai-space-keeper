@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use spacekeeper_core as core;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+mod batch;
 mod links;
 mod disk;
 mod registry;
@@ -25,6 +26,8 @@ use tool_db::BUILTIN_TOOLS;
 struct AppState {
     db: Mutex<core::ToolDatabase>,
     cancel: Arc<AtomicBool>,
+    /// 批量迁移的取消标记（与扫描分开，互不干扰）
+    batch_cancel: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -33,6 +36,7 @@ impl AppState {
         Ok(Self {
             db: Mutex::new(db),
             cancel: Arc::new(AtomicBool::new(false)),
+            batch_cancel: Arc::new(AtomicBool::new(false)),
         })
     }
 }
@@ -740,6 +744,70 @@ async fn restore_link(app: AppHandle, link: String) -> Result<transfer::Transfer
 }
 
 // ============================================================
+// 迁移中心：批量搬家（逐项串行 + 按字节加权进度）
+// ============================================================
+#[tauri::command]
+async fn transfer_batch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    items: Vec<batch::BatchItemInput>,
+) -> Result<batch::BatchReport, String> {
+    if items.is_empty() {
+        return Err("请至少选择一个要迁移的目录".to_string());
+    }
+    let cancel = state.batch_cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+
+    let handle = app.clone();
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        batch::run_batch(items, &cancel, |p| {
+            let _ = handle.emit("transfer-batch-progress", p);
+        })
+    })
+    .await
+    .map_err(|e| format!("批量迁移线程异常：{e}"))?;
+
+    // 操作日志：每项一条，便于迁移后回查与还原
+    let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    for it in &report.items {
+        match it.status.as_str() {
+            "done" => append_log(
+                &app,
+                &LogEntry {
+                    time: now.clone(),
+                    action: "搬家".to_string(),
+                    target: it.source.clone(),
+                    size_human: it.size_human.clone(),
+                    result: "成功".to_string(),
+                    detail: format!("已搬到 {}（原路径保留目录联接）", it.target),
+                    tool_id: it.tool_id.clone(),
+                },
+            ),
+            "failed" => append_log(
+                &app,
+                &LogEntry {
+                    time: now.clone(),
+                    action: "搬家".to_string(),
+                    target: it.source.clone(),
+                    size_human: it.size_human.clone(),
+                    result: "失败".to_string(),
+                    detail: it.error.clone(),
+                    tool_id: it.tool_id.clone(),
+                },
+            ),
+            _ => {}
+        }
+    }
+
+    Ok(report)
+}
+
+#[tauri::command]
+fn cancel_transfer_batch(state: State<'_, AppState>) {
+    state.batch_cancel.store(true, Ordering::Relaxed);
+}
+
+// ============================================================
 // 入口
 // ============================================================
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -769,6 +837,8 @@ pub fn run() {
             move_with_link,
             link_existing,
             restore_link,
+            transfer_batch,
+            cancel_transfer_batch,
             open_url,
             update::check_update,
             tool_db::check_tool_db_update,

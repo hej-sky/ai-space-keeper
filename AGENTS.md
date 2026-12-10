@@ -17,7 +17,6 @@
 
 > **术语**：本文档（及全仓库文档）统一称 PowerShell 5.1 + WinForms 实现为「轻量版」（绿色免安装，仅 Windows），Tauri 2 + Rust 跨平台实现为「桌面版」。早期文档里出现的「绿色版 / 绿色包」「旧版 / 新版」即分别对应这两者。
 
-<<<<<<< Updated upstream
 | 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2，已发布） |
 |---|---|---|
 | 目录 | `app/` | `desktop/` |
@@ -26,18 +25,7 @@
 | 入口 | `app/AI-SpaceKeeper.exe`（由 `app/build-exe.ps1` 生成）或 `app/启动AI空间管家.bat` | `desktop/app`（`npx tauri dev` / `npx tauri build`） |
 | 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，单文件） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
 | 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版 `desktop-v2.2.0`（不入库，重打流程见 docs/跨平台构建.md） |
-| 状态 | 功能完整，可用 | 扫描/清理/设置/空间搬家/磁盘盘点/检测更新/规则与技能可用；安装包已随 2.2.0 发布 |
-=======
-| 对&nbsp;比&nbsp;项 | 轻量版（稳定、已发布） | 桌面版（Tauri 2） |
-|---|---|---|
-| 目录 | `app/` | `desktop/` |
-| 版本 | `2.2.0`（`app/version.json`、`app/SpaceKeeper.psd1`） | `2.2.0`（`desktop/app/package.json`、`tauri.conf.json`、`Cargo.toml`） |
-| 技术栈 | PowerShell 5.1 + WinForms + C# 启动器 | Tauri 2 + Rust（`spacekeeper-core`）+ 原生 TS/Vite |
-| 入口 | `app/AI-SpaceKeeper.exe`（由 `app/build-exe.ps1` 生成）或 `app/启动AI空间管家.bat` | `desktop/app`（`npx tauri dev` / `npx tauri build`） |
-| 界面 | WinForms 自绘树（`app/GUI/AI-SpaceKeeper-GUI.ps1`，约 3200 行） | HTML/CSS/TS（`desktop/app/index.html` + `src/`） |
-| 分发 | `dist/AI-SpaceKeeper-Green.zip`（**故意入库**，是下载产物） | 安装包挂 Gitee 发行版（不入库，重打流程见 docs/跨平台构建.md） |
-| 状态 | 功能完整，可用 | 扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/注册表受限清理/检测更新可用；NSIS + MSI 双安装包随 2.2.0 发布（MSVC / GNU 双构建路线） |
->>>>>>> Stashed changes
+| 状态 | 功能完整，可用 | 扫描/清理/设置/自定义目录/迁移中心（批量搬家）/磁盘盘点/联接体检/注册表受限清理/检测更新/规则与技能可用；NSIS + MSI 双安装包随 2.2.0 发布（MSVC / GNU 双构建路线） |
 
 **两套实现共享同一份工具库**：`app/Data/tools.json`。桌面版的 Rust 后端在编译期用
 `include_str!("../../../../app/Data/tools.json")` 把它嵌进二进制（见
@@ -71,6 +59,7 @@ ai-spaceKeeper/
 │  │  ├─ src-tauri/src/single_instance.rs  # 全局单实例（Win: CreateMutexW / Unix: sem_open）
 │  │  ├─ src-tauri/src/lib.rs        # 命令层：工具库/扫描/清理/日志/设置/自定义目录/注册表
 │  │  ├─ src-tauri/src/transfer.rs   # 空间搬家：预检、robocopy、目录联接、还原、单测
+│  │  ├─ src-tauri/src/batch.rs      # 迁移中心：批量串行搬移、字节加权进度、取消、单测
 │  │  ├─ src-tauri/src/disk.rs       # 只读磁盘盘点（Windows PowerShell / Linux lsblk），单测
 │  │  ├─ src-tauri/src/links.rs      # 空间搬家联接体检：从操作日志还原联接并判定状态，单测
 │  │  ├─ src-tauri/src/registry.rs   # 注册表受限清理（仅 Uninstall 三根键，备份整键删除），单测
@@ -83,6 +72,7 @@ ai-spaceKeeper/
 │  │     ├─ main.ts                  # UI 状态、渲染、交互（主题/扫描/清理/设置）
 │  │     ├─ api.ts                   # Tauri invoke/事件桥接；浏览器下走 mock
 │  │     ├─ transfer.ts              # 空间搬家三个标签页的交互与预检
+│  │     ├─ transfer-center.ts       # 迁移中心：四态界面 + 批量进度 + 失败重试
 │  │     ├─ tree.ts                  # 树形分组、勾选级联、统计
 │  │     ├─ types.ts                 # 与 Rust serde 模型对应的 TS 类型
 │  │     ├─ mock.ts                  # 浏览器调试用模拟数据
@@ -134,15 +124,9 @@ npx tauri build      # 生成 exe / NSIS / MSI
 ```
 
 ```powershell
-<<<<<<< Updated upstream
-# Rust 单元测试（core 25 个扫描核心测试 / src-tauri 41 个空间搬家测试，Windows 实测 2026-12）
+# Rust 单元测试（core 25 个扫描核心测试 / src-tauri 45 个测试，Windows 实测 2026-12）
 cd desktop\core;        cargo test
 cd desktop\app\src-tauri; cargo test
-=======
-# Rust 单元测试
-cd desktop\core;        cargo test    # 25 个测试（扫描核心 + 规则层）
-cd desktop\app\src-tauri; cargo test  # 41 个测试（transfer / registry / links / disk / update 等）
->>>>>>> Stashed changes
 cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 ```
 
@@ -227,23 +211,14 @@ cd desktop\scan-probe;  cargo run -- --tool workbuddy --pretty
 ## 7. 当前状态与已知问题
 
 **轻量版 v2.2.0**：功能完整可用。已知 P0 待办：工具栏窄宽裁切、停止按钮布局、
-<<<<<<< Updated upstream
 转移功能端到端回归、停止清理时的结果汇总（打包一致性已由
 `tools/verify-release.ps1` 解决，详见
 [docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
 
-**桌面版 2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/检测更新/规则与技能可用；`cargo test` Windows 实测 core 25/25 + src-tauri 41/41（1 ignored，2026-12-07）、`npm run build` 通过；
+**桌面版 2.2.0**：扫描/清理/设置/自定义目录/迁移中心（批量搬家）/磁盘盘点/联接体检/注册表受限清理/检测更新/规则与技能可用；
+`cargo test` Windows 实测 core 25/25 + src-tauri 45/45（1 ignored，2026-12-10）、`npm run build` 通过；
 已有真实 GUI 搬家与还原实测记录。尚未完成：托盘/定时、部分轻量版功能对齐
-（占用检测、深度分析详情、转移方案预判等，具体以实际代码为准）。
-=======
-转移功能端到端回归、停止清理时的结果汇总、打包版本号一致性（详见
-[docs/项目现状与待办.md](docs/项目现状与待办.md) 第 10 节）。
-
-**桌面版 v2.2.0**：扫描/清理/设置/自定义目录/空间搬家/磁盘盘点/联接体检/注册表受限清理/检测更新全部可用；
-`cargo test` Windows GNU 41/41、core 25/25、Linux 通过；`npm run build` 通过；
-已有真实 GUI 搬家与还原实测记录；NSIS + MSI 双安装包随 v2.2.0 发布。
-尚未完成：托盘/定时、Linux 真实图形启动验证、部分轻量版功能对齐（占用检测、检测更新 UI、深度分析详情等）。
->>>>>>> Stashed changes
+（占用检测、深度分析详情等，具体以实际代码为准）。
 
 **平台限制**：轻量版仅 Windows；桌面版支持 Windows / Linux / macOS，后两者使用 POSIX 符号链接，
 无 NTFS 限制，构建方式见 [docs/跨平台构建.md](docs/跨平台构建.md)。Windows 版无代码签名，

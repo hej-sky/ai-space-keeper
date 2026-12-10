@@ -70,6 +70,7 @@
           <div class="grp">
             <button class="mbtn" id="btnLog" type="button">📋 操作记录</button>
             <button class="mbtn danger" id="btnClean" type="button" disabled>🗑 清理选中</button>
+            <button class="mbtn" id="btnTransferSelected" type="button" disabled title="把勾选的大目录搬到其他盘，原路径保留目录联接">⇄ 迁移选中</button>
           </div>
         </div>
 
@@ -385,6 +386,20 @@
       </div>
     </section>
   </div>
+
+    <!-- 迁移中心：批量搬家（五态：选择 / 计划 / 执行 / 结果） -->
+    <div class="overlay" id="tcOverlay" hidden>
+      <section class="dialog tc" role="dialog" aria-modal="true" aria-labelledby="tcTitle">
+        <div class="dlg-title">
+          <span class="ti"></span>
+          <b id="tcTitle">迁移中心</b>
+          <span class="tc-step" id="tcStep"></span>
+          <span class="sp"></span>
+          <button class="icon-btn" id="btnTcClose" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div class="tc-stage" id="tcStage"></div>
+      </section>
+    </div>
 
   <!-- 系统体检：磁盘详情（只读）+ 联接健康（诊断与还原）+ 注册表残留 -->
   <div class="overlay" id="diskOverlay" hidden>

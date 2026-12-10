@@ -449,6 +449,12 @@ export function openTransfer(): void {
   void refreshMove();
 }
 
+/** 从迁移中心跳转到旧面板的指定页签（只建链 / 还原等高级操作） */
+export function openTransferAt(tab: "move" | "link" | "restore"): void {
+  openTransfer();
+  switchTab(tab);
+}
+
 /** 从左侧工具行的「转移」入口打开搬家面板，并预填源目录 */
 export function openTransferWith(path: string): void {
   openTransfer();
@@ -486,7 +492,6 @@ export function initTransfer(handleFinished?: () => void): void {
   if (bound) return;
   bound = true;
 
-  el<HTMLButtonElement>("btnTransfer").addEventListener("click", openTransfer);
   el<HTMLButtonElement>("btnCloseTransfer").addEventListener("click", closeTransfer);
   el<HTMLButtonElement>("btnTransferDone").addEventListener("click", closeTransfer);
   dom.overlay().addEventListener("click", (e) => {

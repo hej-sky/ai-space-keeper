@@ -280,3 +280,49 @@ export const RISK_META: Record<Assessment, { label: string; cls: string }> = {
   danger: { label: "请勿删除", cls: "danger" },
   unknown: { label: "待确认", cls: "unknown" },
 };
+
+// ============================================================
+// 迁移中心：批量搬家
+// ============================================================
+/** 批量迁移的一项（提交给后端） */
+export interface BatchItemInput {
+  source: string;
+  targetParent: string;
+  name: string;
+  toolId: string;
+}
+
+/** 批量迁移的单项状态（后端逐帧回传） */
+export interface BatchItemState {
+  name: string;
+  source: string;
+  /** 真实数据目录：执行前为预估落点，执行后为实际位置 */
+  target: string;
+  toolId: string;
+  sizeBytes: number;
+  sizeHuman: string;
+  /** pending / running / done / failed / cancelled */
+  status: string;
+  percent: number;
+  error: string;
+}
+
+/** 批量迁移进度（transfer-batch-progress 事件） */
+export interface BatchProgress {
+  index: number;
+  total: number;
+  /** inspect / move / link / done */
+  phase: string;
+  overallPercent: number;
+  items: BatchItemState[];
+}
+
+/** 批量迁移结果（命令返回值） */
+export interface BatchReport {
+  items: BatchItemState[];
+  done: number;
+  failed: number;
+  cancelled: boolean;
+  freedBytes: number;
+  freedHuman: string;
+}
