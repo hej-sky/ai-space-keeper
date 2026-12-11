@@ -730,18 +730,20 @@
       "category": "ai-editor",
       "platforms": ["windows"],
       "installChecks": [
-        { "type": "directory", "path": "%USERPROFILE%\\.local\\share\\opencode" }
+        { "type": "directory", "path": "%USERPROFILE%\\.local\\share\\opencode" },
+        { "type": "directory", "path": "%USERPROFILE%\\.config\\opencode" },
+        { "type": "directory", "path": "%APPDATA%\\ai.opencode.desktop" }
       ],
       "paths": [
         {
-          "name": "Data Root",
+          "name": "CLI Data Root",
           "type": "directory",
           "resolve": "%USERPROFILE%\\.local\\share\\opencode",
           "risk": "danger",
           "note": "主数据目录"
         },
         {
-          "name": "Cache",
+          "name": "CLI Cache",
           "type": "directory",
           "resolve": "%USERPROFILE%\\.cache\\opencode",
           "risk": "safe",
@@ -753,7 +755,76 @@
           "resolve": "%USERPROFILE%\\.local\\share\\opencode\\opencode.db",
           "risk": "warning",
           "note": "会话数据库 - 可能膨胀到 60GB+！建议用 SQLite VACUUM 压缩"
+        },
+        {
+          "name": "配置与规则目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.config\\opencode",
+          "risk": "danger",
+          "note": "opencode.json、AGENTS.md 与插件依赖"
+        },
+        {
+          "name": "node_modules",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.config\\opencode\\node_modules",
+          "risk": "safe-but-check",
+          "note": "插件依赖，删除后会自动重装"
+        },
+        {
+          "name": "Desktop 数据目录",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ai.opencode.desktop",
+          "risk": "danger",
+          "note": "桌面端配置、窗口状态与会话缓存"
+        },
+        {
+          "name": "Desktop Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ai.opencode.desktop\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "Desktop Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ai.opencode.desktop\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存"
+        },
+        {
+          "name": "Desktop GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ai.opencode.desktop\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Desktop Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\ai.opencode.desktop\\logs",
+          "risk": "safe",
+          "note": "桌面端日志"
         }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\@opencode-aidesktop-updater",
+          "risk": "safe",
+          "note": "桌面端更新缓存，可自动重建"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "全局 AGENTS.md",
+          "path": "%USERPROFILE%\\.config\\opencode\\AGENTS.md",
+          "purpose": "OpenCode 全局规则文件，对所有项目生效",
+          "guide": "在 OpenCode 配置目录维护 AGENTS.md；项目级规则放在项目根目录 AGENTS.md"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "OpenCode 官方文档", "url": "https://opencode.ai/docs/" }
       ]
     },
     {
@@ -1201,6 +1272,596 @@
           "resolve": "%APPDATA%\\OpenChamber\\Network",
           "risk": "safe",
           "note": "网络状态缓存，自动重建"
+        }
+      ]
+    },
+    {
+      "id": "codearts-agent",
+      "name": "CodeArts Agent (华为)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.codeartsdoer" },
+        { "type": "directory", "path": "%APPDATA%\\codearts-agent" }
+      ],
+      "paths": [
+        {
+          "name": "主数据目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer",
+          "risk": "danger",
+          "note": "规则、技能、记忆与项目数据"
+        },
+        {
+          "name": "CodeArts 数据",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\codearts-data",
+          "risk": "danger",
+          "note": "会话、存储与工具输出"
+        },
+        {
+          "name": "运行日志",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\codearts-data\\log",
+          "risk": "safe",
+          "note": "运行日志，可安全清理"
+        },
+        {
+          "name": "Turbo 缓存",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\codearts-data\\turbo",
+          "risk": "safe",
+          "note": "任务缓存，可自动重建"
+        },
+        {
+          "name": "会话数据库",
+          "type": "file",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\codearts-data\\opencode.db",
+          "risk": "warning",
+          "note": "会话数据库，删除后对话记录丢失"
+        },
+        {
+          "name": "麦克风录音",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\codearts-data\\microphone",
+          "risk": "warning",
+          "note": "语音输入录音，可能含隐私内容"
+        },
+        {
+          "name": "任务检查点",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\codearts-data\\checkpoint",
+          "risk": "warning",
+          "note": "任务检查点，删除后无法恢复中断任务"
+        },
+        {
+          "name": "版本缓存与安装包",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\CodeArts_Agent",
+          "risk": "warning",
+          "note": "历史版本与安装包，保留当前版本后可清理旧版本"
+        },
+        {
+          "name": "规则目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\rule",
+          "risk": "warning",
+          "note": "用户规则文件目录，删除后规则丢失"
+        },
+        {
+          "name": "技能目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\skills",
+          "risk": "warning",
+          "note": "本地技能包，删除后需重新安装"
+        },
+        {
+          "name": "记忆目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\memory",
+          "risk": "warning",
+          "note": "项目记忆，删除后 AI 上下文丢失"
+        },
+        {
+          "name": "Electron 数据",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent",
+          "risk": "danger",
+          "note": "桌面端配置、工作区与会话"
+        },
+        {
+          "name": "WebStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent\\WebStorage",
+          "risk": "safe-but-check",
+          "note": "页面存储，可能含登录态"
+        },
+        {
+          "name": "CachedData",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent\\CachedData",
+          "risk": "safe",
+          "note": "扩展宿主缓存，可自动重建"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\cache",
+          "risk": "safe-but-check",
+          "note": "工具缓存，可自动重建"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.codeartsdoer\\sandbox-data",
+          "risk": "safe-but-check",
+          "note": "沙箱运行数据，可自动重建"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存，可自动重建"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\codearts-agent\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存，可自动重建"
+        }
+      ],
+      "rulesFiles": [
+        {
+          "name": "用户规则目录",
+          "path": "%USERPROFILE%\\.codeartsdoer\\rule",
+          "purpose": "CodeArts Agent 用户级规则目录，对所有项目生效",
+          "guide": "在 CodeArts Agent 规则设置中创建，或把 .md 规则文件放入此目录；当前为空时显示未配置"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "CodeArts Agent 技能目录",
+          "purpose": "本地技能包目录，包含已安装的技能",
+          "howTo": "把技能文件夹放入 %USERPROFILE%\\.codeartsdoer\\skills；安装后会在该目录生成技能子目录"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "CodeArts 官方产品页", "url": "https://www.huaweicloud.com/product/codearts.html" }
+      ]
+    },
+    {
+      "id": "deepseek-harness",
+      "name": "DeepSeek Harness",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\@deepseek-ai\\dsh-desktop" }
+      ],
+      "paths": [
+        {
+          "name": "主数据目录",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop",
+          "risk": "danger",
+          "note": "桌面端配置、会话与缓存"
+        },
+        {
+          "name": "Desktop 设置",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\desktop",
+          "risk": "warning",
+          "note": "settings.json 等桌面端配置"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "GrShaderCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\GrShaderCache",
+          "risk": "safe",
+          "note": "Skia 着色缓存"
+        },
+        {
+          "name": "ShaderCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\ShaderCache",
+          "risk": "safe",
+          "note": "着色器缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\Local Storage",
+          "risk": "safe-but-check",
+          "note": "页面本地存储，可能含界面配置"
+        },
+        {
+          "name": "Session Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        },
+        {
+          "name": "Network",
+          "type": "directory",
+          "resolve": "%APPDATA%\\@deepseek-ai\\dsh-desktop\\Network",
+          "risk": "safe",
+          "note": "网络状态缓存"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\@deepseek-aidsh-desktop-updater",
+          "risk": "safe",
+          "note": "桌面端更新缓存，可自动重建"
+        }
+      ]
+    },
+    {
+      "id": "ima",
+      "name": "ima (腾讯知识库)",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%LOCALAPPDATA%\\ima.copilot" }
+      ],
+      "paths": [
+        {
+          "name": "User Data",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data",
+          "risk": "danger",
+          "note": "账号、知识库索引与会话数据"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Cache",
+          "risk": "safe",
+          "note": "页面缓存，可自动重建"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存，可自动重建"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Service Worker",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Service Worker",
+          "risk": "safe",
+          "note": "Service Worker 缓存"
+        },
+        {
+          "name": "Extensions",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Extensions",
+          "risk": "warning",
+          "note": "扩展程序，删除后需重新安装"
+        },
+        {
+          "name": "IndexedDB",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\IndexedDB",
+          "risk": "warning",
+          "note": "知识库/会话本地索引，删除后可能丢失本地缓存"
+        },
+        {
+          "name": "Local Storage",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Local Storage",
+          "risk": "safe-but-check",
+          "note": "页面本地存储，可能含登录态"
+        },
+        {
+          "name": "Session Storage",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        },
+        {
+          "name": "Sessions",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Sessions",
+          "risk": "warning",
+          "note": "会话恢复数据，删除后无法恢复未关闭页面"
+        },
+        {
+          "name": "History",
+          "type": "file",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\History",
+          "risk": "warning",
+          "note": "浏览历史数据库，删除后历史记录丢失"
+        },
+        {
+          "name": "Network",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Default\\Network",
+          "risk": "safe",
+          "note": "网络状态缓存"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\ima.copilot\\User Data\\bugly",
+          "risk": "safe",
+          "note": "崩溃上报缓存"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "ima 官方产品页", "url": "https://ima.qq.com/" }
+      ]
+    },
+    {
+      "id": "locmodel",
+      "name": "LocModel",
+      "category": "ai-model-runtime",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%LOCALAPPDATA%\\LocModel" }
+      ],
+      "paths": [
+        {
+          "name": "主数据目录",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\LocModel",
+          "risk": "danger",
+          "note": "本地模型引擎与配置"
+        },
+        {
+          "name": "模型引擎",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\LocModel\\engines",
+          "risk": "warning",
+          "note": "本地模型引擎与权重，删除后需重新下载"
+        },
+        {
+          "name": "Stable Diffusion 模型",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\LocModel\\engines\\sd",
+          "risk": "warning",
+          "note": "图像模型权重，文件较大，删除后需重新下载"
+        },
+        {
+          "name": "下载缓存",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\LocModel\\engines\\downloads",
+          "risk": "safe",
+          "note": "模型下载临时文件"
+        },
+        {
+          "name": "settings.json",
+          "type": "file",
+          "resolve": "%LOCALAPPDATA%\\LocModel\\settings.json",
+          "risk": "danger",
+          "note": "本地模型配置，删除后设置丢失"
+        },
+        {
+          "name": "WebView2 缓存",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\com.locmodel.app\\EBWebView",
+          "risk": "safe",
+          "note": "WebView2 缓存，可自动重建"
+        }
+      ]
+    },
+    {
+      "id": "loomy",
+      "name": "Loomy",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.loomy" },
+        { "type": "directory", "path": "%APPDATA%\\loomy" }
+      ],
+      "paths": [
+        {
+          "name": "主数据目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy",
+          "risk": "danger",
+          "note": "会话、记忆、技能与工作区数据"
+        },
+        {
+          "name": "数据库",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\data",
+          "risk": "danger",
+          "note": "loomy.sqlite 会话与记忆数据库"
+        },
+        {
+          "name": "工作区",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\workspaces",
+          "risk": "danger",
+          "note": "用户项目工作区，删除后项目上下文丢失"
+        },
+        {
+          "name": "记忆",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\memory",
+          "risk": "warning",
+          "note": "AI 记忆数据，删除后长期记忆丢失"
+        },
+        {
+          "name": "技能",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\skills",
+          "risk": "warning",
+          "note": "本地技能包与状态，删除后需重新安装"
+        },
+        {
+          "name": "Harness",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\harnesses",
+          "risk": "warning",
+          "note": "执行器与模型配置，删除后需重新配置"
+        },
+        {
+          "name": "运行时",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\runtimes",
+          "risk": "warning",
+          "note": "Node/Python 运行时，删除后会自动重新下载"
+        },
+        {
+          "name": "工作区环境",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\environments",
+          "risk": "warning",
+          "note": "按工作区创建的环境，可重建但耗时"
+        },
+        {
+          "name": "迁移缓存",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\migrations",
+          "risk": "safe-but-check",
+          "note": "版本迁移缓存，可自动重建"
+        },
+        {
+          "name": "诊断日志",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\diagnostics",
+          "risk": "safe",
+          "note": "诊断日志，可安全清理"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\Cache",
+          "risk": "safe",
+          "note": "渲染缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Partitions",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.loomy\\Partitions",
+          "risk": "safe-but-check",
+          "note": "浏览器分区数据，可能含登录态"
+        },
+        {
+          "name": "Electron 数据",
+          "type": "directory",
+          "resolve": "%APPDATA%\\loomy",
+          "risk": "warning",
+          "note": "桌面端配置、宠物状态与页面存储"
+        },
+        {
+          "name": "Electron Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\loomy\\Cache",
+          "risk": "safe",
+          "note": "Electron 渲染缓存"
+        },
+        {
+          "name": "Python 运行时",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Loomy\\python-runtime",
+          "risk": "warning",
+          "note": "内置 Python 运行时，删除后会自动重新下载"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\loomy\\blob_storage",
+          "risk": "safe",
+          "note": "Blob 临时存储，可自动重建"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\loomy\\Network",
+          "risk": "safe",
+          "note": "网络状态缓存"
+        },
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%APPDATA%\\loomy\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "Loomy 技能目录",
+          "purpose": "本地技能包与状态目录",
+          "howTo": "通过 Loomy 界面安装技能；技能文件位于 %USERPROFILE%\\.loomy\\skills"
         }
       ]
     }

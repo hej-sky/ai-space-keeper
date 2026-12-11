@@ -2548,9 +2548,16 @@ function Show-CompanionDialog([string]$Tab, [switch]$Modeless) {
     $tipsProp = $tool.PSObject.Properties['skillTips']
     if ($tipsProp -and $tipsProp.Value) {
         foreach ($tip in @($tipsProp.Value)) {
+            # tools.json 使用 purpose / howTo；兼容旧字段 desc / acquire
+            $tipDesc = ''
+            if ($tip.PSObject.Properties['purpose'] -and $tip.purpose) { $tipDesc = [string]$tip.purpose }
+            elseif ($tip.PSObject.Properties['desc'] -and $tip.desc) { $tipDesc = [string]$tip.desc }
+            $tipAcquire = ''
+            if ($tip.PSObject.Properties['howTo'] -and $tip.howTo) { $tipAcquire = [string]$tip.howTo }
+            elseif ($tip.PSObject.Properties['acquire'] -and $tip.acquire) { $tipAcquire = [string]$tip.acquire }
             $it = New-Object System.Windows.Forms.ListViewItem([string]$tip.name)
-            $it.SubItems.Add([string]$tip.desc) | Out-Null
-            $it.SubItems.Add([string]$tip.acquire) | Out-Null
+            $it.SubItems.Add($tipDesc) | Out-Null
+            $it.SubItems.Add($tipAcquire) | Out-Null
             $it.SubItems[0].Name = 'name'; $it.SubItems[1].Name = 'desc'; $it.SubItems[2].Name = 'acquire'
             $it.SubItems.Add($(if ($tip.PSObject.Properties['url'] -and $tip.url) { [string]$tip.url } else { "" })) | Out-Null
             $it.SubItems[$it.SubItems.Count - 1].Name = 'url'
