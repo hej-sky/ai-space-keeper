@@ -1864,6 +1864,424 @@
           "howTo": "通过 Loomy 界面安装技能；技能文件位于 %USERPROFILE%\\.loomy\\skills"
         }
       ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Google Antigravity (反重力)",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Antigravity" },
+        { "type": "directory", "path": "%USERPROFILE%\\.gemini\\antigravity" }
+      ],
+      "paths": [
+        {
+          "name": "桌面端数据",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity",
+          "risk": "danger",
+          "note": "窗口状态、页面存储与缓存"
+        },
+        {
+          "name": "Agent 数据",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.gemini\\antigravity",
+          "risk": "danger",
+          "note": "会话、brain、内置技能与状态"
+        },
+        {
+          "name": "Gemini 配置",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.gemini\\config",
+          "risk": "warning",
+          "note": "MCP、插件与 sidecar 配置"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\Cache",
+          "risk": "safe",
+          "note": "页面缓存"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "GrShaderCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\GrShaderCache",
+          "risk": "safe",
+          "note": "Skia 着色缓存"
+        },
+        {
+          "name": "ShaderCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\ShaderCache",
+          "risk": "safe",
+          "note": "着色器缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Partitions",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\Partitions",
+          "risk": "safe-but-check",
+          "note": "页面分区数据，可能含登录态"
+        },
+        {
+          "name": "Local Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\Local Storage",
+          "risk": "safe-but-check",
+          "note": "页面本地存储，可能含界面配置"
+        },
+        {
+          "name": "Session Storage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Antigravity\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\antigravity-updater",
+          "risk": "safe",
+          "note": "更新器缓存，可自动重建"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Antigravity 官方文档", "url": "https://antigravity.google/docs/" }
+      ]
+    },
+    {
+      "id": "marvis",
+      "name": "Marvis (腾讯马维斯)",
+      "category": "ai-chat",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%LOCALAPPDATA%\\Marvis" },
+        { "type": "directory", "path": "%LOCALAPPDATA%\\Tencent\\Marvis" },
+        { "type": "directory", "path": "%ProgramFiles%\\Tencent\\Marvis" }
+      ],
+      "paths": [
+        {
+          "name": "用户数据目录",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis",
+          "risk": "danger",
+          "note": "本地配置与用户数据"
+        },
+        {
+          "name": "腾讯数据目录",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Tencent\\Marvis",
+          "risk": "danger",
+          "note": "腾讯账号与本地索引数据"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\Cache",
+          "risk": "safe",
+          "note": "页面缓存"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Local Storage",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\Local Storage",
+          "risk": "safe-but-check",
+          "note": "页面本地存储，可能含登录态"
+        },
+        {
+          "name": "Session Storage",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\Session Storage",
+          "risk": "safe-but-check",
+          "note": "页面会话状态，删除后界面状态丢失"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%LOCALAPPDATA%\\Marvis\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Marvis 官方产品页", "url": "https://marvis.qq.com/" }
+      ]
+    },
+    {
+      "id": "grok-build",
+      "name": "Grok Build (xAI)",
+      "category": "ai-cli",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.grok" }
+      ],
+      "paths": [
+        {
+          "name": "主数据目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.grok",
+          "risk": "danger",
+          "note": "会话、配置与用户设置"
+        },
+        {
+          "name": "Sessions",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.grok\\sessions",
+          "risk": "warning",
+          "note": "会话历史，删除后对话记录丢失"
+        },
+        {
+          "name": "Bin",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.grok\\bin",
+          "risk": "warning",
+          "note": "CLI 二进制，删除后需重新安装"
+        },
+        {
+          "name": "user-settings.json",
+          "type": "file",
+          "resolve": "%USERPROFILE%\\.grok\\user-settings.json",
+          "risk": "danger",
+          "note": "用户设置与子代理定义"
+        },
+        {
+          "name": "config.toml",
+          "type": "file",
+          "resolve": "%USERPROFILE%\\.grok\\config.toml",
+          "risk": "danger",
+          "note": "全局配置、MCP 与权限设置"
+        }
+      ],
+      "tempPaths": [
+        {
+          "name": "临时文件",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.grok\\cache",
+          "risk": "safe",
+          "note": "缓存，可自动重建"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "项目 AGENTS.md",
+          "purpose": "Grok Build 会从 git 根目录到当前目录合并读取 AGENTS.md",
+          "howTo": "在项目根目录创建 AGENTS.md，按目录层级拆分规范",
+          "link": "https://docs.grok.com/build/"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Grok Build 官方文档", "url": "https://docs.grok.com/build/" }
+      ]
+    },
+    {
+      "id": "qwen-code",
+      "name": "Qwen Code (通义千问 CLI)",
+      "category": "ai-cli",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%USERPROFILE%\\.qwen" }
+      ],
+      "paths": [
+        {
+          "name": "主数据目录",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qwen",
+          "risk": "danger",
+          "note": "用户设置、技能与会话数据"
+        },
+        {
+          "name": "settings.json",
+          "type": "file",
+          "resolve": "%USERPROFILE%\\.qwen\\settings.json",
+          "risk": "danger",
+          "note": "用户级设置，删除后配置丢失"
+        },
+        {
+          "name": "Skills",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qwen\\skills",
+          "risk": "warning",
+          "note": "个人技能目录，删除后需重新安装"
+        },
+        {
+          "name": "Archived Skills",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.qwen\\archived-skills",
+          "risk": "safe-but-check",
+          "note": "自动归档的生成技能，可重新生成"
+        },
+        {
+          "name": "系统默认设置",
+          "type": "file",
+          "resolve": "%ProgramData%\\qwen-code\\system-defaults.json",
+          "risk": "warning",
+          "note": "系统级默认配置"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "个人 Skills",
+          "purpose": "用户级技能目录，所有项目可用",
+          "howTo": "在 %USERPROFILE%\\.qwen\\skills\\<名称>\\SKILL.md 创建技能",
+          "link": "https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "Qwen Code 官方文档", "url": "https://qwenlm.github.io/qwen-code-docs/" }
+      ]
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "category": "ai-editor",
+      "platforms": ["windows"],
+      "installChecks": [
+        { "type": "directory", "path": "%APPDATA%\\Code" },
+        { "type": "directory", "path": "%USERPROFILE%\\.vscode" }
+      ],
+      "paths": [
+        {
+          "name": "用户数据目录",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code",
+          "risk": "danger",
+          "note": "设置、工作区存储与扩展数据"
+        },
+        {
+          "name": "workspaceStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\User\\workspaceStorage",
+          "risk": "warning",
+          "note": "工作区状态与扩展缓存，删除后工作区布局丢失"
+        },
+        {
+          "name": "globalStorage",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\User\\globalStorage",
+          "risk": "warning",
+          "note": "扩展全局数据，删除后扩展配置丢失"
+        },
+        {
+          "name": "History",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\User\\History",
+          "risk": "warning",
+          "note": "本地文件编辑历史，删除后无法恢复"
+        },
+        {
+          "name": "Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\Cache",
+          "risk": "safe",
+          "note": "页面缓存"
+        },
+        {
+          "name": "Code Cache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\Code Cache",
+          "risk": "safe",
+          "note": "V8 代码缓存"
+        },
+        {
+          "name": "GPUCache",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\GPUCache",
+          "risk": "safe",
+          "note": "GPU 缓存"
+        },
+        {
+          "name": "Crashpad",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\Crashpad",
+          "risk": "safe",
+          "note": "崩溃转储"
+        },
+        {
+          "name": "Logs",
+          "type": "directory",
+          "resolve": "%APPDATA%\\Code\\logs",
+          "risk": "safe",
+          "note": "应用日志"
+        },
+        {
+          "name": "Extensions",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.vscode\\extensions",
+          "risk": "warning",
+          "note": "已安装扩展，删除后需重新安装"
+        },
+        {
+          "name": ".vscode-shared",
+          "type": "directory",
+          "resolve": "%USERPROFILE%\\.vscode-shared",
+          "risk": "warning",
+          "note": "共享存储与缓存"
+        }
+      ],
+      "skillTips": [
+        {
+          "name": "GitHub Copilot 指令",
+          "purpose": "项目级 AI 指令文件，Copilot 会自动读取",
+          "howTo": "在项目根目录创建 .github/copilot-instructions.md",
+          "link": "https://code.visualstudio.com/docs/copilot/customization/custom-instructions"
+        },
+        {
+          "name": "AGENTS.md",
+          "purpose": "VS Code 智能体可读取的项目规则文件",
+          "howTo": "在项目根目录创建 AGENTS.md，按目录层级拆分规范",
+          "link": "https://code.visualstudio.com/docs"
+        }
+      ],
+      "relatedLinks": [
+        { "name": "VS Code 官方文档", "url": "https://code.visualstudio.com/docs" }
+      ]
     }
   ]
 }
